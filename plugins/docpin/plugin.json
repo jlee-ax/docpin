@@ -1,0 +1,36 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "author": {
+    "name": "jlee-ax",
+    "url": "https://github.com/jlee-ax"
+  },
+  "description": "Set up and manage the local DocPin paper research app.",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "category": "Productivity",
+        "composerIcon": "./assets/docpin-brand.png",
+        "developerName": "jlee-ax",
+        "displayName": "DocPin",
+        "logo": "./assets/docpin-brand.png",
+        "privacyPolicyURL": "https://github.com/jlee-ax/docpin/blob/main/PRIVACY.md",
+        "shortDescription": "Manage the local DocPin research app",
+        "termsOfServiceURL": "https://github.com/jlee-ax/docpin/blob/main/LICENSE",
+        "websiteURL": "https://github.com/jlee-ax/docpin"
+      },
+      "onboardingSkill": "./skills/setup/SKILL.md",
+      "requires_local_executor": true
+    }
+  },
+  "homepage": "https://github.com/jlee-ax/docpin",
+  "keywords": [
+    "pdf",
+    "research",
+    "evidence",
+    "knowledge-graph"
+  ],
+  "license": "LicenseRef-DocPin-Source-Available-1.0",
+  "name": "docpin",
+  "repository": "https://github.com/jlee-ax/docpin",
+  "version": "0.1.21"
+}

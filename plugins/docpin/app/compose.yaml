@@ -1,0 +1,100 @@
+services:
+  app:
+    profiles: ["deploy"]
+    build: .
+    environment:
+      APP_TOKEN: ${APP_TOKEN:-}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      HOST: 0.0.0.0
+      PORT: 8765
+      DATA_DIR: /data
+      PAPER_AGENT_DOCLING_BASE_URL: http://docling:5001
+      PAPER_AGENT_DOCLING_API_KEY: ${PAPER_AGENT_DOCLING_API_KEY:-}
+      PAPER_AGENT_DOCLING_TIMEOUT_SECONDS: ${PAPER_AGENT_DOCLING_TIMEOUT_SECONDS:-1200}
+      PAPER_AGENT_DOCLING_FORMULA_ENRICHMENT: ${PAPER_AGENT_DOCLING_FORMULA_ENRICHMENT:-0}
+      PAPER_AGENT_DOCLING_VISUAL_ENRICHMENT: ${PAPER_AGENT_DOCLING_VISUAL_ENRICHMENT:-0}
+      PAPER_AGENT_DOCLING_REQUIRE_ENRICHMENTS: ${PAPER_AGENT_DOCLING_REQUIRE_ENRICHMENTS:-0}
+      PAPER_AGENT_DOCLING_CHART_EXTRACTION: ${PAPER_AGENT_DOCLING_CHART_EXTRACTION:-0}
+      PAPER_AGENT_DOCLING_VISUAL_EVIDENCE: ${PAPER_AGENT_DOCLING_VISUAL_EVIDENCE:-1}
+      PAPER_AGENT_DOCLING_VISUAL_SCALE: ${PAPER_AGENT_DOCLING_VISUAL_SCALE:-2.0}
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - runtime-data:/data
+    networks:
+      - app
+      - parser
+    depends_on:
+      docling:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/healthz', timeout=2).read()"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+  docling:
+    profiles: ["parser", "deploy"]
+    image: ${DOCLING_SERVE_IMAGE:-ghcr.io/docling-project/docling-serve-cpu@sha256:7e07522e0240c1db3ff5b837ffa969c2ecd5a71664c0e0369f5a69fc169e30ba}
+    command: ["python", "/opt/docpin/docling_cpu_layout.py", "run"]
+    volumes:
+      - type: bind
+        source: ./scripts/docling_cpu_layout.py
+        target: /opt/docpin/docling_cpu_layout.py
+        read_only: true
+        bind:
+          create_host_path: false
+    restart: on-failure:3
+    environment:
+      DOCLING_SERVE_DEFAULT_CODE_FORMULA_PRESET: codeformulav2
+      DOCLING_SERVE_ALLOWED_CODE_FORMULA_PRESETS: default,codeformulav2
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+    expose:
+      - "5001"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:5001/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
+    networks:
+      - parser
+    deploy:
+      resources:
+        limits:
+          cpus: "4"
+          memory: 6g
+
+  search:
+    profiles: ["search", "deploy"]
+    image: ${SEARXNG_IMAGE:-docker.io/searxng/searxng@sha256:f433294b46a93564993c4371005341e013d94aa8ea4662d8ee521cd2cccb08e8}
+    environment:
+      SEARXNG_BASE_URL: http://127.0.0.1:8888/
+    ports:
+      - "127.0.0.1:${DOCPIN_SEARCH_PORT:-8888}:8080"
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    networks:
+      - research
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 1g
+
+networks:
+  app:
+  parser:
+    internal: true
+  research:
+
+volumes:
+  runtime-data:

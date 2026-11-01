@@ -1,0 +1,20 @@
+{
+  "interface": {
+    "displayName": "DocPin"
+  },
+  "name": "docpin",
+  "plugins": [
+    {
+      "category": "Productivity",
+      "name": "docpin",
+      "policy": {
+        "authentication": "ON_INSTALL",
+        "installation": "AVAILABLE"
+      },
+      "source": {
+        "path": "./plugins/docpin",
+        "source": "local"
+      }
+    }
+  ]
+}

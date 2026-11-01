@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "platforms": {
+    "darwin-arm64": {
+      "python": {
+        "version": "3.14.10",
+        "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10%2B20261026-aarch64-apple-darwin-install_only_stripped.tar.gz",
+        "sha256": "95eb8c87d16af37c54e9765e31d8c56c0d8ffa9968ea0f704f73a9b83f84e9f9",
+        "size": 26753457,
+        "format": "tar.gz",
+        "executable": "python/bin/python3.14"
+      },
+      "node": {
+        "version": "24.22.2",
+        "url": "https://nodejs.org/dist/v24.22.2/node-v24.22.2-darwin-arm64.tar.gz",
+        "sha256": "aa9549349e47dffaa42dcf95d6e06ade8c4bdafc980979883b88767670df385a",
+        "size": 53068959,
+        "format": "tar.gz",
+        "executable": "node-v24.22.2-darwin-arm64/bin/node"
+      }
+    },
+    "win32-x64": {
+      "python": {
+        "version": "3.14.10",
+        "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10%2B20261026-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
+        "sha256": "c1876a9795d3a94ee49a1499a69cd91e26ca3e2829593f93fa6e4db90d05402b",
+        "size": 23294761,
+        "format": "tar.gz",
+        "executable": "python/python.exe"
+      },
+      "node": {
+        "version": "24.22.2",
+        "url": "https://nodejs.org/dist/v24.22.2/node-v24.22.2-win-x64.zip",
+        "sha256": "ca1bff5d8ead13c9f2ea404a176db46bd430704d5b5113734049fa365e7799e2",
+        "size": 37754834,
+        "format": "zip",
+        "executable": "node-v24.22.2-win-x64/node.exe"
+      }
+    }
+  }
+}

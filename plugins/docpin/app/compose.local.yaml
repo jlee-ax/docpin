@@ -1,0 +1,10 @@
+services:
+  docling:
+    networks:
+      - parser
+      - local
+    ports:
+      - "127.0.0.1:${DOCPIN_DOCLING_PORT:-5001}:5001"
+
+networks:
+  local:

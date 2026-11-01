@@ -1,0 +1,296 @@
+#!/usr/bin/env python3
+"""One setup transaction, followed by the existing data-preserving controller."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+sys.dont_write_bytecode = True
+
+import docpin_manage as manager
+import docpin_toolchain as toolchain
+
+
+def event(phase: str, **values) -> None:
+    print(json.dumps({"setup_phase": phase, **values}), flush=True)
+
+
+def docker_environment(env: dict) -> dict:
+    env = dict(env)
+    candidates = ([Path(os.environ.get("PROGRAMFILES", "C:/Program Files")) / "Docker/Docker/resources/bin"]
+                  if os.name == "nt" else [Path("/Applications/Docker.app/Contents/Resources/bin")])
+    env["PATH"] = os.pathsep.join([env.get("PATH", os.defpath), *[str(p) for p in candidates if p.is_dir()]])
+    return env
+
+
+def command(args: list[str], env: dict, *, cwd: Path | None = None, timeout: int = 60) -> str:
+    result = subprocess.run(args, env=env, cwd=cwd, text=True, encoding="utf-8", capture_output=True,
+                            timeout=timeout, **({"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}))
+    if result.returncode:
+        # Do not relay subprocess output, which can include proxy/account configuration.
+        raise manager.ManageError(f"{Path(args[0]).name} preparation exited with code {result.returncode}; existing installation was preserved")
+    return result.stdout.strip()
+
+
+def selected_pi(home: Path, baseline: str) -> str:
+    path = home / "data/.pi-agent-runtime.json"
+    version = manager.read_json(path).get("version") if path.exists() else baseline
+    if not isinstance(version, str) or re.fullmatch(r"0\.87\.[0-9]{1,4}", version) is None:
+        raise manager.ManageError("Existing Pi selection is outside the qualified 0.87.x family; it was not overwritten")
+    return version
+
+
+def prepare_pi(home: Path, bundle: Path, version: str, env: dict) -> dict:
+    node = shutil.which("node", path=env["PATH"])
+    if not node:
+        raise manager.ManageError("Dedicated Node is unavailable")
+    node_path = Path(node)
+    npm = node_path.parent / ("node_modules/npm/bin/npm-cli.js" if os.name == "nt" else "../lib/node_modules/npm/bin/npm-cli.js")
+    prefix = [node, str(npm), "exec", "--ignore-scripts", "--yes", "--package", "@earendil-works/pi-coding-agent@" + version, "--"]
+    actual = command([*prefix, "pi", "--version"], env, cwd=bundle / "app", timeout=300)
+    if actual != version:
+        raise manager.ManageError("Dedicated Pi version probe did not match the retained exact version")
+    result = json.loads(command([*prefix, "node", str(bundle / "app/scripts/docpin_setup_probe.mjs")],
+                                env, cwd=bundle / "app", timeout=90))
+    if result.get("ok") is not True or result.get("model_calls") != 0:
+        raise manager.ManageError("Pi SDK/DocPin extension compatibility check failed")
+    return {"version": version, **result}
+
+
+def prepare_docker(bundle: Path, env: dict) -> dict:
+    docker = shutil.which("docker", path=env["PATH"])
+    if not docker:
+        url = "https://docs.docker.com/desktop/setup/install/" + ("windows-install/" if os.name == "nt" else "mac-install/")
+        raise manager.ManageError("Docker Desktop is required. Install from " + url +
+                                  "; complete its license/OS permission and Linux-engine startup, then run the same setup again")
+    # Never pull images or stop services on an accidentally selected remote host.
+    endpoint = env.get("DOCKER_HOST", "") if not env.get("DOCKER_CONTEXT") else ""
+    if not endpoint:
+        endpoint = command([docker, "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"], env)
+    if not (endpoint.startswith("unix:///") or endpoint.startswith("npipe:////./pipe/")):
+        raise manager.ManageError("Docker must use a local Unix socket or Windows named pipe; remote contexts are not modified")
+    info = json.loads(command([docker, "info", "--format", "{{json .}}"], env))
+    if info.get("OSType") != "linux":
+        raise manager.ManageError("Start Docker Desktop with its Linux container engine, then resume setup")
+    compose = command([docker, "compose", "version", "--short"], env)
+    match = re.fullmatch(r"v?([0-9]+)\.([0-9]+)\.[0-9]+(?:[-+].*)?", compose)
+    if not match or tuple(map(int, match.groups())) < (2, 20):
+        raise manager.ManageError("Docker Compose >=2.20 is required; shared Docker was not upgraded")
+    prefix = [docker, "compose", "-f", str(bundle / "app/compose.yaml"), "-f", str(bundle / "app/compose.local.yaml"),
+              "--profile", "parser", "--profile", "search"]
+    config = json.loads(command([*prefix, "config", "--format", "json"], env, cwd=bundle / "app"))
+    images = []
+    for service in ("docling", "search"):
+        image = config["services"][service]["image"]
+        if re.fullmatch(r"[a-z0-9./_-]+@sha256:[a-f0-9]{64}", image) is None:
+            raise manager.ManageError("Only digest-pinned parser/search images may be prepared")
+        probe = subprocess.run([docker, "image", "inspect", image], env=env, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, timeout=30)
+        if probe.returncode:
+            event("image_download", service=service)
+            command([docker, "pull", image], env, timeout=1800)
+        images.append(image)
+    return {"compose": compose, "engine": info.get("ServerVersion"), "images": images}
+
+
+def prepare_install(home: Path, bundle: Path, python_archive: Path | None) -> dict:
+    release = manager.verify_bundle(bundle)
+    spec = bundle / "app/scripts/docpin_toolchain.json"
+    toolchain.load_spec(spec)  # Reject unsupported architectures before mutation.
+    if home.exists() and not (home / "installation.json").exists() and any(home.iterdir()):
+        raise manager.ManageError("Refusing to prepare an unmanaged nonempty installation home")
+    if (home / "installation.json").exists():
+        current = manager.installation(home).get("current")
+        if current and (manager.version_tuple(release["version"]) < manager.version_tuple(current["version"])
+                        or release["version"] == current["version"] and release["payload_sha256"] != current["payload_sha256"]):
+            raise manager.ManageError("Candidate is older or reuses an installed version with different bytes; no downloads started")
+    root = toolchain.initialize(home)
+    with manager.locked(root / "setup.lock"):
+        journal = {"schema": 1, "release": release["payload_sha256"], "started_at": int(time.time()), "phase": "toolchain"}
+        def checkpoint(phase: str, **receipt):
+            journal.update(phase=phase, **receipt)
+            manager.write_json(root / "setup.json", journal)
+            event(phase)
+        try:
+            checkpoint("toolchain")
+            toolchain.prepare(home, spec, python_archive)
+            env = docker_environment(toolchain.environment(home, spec, manager.host_environment()))
+            checkpoint("pi")
+            version = selected_pi(home, release["pi_version"])
+            pi = prepare_pi(home, bundle, version, env)
+            checkpoint("docker", pi=pi)
+            docker = prepare_docker(bundle, env)
+            if selected_pi(home, release["pi_version"]) != version:
+                raise manager.ManageError("Pi selection changed during setup; rerun setup without modifying the selection")
+            checkpoint("prepared", docker=docker)
+            return {"env": env, "journal": root / "setup.json", "release": release}
+        except BaseException:
+            journal["failed_phase"] = journal["phase"]
+            journal["phase"] = "interrupted"
+            manager.write_json(root / "setup.json", journal)
+            raise
+
+
+def locations_path() -> Path:
+    if sys.platform == "darwin":
+        root = Path.home() / "Library/Application Support"
+    elif os.name == "nt":
+        root = Path(os.environ["LOCALAPPDATA"])
+    else:
+        root = Path.home() / ".local/share"
+    return manager.safe_path(root / "DocPin-installations.json")
+
+
+def read_locations(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    value = manager.read_json(path, maximum=64 * 1024)
+    entries = value.get("installations")
+    if value.get("schema") != 1 or value.get("product") != "docpin" or not isinstance(entries, list) or len(entries) > 32:
+        raise manager.ManageError("Invalid DocPin installation locations; use an explicit --home")
+    seen = set()
+    for entry in entries:
+        if not isinstance(entry, dict) or set(entry) != {"home", "installation_id"}:
+            raise manager.ManageError("Invalid DocPin installation location")
+        home, identity = entry["home"], entry["installation_id"]
+        if not isinstance(home, str) or not Path(home).is_absolute() or len(home) > 4096:
+            raise manager.ManageError("Invalid DocPin installation path")
+        if not isinstance(identity, str) or len(identity) != 32 or any(c not in "0123456789abcdef" for c in identity):
+            raise manager.ManageError("Invalid DocPin installation identity")
+        key = os.path.normcase(os.path.normpath(home))
+        if key in seen:
+            raise manager.ManageError("Duplicate DocPin installation location")
+        seen.add(key)
+    return entries
+
+
+def resolve_home(explicit: Path | None) -> Path:
+    selected = explicit or os.environ.get("DOCPIN_HOME")
+    if selected:
+        return manager.safe_path(Path(selected))
+    default = manager.safe_path(manager.default_home())
+    entries = read_locations(locations_path())
+    candidates = {}
+    unavailable = []
+    for entry in entries:
+        try:
+            home = manager.safe_path(Path(entry["home"]))
+            state = manager.installation(home)
+            if state["installation_id"] != entry["installation_id"]:
+                raise manager.ManageError("Installation identity changed")
+            candidates[str(home)] = home
+        except (manager.ManageError, OSError):
+            unavailable.append(entry["home"])
+    if (default / "installation.json").exists():
+        manager.installation(default)
+        candidates[str(default)] = default
+    if unavailable or len(candidates) > 1:
+        paths = sorted(set(candidates) | set(unavailable))
+        raise manager.ManageError("Select an existing installation with --home; do not create another installation: " + json.dumps(paths))
+    return next(iter(candidates.values()), default)
+
+
+def remember_home(home: Path) -> None:
+    # Host-owned locator only: never copy research, settings, accounts or runtime state.
+    home = manager.safe_path(home)
+    state = manager.installation(home)
+    identity = state.get("installation_id")
+    if not isinstance(identity, str) or re.fullmatch(r"[0-9a-f]{32}", identity) is None:
+        raise manager.ManageError("Cannot record an unverified installation identity")
+    path = locations_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with manager.locked(path.with_suffix(".lock"), blocking=True):
+        entries = read_locations(path)
+        key = os.path.normcase(str(home))
+        entries = [entry for entry in entries if os.path.normcase(os.path.normpath(entry["home"])) != key]
+        if len(entries) >= 32:
+            raise manager.ManageError("DocPin installation location limit reached")
+        entries.append({"home": str(home), "installation_id": identity})
+        manager.write_json(path, {"schema": 1, "product": "docpin", "installations": entries})
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--home", type=Path, default=None)
+    parser.add_argument("--bootstrap-archive", type=Path)
+    parser.add_argument("action", choices=["setup", "install", "update", "doctor", "start", "status", "stop", "uninstall", "rollback", "prepare"])
+    parser.add_argument("--bundle", type=Path, default=Path(__file__).resolve().parents[2])
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--docling-port", type=int, default=5001)
+    parser.add_argument("--search-port", type=int, default=8888)
+    parser.add_argument("--open", action="store_true")
+    parser.add_argument("--cancel", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        toolchain.platform_key()
+        home = resolve_home(args.home)
+        bundle = manager.safe_path(args.bundle)
+        env = docker_environment(manager.host_environment())
+        prepared = None
+        previous_key = None
+        action = args.action
+        if action in {"setup", "install", "update", "prepare"}:
+            # Port conflicts are reported before downloads on a fresh installation.
+            if not (home / "installation.json").exists():
+                manager.check_ports({"app": args.port, "docling": args.docling_port, "search": args.search_port})
+            prepared = prepare_install(home, bundle, args.bootstrap_archive)
+            env = prepared["env"]
+            if action == "prepare":
+                print(json.dumps({"ok": True, "state": "prepared", "app_started": False}))
+                return 0
+            if action == "setup":
+                state = manager.installation(home) if (home / "installation.json").exists() else {}
+                previous_key = (state.get("current") or {}).get("key")
+                action = "update" if state.get("current") else "install"
+        script = (home / "control/docpin_manage.py") if (home / "control/docpin_manage.py").exists() and action not in {"install", "update"} else bundle / "app/scripts/docpin_manage.py"
+        invocation = [env.get("DOCPIN_MANAGED_PYTHON", sys.executable), "-B", str(script), "--home", str(home), action]
+        if action in {"install", "update"}:
+            invocation += ["--bundle", str(bundle), "--port", str(args.port), "--docling-port", str(args.docling_port), "--search-port", str(args.search_port)]
+        if action == "start" and args.open:
+            invocation.append("--open")
+        if action == "stop" and args.cancel:
+            invocation.append("--cancel")
+        result = subprocess.run(invocation, env=env, timeout=1900)
+        if result.returncode:
+            if prepared:
+                journal = manager.read_json(prepared["journal"])
+                manager.write_json(prepared["journal"], {**journal, "phase": "activation_failed", "finished_at": int(time.time())})
+            return result.returncode
+        try:
+            remember_home(home)
+        except (manager.ManageError, OSError) as error:
+            print(json.dumps({"warning": "App operation succeeded, but installation location could not be saved; keep using --home",
+                              "home": str(home), "detail": str(error)}), file=sys.stderr)
+        if args.action == "setup":
+            event("start")
+            control = [env["DOCPIN_MANAGED_PYTHON"], "-B", str(home / "control/docpin_manage.py"), "--home", str(home)]
+            start = control + ["start"]
+            if args.open:
+                start.append("--open")
+            result = subprocess.run(start, env=env, timeout=1000)
+            release = prepared["release"]
+            key = f"{release['version']}-{release['payload_sha256'][:16]}"
+            if result.returncode and action == "update" and previous_key != key:
+                # Also protect a previously stopped installation when setup launches it.
+                undo = subprocess.run(control + ["rollback", "--expected-key", key], env=env, timeout=90)
+                if undo.returncode == 0:
+                    subprocess.run(start, env=env, timeout=1000)
+        if prepared:
+            journal = manager.read_json(prepared["journal"])
+            journal.update(phase="complete" if result.returncode == 0 else "startup_failed", finished_at=int(time.time()))
+            manager.write_json(prepared["journal"], journal)
+        return result.returncode
+    except (manager.ManageError, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        print(json.dumps({"ok": False, "error": str(error)}), file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

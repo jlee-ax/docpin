@@ -1,0 +1,34 @@
+name: Bug report
+description: Report a reproducible problem without exposing private research.
+body:
+  - type: markdown
+    attributes:
+      value: "For vulnerabilities use Security > Report a vulnerability. Never attach tokens, account files, private PDFs, Vault exports or full logs."
+  - type: input
+    id: version
+    attributes:
+      label: DocPin version
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Apple Silicon macOS
+        - Windows x64
+        - Other (outside current support scope)
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps, expected result, actual result
+      description: Use a non-confidential example. Redact paths and identifiers.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Minimal redacted error
+      description: Include only the relevant error, not complete logs or account files.

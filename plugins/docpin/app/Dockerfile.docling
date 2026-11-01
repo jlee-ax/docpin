@@ -1,0 +1,18 @@
+ARG DOCLING_SERVE_BASE_IMAGE=ghcr.io/docling-project/docling-serve-cpu@sha256:7e07522e0240c1db3ff5b837ffa969c2ecd5a71664c0e0369f5a69fc169e30ba
+FROM ${DOCLING_SERVE_BASE_IMAGE}
+
+ARG CODE_FORMULA_REVISION=ecedbe111d15c2dc60bfd4a823cbe80127b58af4
+ARG PICTURE_DESCRIPTION_REVISION=7e3e67edbbed1bf9888184d9df282b700a323964
+
+RUN python -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='docling-project/CodeFormulaV2', revision='${CODE_FORMULA_REVISION}', local_dir='/opt/app-root/src/.cache/docling/models/docling-project--CodeFormulaV2'); snapshot_download(repo_id='HuggingFaceTB/SmolVLM-256M-Instruct', revision='${PICTURE_DESCRIPTION_REVISION}', ignore_patterns=['onnx/*'], local_dir='/opt/app-root/src/.cache/docling/models/HuggingFaceTB--SmolVLM-256M-Instruct')"
+
+ENV DOCLING_SERVE_DEFAULT_CODE_FORMULA_PRESET=codeformulav2 \
+    DOCLING_SERVE_ALLOWED_CODE_FORMULA_PRESETS=default,codeformulav2
+
+LABEL org.opencontainers.image.title="DocPin Docling formula and picture profile" \
+      org.docpin.formula.model="docling-project/CodeFormulaV2" \
+      org.docpin.formula.revision="${CODE_FORMULA_REVISION}" \
+      org.docpin.formula.license="cdla-permissive-2.0" \
+      org.docpin.picture.model="HuggingFaceTB/SmolVLM-256M-Instruct" \
+      org.docpin.picture.revision="${PICTURE_DESCRIPTION_REVISION}" \
+      org.docpin.picture.license="apache-2.0"

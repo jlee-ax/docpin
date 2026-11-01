@@ -1,0 +1,541 @@
+"""Optional, source-bound theoretical assessments; never graph/answer authority."""
+from collections import OrderedDict
+import hashlib
+import json
+from pathlib import Path
+import threading
+import time
+import uuid
+
+from paper_agent.history import HistoryStoreError
+from paper_agent.history_sqlite_lenses import SQLiteHistoryLenses
+
+POLICY = "source-reviewed-foundations-v2"
+BATCH = 3
+COHORT_LIMIT = 12
+CATALOG_LIMIT = 600
+CATALOG_CHARS = 140000
+DISCOVERY_POLICY = "foundations-navigation-v1"
+_BOOT = uuid.uuid4().hex
+_REVISION = hashlib.sha256(Path(__file__).read_bytes() +
+    (Path(__file__).resolve().parents[1] / "scripts/pi_history_foundations.py").read_bytes()).hexdigest()
+_LOCK = threading.RLock()
+_CACHE = OrderedDict()
+KINDS = {"concept", "claim", "equation", "method", "result", "finding"}
+ROLES = {"formal_prerequisite", "explanatory_principle", "not_foundational"}
+
+
+def digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=True,
+                                     separators=(",", ":")).encode()).hexdigest()
+
+
+def graph_snapshot(canonical_path, lens_path, expected=""):
+    reader = SQLiteHistoryLenses(canonical_path, lens_path)
+    canonical, lens, meta = reader._open()
+    try:
+        if expected and expected != meta["canonical_digest"]:
+            raise HistoryStoreError("history_lens_stale")
+        key = (str(Path(canonical_path).resolve()), digest(meta))
+        with _LOCK:
+            result = _CACHE.get(key)
+            if result is None:
+                nodes = {n["id"]: n for row in lens.execute("SELECT payload_json FROM lens_nodes")
+                         for n in [json.loads(row[0])]}
+                sources = {s["source_id"]: s for row in lens.execute("SELECT payload_json FROM lens_sources")
+                           for s in [json.loads(row[0])] if not s.get("archived")}
+                edges = [json.loads(row[0]) for row in lens.execute("SELECT payload_json FROM lens_edges")]
+
+                def refs(item):
+                    return [r for r in item.get("source_refs", []) if r.get("status", "supported") == "supported"
+                            and r.get("evidence_ids") and r.get("source_id") in sources
+                            and r.get("generation") == sources[r["source_id"]].get("artifact_generation")]
+
+                valid = {i: {**n, "source_refs": refs(n)} for i, n in nodes.items()}
+                node_hashes = {i: digest(n) for i, n in valid.items()}
+                adjacency = {i: [] for i in valid}
+                edge_hashes = {}
+                for edge in edges:
+                    a, b = edge.get("source"), edge.get("target")
+                    if (edge.get("status") == "supported" and a != b and a in valid and b in valid
+                            and valid[a]["source_refs"] and valid[b]["source_refs"] and refs(edge)):
+                        clean = {**edge, "source_refs": refs(edge)}
+                        edge_hashes[edge["id"]] = digest(clean)
+                        adjacency[a].append(clean)
+                        adjacency[b].append(clean)
+                candidates = {}
+                for node_id, node in valid.items():
+                    if node.get("kind") not in KINDS or not adjacency[node_id]:
+                        continue
+                    links = sorted(adjacency[node_id], key=lambda e: e["id"])
+                    peer_ids = sorted({e["target"] if e["source"] == node_id else e["source"] for e in links})
+                    peers = [valid[i] for i in peer_ids]
+                    # Hash every direct dependency, including context omitted from bounded packets.
+                    payload = {"node": node, "peers": peers, "edges": links, "policy": POLICY, "implementation": _REVISION}
+                    fingerprint = digest([POLICY, _REVISION, node_hashes[node_id],
+                        [(i, node_hashes[i]) for i in peer_ids], [(e["id"], edge_hashes[e["id"]]) for e in links]])
+                    candidates[node_id] = {**payload, "input": fingerprint}
+                result = {"meta": meta, "nodes": valid, "edges": edges, "sources": sources,
+                          "candidates": candidates, "cohort": digest({i: v["input"] for i, v in candidates.items()})}
+                _CACHE[key] = result
+                while len(_CACHE) > 2:
+                    _CACHE.popitem(last=False)
+            reader._fresh(canonical, meta)
+            return result
+    finally:
+        canonical.close()
+        lens.close()
+
+
+def load(path, scope):
+    try:
+        value = json.loads(Path(path).read_text())
+    except (FileNotFoundError, ValueError, OSError):
+        value = {}
+    valid = (isinstance(value, dict) and value.get("policy") == POLICY and value.get("scope") == scope
+             and isinstance(value.get("entries"), dict)
+             and all(isinstance(e, dict) and isinstance(e.get("input"), str) for e in value["entries"].values())
+             and isinstance(value.get("scheduled"), list)
+             and all(isinstance(i, str) for i in value["scheduled"])
+             and type(value.get("version")) is int and type(value.get("calls")) is int)
+    job = value.get("job") if isinstance(value, dict) else None
+    if job is not None:
+        valid = valid and (isinstance(job, dict) and isinstance(job.get("inputs"), dict)
+            and isinstance(job.get("spent"), dict) and isinstance(job.get("config"), dict)
+            and isinstance(job.get("expires"), (int, float))
+            and all(isinstance(job.get(k), str) for k in ("status", "boot", "lease_id", "scope_id", "input_hash")))
+    discovery = value.get("discovery") if isinstance(value, dict) else None
+    if discovery is not None:
+        selected = discovery.get("selected") if isinstance(discovery, dict) else None
+        valid = valid and (isinstance(discovery, dict) and isinstance(discovery.get("cohort"), str)
+            and discovery.get("status") in {"pending", "complete", "failed", "obsolete"}
+            and type(discovery.get("spent")) is int and 0 <= discovery["spent"] <= 2
+            and isinstance(selected, list) and len(selected) <= COHORT_LIMIT
+            and all(isinstance(i, str) for i in selected) and len(set(selected)) == len(selected))
+    if not valid:
+        value = {"policy": POLICY, "scope": scope, "entries": {}, "version": 0, "job": None,
+                 "cohort": "", "scheduled": [], "calls": 0}
+    return value
+
+
+def active(path, scope):
+    job = load(path, scope).get("job")
+    return bool(job and job.get("boot") == _BOOT and job.get("expires", 0) > time.time()
+                and job.get("status") == "active")
+
+
+def _current(entry, candidate):
+    return bool(entry and entry.get("input") == candidate["input"])
+
+
+def view(state, graph):
+    candidates = graph["candidates"]
+    valid = {i: e for i, e in state["entries"].items() if i in candidates and _current(e, candidates[i])}
+    positive = []
+    for node_id, entry in valid.items():
+        item = entry.get("item")
+        if entry.get("status") != "approved" or not item or item["role"] == "not_foundational":
+            continue
+        positive.append({"id": node_id, "label": candidates[node_id]["node"]["label"],
+                         "kind": candidates[node_id]["node"]["kind"], **item})
+    positive.sort(key=lambda n: (n["role"] != "formal_prerequisite", n["scope"] != "shared",
+                                 n["label"].casefold(), n["id"]))
+    for rank, row in enumerate(positive[:5], 1):
+        row["rank"] = rank
+    reviewed = sum(e.get("status") in {"approved", "rejected"} for e in valid.values())
+    failed = sum(e.get("status") in {"unavailable", "failed"} for e in valid.values())
+    discovery = state.get("discovery", {})
+    discovery_current = discovery.get("cohort") == graph["cohort"]
+    scheduled = set(state["scheduled"]) if state.get("cohort") == graph["cohort"] else set()
+    if discovery_current and discovery.get("status") == "complete":
+        pending_ids = {i for i in discovery["selected"] if i in candidates and i not in valid and i not in scheduled}
+        pending = len(pending_ids)
+    else:
+        pending_ids = set()
+        pending = min(COHORT_LIMIT, len(candidates)) if not discovery_current or discovery.get("status") == "pending" else 0
+    job = state.get("job")
+    if job and job.get("kind") != "discovery" and job.get("status") in {"active", "deferred"}:
+        pending += sum(i in candidates and i not in valid and i not in pending_ids for i in job["inputs"])
+    phase = (job.get("dispatched") or "queued") if job and job.get("status") == "active" else "queued" if pending else "idle"
+    return {"foundations": positive[:5], "foundation_count": len(positive), "foundation_policy": POLICY,
+            "assessment_version": digest([state["version"], graph["cohort"]]),
+            "assessment": {"candidates": len(candidates), "reviewed": reviewed, "unavailable": failed,
+                           "pending": pending, "unassessed": max(0, len(candidates) - reviewed - failed),
+                           "batch_limit": COHORT_LIMIT, "model_calls": state["calls"], "phase": phase,
+                           "discovery_status": discovery.get("status", "pending") if discovery_current else "pending",
+                           "catalog_nodes": discovery.get("catalog_nodes", 0) if discovery_current else 0,
+                           "selected": len(discovery.get("selected", [])) if discovery_current else 0}}
+
+
+def discovery_catalog(state, graph):
+    """Compact untrusted navigation only; no document text or popularity scores."""
+    changed = set(state.get("changed", []))
+
+    def positive(node_id):
+        entry = state["entries"].get(node_id, {})
+        return entry.get("status") == "approved" and (entry.get("item") or {}).get("role") in ROLES - {"not_foundational"}
+
+    required = [i for i in graph["candidates"] if positive(i)
+                and not _current(state["entries"][i], graph["candidates"][i])]
+    required.sort(key=lambda i: (digest(i), i))
+    required = required[:COHORT_LIMIT]
+
+    def priority(node_id):
+        node = graph["candidates"][node_id]["node"]
+        return (node_id not in required, not positive(node_id), node_id not in changed,
+                node["kind"] not in {"concept", "equation"},
+                digest(node_id), node_id)
+
+    catalog = {"nodes": [], "total": len(graph["candidates"]), "truncated": True, "required_ids": required}
+    size = len(json.dumps(catalog, ensure_ascii=False, separators=(",", ":"))) + 1
+    for node_id in sorted(graph["candidates"], key=priority):
+        candidate = graph["candidates"][node_id]
+        node = candidate["node"]
+        links = []
+        for edge in candidate["edges"]:
+            direction = "out" if edge["source"] == node_id else "in"
+            peer = edge["target"] if direction == "out" else edge["source"]
+            links.append({"direction": direction, "relation": edge["relation"], "node_id": peer})
+        links.sort(key=lambda link: (link["direction"], link["relation"], link["node_id"]))
+        # Preserve both directions when present without ranking by connectivity.
+        bounded = [link for direction in ("out", "in")
+                   for link in [next((v for v in links if v["direction"] == direction), None)] if link]
+        bounded = (bounded + [link for link in links if link not in bounded])[:4]
+        row = {"id": node_id, "label": node["label"][:200], "kind": node["kind"],
+               "summary": node.get("summary", "")[:200], "relations": bounded}
+        length = len(json.dumps(row, ensure_ascii=False, separators=(",", ":"))) + bool(catalog["nodes"])
+        if len(catalog["nodes"]) >= CATALOG_LIMIT or size + length > CATALOG_CHARS:
+            break
+        catalog["nodes"].append(row)
+        size += length
+    catalog["truncated"] = len(catalog["nodes"]) < catalog["total"]
+    return catalog
+
+
+def _text(value, limit):
+    if not isinstance(value, str) or not value.strip() or len(value) > limit:
+        raise ValueError("foundation_text_invalid")
+    from scripts.credential_boundary import contains_auth_credential
+    if contains_auth_credential(value) or any(p in value for p in ("/Users/", "C:\\Users\\", "data:image")):
+        raise ValueError("foundation_private_data")
+    return value.strip()
+
+
+def validate_proposal(items, packets):
+    by_id = {p["id"]: p for p in packets}
+    if not isinstance(items, list) or len(items) != len(by_id):
+        raise ValueError("foundation_proposal_incomplete")
+    output, seen = [], set()
+    for item in items:
+        if not isinstance(item, dict) or set(item) != {"candidate_id", "role", "scope", "principle", "reason", "dependencies"}:
+            raise ValueError("foundation_proposal_invalid")
+        candidate = item["candidate_id"]
+        if candidate not in by_id or candidate in seen or item["role"] not in ROLES or item["scope"] not in {"shared", "local"}:
+            raise ValueError("foundation_identity_invalid")
+        seen.add(candidate)
+        packet = by_id[candidate]
+        reason = _text(item["reason"], 600)
+        if item["role"] == "not_foundational":
+            if item["dependencies"] != [] or item["principle"] != "":
+                raise ValueError("foundation_negative_support")
+            output.append({**item, "reason": reason})
+            continue
+        principle = _text(item["principle"], 300)
+        deps = item["dependencies"]
+        if not isinstance(deps, list) or not 1 <= len(deps) <= 3:
+            raise ValueError("foundation_dependencies_invalid")
+        peers = {p["id"]: p for p in packet["dependencies"]}
+        evidence = {p["index"]: p for p in packet["evidence"]}
+        clean, used = [], set()
+        for dep in deps:
+            if not isinstance(dep, dict) or set(dep) != {"node_id", "explanation", "references"}:
+                raise ValueError("foundation_dependency_invalid")
+            node_id = dep["node_id"]
+            if node_id not in peers or node_id in used:
+                raise ValueError("foundation_dependency_unobserved")
+            used.add(node_id)
+            explanation = _text(dep["explanation"], 500)
+            references = dep["references"]
+            if not isinstance(references, list) or not 1 <= len(references) <= 4:
+                raise ValueError("foundation_references_invalid")
+            mapped, covered, distinct = [], set(), set()
+            for ref in references:
+                if not isinstance(ref, dict) or set(ref) != {"index", "quote"} or type(ref["index"]) is not int:
+                    raise ValueError("foundation_reference_invalid")
+                record = evidence.get(ref["index"])
+                _text(ref["quote"], 450)
+                quote = ref["quote"]
+                if not record or quote not in record["text"] or (ref["index"], quote) in distinct:
+                    raise ValueError("foundation_quote_unobserved")
+                distinct.add((ref["index"], quote))
+                covered.update(record["node_ids"])
+                mapped.append({k: record[k] for k in ("source_id", "generation", "evidence_id")} | {"quote": quote})
+            if not {candidate, node_id} <= covered:
+                raise ValueError("foundation_endpoint_missing")
+            clean.append({"node_id": node_id, "label": peers[node_id]["label"],
+                          "explanation": explanation, "references": mapped})
+        if item["scope"] == "shared" and len(clean) < 2:
+            raise ValueError("foundation_shared_scope_invalid")
+        output.append({**item, "principle": principle, "reason": reason, "dependencies": clean})
+    return output
+
+
+def make_packet(candidate, fetch):
+    node = candidate["node"]
+    relation_order = {"derives": 0, "defines": 0, "supports": 1, "implements": 2, "extends": 2}
+    # Deterministic breadth, not a popularity ranking or a semantic verdict.
+    def navigation_priority(peer):
+        links = [e for e in candidate["edges"] if peer["id"] in (e["source"], e["target"])]
+        return (min(relation_order.get(e["relation"], 3) for e in links), digest(peer["id"]))
+    peers = sorted(candidate["peers"], key=navigation_priority)[:6]
+    evidence, selected, chars = [], {}, 0
+    all_nodes = [node, *peers]
+    refs_by_node = {n["id"]: [(r["source_id"], r["generation"], eid)
+                    for r in n["source_refs"] for eid in r["evidence_ids"]] for n in all_nodes}
+    membership = {key: {i for i, keys in refs_by_node.items() if key in keys}
+                  for keys in refs_by_node.values() for key in keys}
+    for peer in peers:
+        links = sorted((e for e in candidate["edges"] if peer["id"] in (e["source"], e["target"])),
+                       key=lambda e: (relation_order.get(e["relation"], 3), e["id"]))
+        relation_refs = []
+        for edge in links:
+            for ref in edge["source_refs"]:
+                for eid in ref["evidence_ids"]:
+                    key = (ref["source_id"], ref["generation"], eid)
+                    relation_refs.append(key)
+                    membership.setdefault(key, set()).update((node["id"], peer["id"]))
+        # Keep a node's own premise plus exact relation witnesses, rather than only introductions.
+        own = refs_by_node[peer["id"]]
+        refs_by_node[peer["id"]] = list(dict.fromkeys([*relation_refs, *own]))
+    # Fair interleaving ensures root evidence cannot consume the entire packet.
+    for offset in range(3):
+        for n in all_nodes:
+            refs = refs_by_node[n["id"]]
+            if offset >= len(refs):
+                continue
+            key = refs[offset]
+            if key in selected:
+                continue
+            text = fetch(*key)
+            if not isinstance(text, str) or not text.strip() or chars >= 16000:
+                continue
+            bounded = text[:min(3500, 16000 - chars)]
+            members = sorted(membership[key])
+            record = {"index": len(evidence), "source_id": key[0], "generation": key[1],
+                      "evidence_id": key[2], "text": bounded, "node_ids": members}
+            evidence.append(record)
+            selected[key] = record
+            chars += len(bounded)
+    return {"id": node["id"], "label": node["label"], "kind": node["kind"],
+            "summary": node.get("summary", "")[:600],
+            "dependencies": [{"id": p["id"], "label": p["label"],
+                              "relation": ", ".join(sorted({e["relation"] for e in candidate["edges"]
+                                                 if p["id"] in (e["source"], e["target"])}))} for p in peers],
+            "evidence": evidence, "truncated": len(candidate["peers"]) > len(peers)
+                or any(len(r) > 3 for r in refs_by_node.values()) or chars >= 16000}
+
+
+def operation(state, graph, data, *, eligible, fetch, now=None):
+    """Called under the app queue lock; caller durably writes before returning."""
+    now = time.time() if now is None else now
+    action = data.get("action")
+    common = {"action", "lease_id", "scope_id", "input_hash"}
+    fields = {"claim": {"action", "config"}, "check": common, "dispatch": common | {"phase"},
+              "propose": common | {"items"}, "complete": common | {"proposal_hash", "reviews"},
+              "select": common | {"candidate_ids"},
+              "fail": common, "defer": common}
+    if action not in fields or set(data) != fields[action]:
+        raise ValueError("foundation_operation_invalid")
+    candidates = graph["candidates"]
+    job = state.get("job")
+
+    def finish_failed(status):
+        if job.get("kind") == "discovery":
+            state["discovery"]["status"] = "failed"
+        else:
+            for i, fingerprint in job["inputs"].items():
+                state["entries"][i] = {"input": fingerprint, "status": status}
+        job["status"] = "failed"
+        state["version"] += 1
+
+    def job_current():
+        if job.get("kind") == "discovery" and job["cohort"] != graph["cohort"]:
+            return False
+        return all(i in candidates and candidates[i]["input"] == value for i, value in job["inputs"].items())
+
+    def next_phase():
+        return "scout" if job.get("kind") == "discovery" else "review" if job.get("proposal") else "author"
+
+    if action == "claim":
+        if not eligible:
+            return {"ok": True, "job": None}
+        config = data["config"]
+        if not isinstance(config, dict) or set(config) != {"model", "author", "review"}:
+            raise ValueError("foundation_config_invalid")
+        for val in config.values():
+            _text(val, 100)
+        if job and job["status"] in {"active", "deferred"}:
+            if not job_current():
+                job["status"] = "obsolete"
+                state["version"] += 1
+            elif job["config"] != config:
+                finish_failed("failed")
+            elif job["boot"] == _BOOT and job["status"] == "active" and job["expires"] > now:
+                return {"ok": True, "job": None}
+            else:
+                phase = next_phase()
+                if job["spent"].get(phase, 0) >= 2:
+                    finish_failed("failed")
+                else:
+                    job.update(lease_id=uuid.uuid4().hex, boot=_BOOT, status="active", expires=now + 330,
+                               dispatched=None)
+                    return {"ok": True, "job": _job_payload(job)}
+        if state.get("cohort") != graph["cohort"] or state.get("discovery", {}).get("cohort") != graph["cohort"]:
+            known = state.get("known", {})
+            changed = [i for i, candidate in candidates.items() if known.get(i) != candidate["input"]]
+            state.update(cohort=graph["cohort"], scheduled=[], changed=changed,
+                         known={i: candidate["input"] for i, candidate in candidates.items()})
+            state["entries"] = {i: entry for i, entry in state["entries"].items() if i in candidates}
+            state["discovery"] = {"cohort": graph["cohort"], "status": "pending", "selected": [], "spent": 0}
+            state["version"] += 1
+        discovery = state["discovery"]
+        if discovery["status"] == "pending":
+            catalog = discovery_catalog(state, graph)
+            discovery["catalog_nodes"] = len(catalog["nodes"])
+            if not catalog["nodes"]:
+                discovery["status"] = "complete"
+                state["version"] += 1
+                return {"ok": True, "job": None}
+            job = {"kind": "discovery", "cohort": graph["cohort"], "catalog": catalog,
+                   "lease_id": uuid.uuid4().hex, "scope_id": state["scope"], "boot": _BOOT,
+                   "status": "active", "expires": now + 330, "config": config,
+                   "inputs": {row["id"]: candidates[row["id"]]["input"] for row in catalog["nodes"]},
+                   "spent": {"scout": discovery["spent"]}, "dispatched": None}
+            job["input_hash"] = digest([DISCOVERY_POLICY, state["scope"], config, graph["cohort"], catalog, job["inputs"]])
+            state["job"] = job
+            state["version"] += 1
+            return {"ok": True, "job": _job_payload(job)}
+        if discovery["status"] != "complete":
+            return {"ok": True, "job": None}
+        remaining = COHORT_LIMIT - len(state["scheduled"])
+        if remaining <= 0:
+            return {"ok": True, "job": None}
+        pending = [i for i in discovery["selected"] if i in candidates and i not in state["scheduled"]
+                   and not _current(state["entries"].get(i), candidates[i])]
+        chosen = pending[:min(BATCH, remaining)]
+        if not chosen:
+            return {"ok": True, "job": None}
+        packets = [make_packet(candidates[i], fetch) for i in chosen]
+        state["scheduled"].extend(chosen)
+        usable = []
+        for packet in packets:
+            if not packet["evidence"] or not any(packet["id"] in r["node_ids"] for r in packet["evidence"]):
+                state["entries"][packet["id"]] = {"input": candidates[packet["id"]]["input"], "status": "unavailable"}
+            else:
+                usable.append(packet)
+        state["version"] += 1
+        if not usable:
+            return {"ok": True, "job": None}
+        job = {"lease_id": uuid.uuid4().hex, "scope_id": state["scope"], "boot": _BOOT,
+               "status": "active", "expires": now + 330, "config": config, "packets": usable,
+               "inputs": {p["id"]: candidates[p["id"]]["input"] for p in usable},
+               "spent": {}, "dispatched": None}
+        job["input_hash"] = digest([POLICY, state["scope"], config, usable, job["inputs"]])
+        state["job"] = job
+        return {"ok": True, "job": _job_payload(job)}
+    if (not job or any(data[k] != job[k] for k in ("lease_id", "scope_id", "input_hash"))
+            or job["boot"] != _BOOT):
+        return {"ok": True, "continue": False}
+    # Identical completion deliveries are idempotent, but cannot re-author accepted bytes.
+    terminal_action = "select" if job.get("kind") == "discovery" else "complete"
+    if job["status"] == "complete" and action == terminal_action:
+        return {"ok": True, "continue": False, "accepted": job.get("completion_hash") == digest(data)}
+    if job["status"] != "active":
+        return {"ok": True, "continue": False}
+    if not job_current():
+        job["status"] = "obsolete"
+        state["version"] += 1
+        return {"ok": True, "continue": False}
+    if not eligible or job["expires"] <= now or action == "defer":
+        job["status"] = "deferred"
+        state["version"] += 1
+        return {"ok": True, "continue": False}
+    if action == "check":
+        return {"ok": True, "continue": True}
+    if action == "dispatch":
+        phase = next_phase()
+        if data["phase"] != phase or job["dispatched"] or job["spent"].get(phase, 0) >= 2:
+            return {"ok": True, "continue": False}
+        job["spent"][phase] = job["spent"].get(phase, 0) + 1
+        if phase == "scout":
+            state["discovery"]["spent"] = job["spent"][phase]
+        state["calls"] += 1
+        job["dispatched"] = phase
+        job.setdefault("started", {})[phase] = now
+        state["version"] += 1
+    elif action == "select":
+        if job.get("kind") != "discovery" or job["dispatched"] != "scout":
+            raise ValueError("foundation_scout_not_dispatched")
+        selected = data["candidate_ids"]
+        if (not isinstance(selected, list) or len(selected) > COHORT_LIMIT
+                or any(not isinstance(i, str) or i not in job["inputs"] for i in selected)
+                or len(set(selected)) != len(selected)):
+            raise ValueError("foundation_selection_invalid")
+        selected = list(dict.fromkeys([*job["catalog"]["required_ids"], *selected]))[:COHORT_LIMIT]
+        state["discovery"].update(status="complete", selected=selected,
+            receipt=digest([job["input_hash"], selected]))
+        job.update(status="complete", completion_hash=digest(data))
+        job.pop("catalog", None)
+        state["version"] += 1
+        return {"ok": True, "continue": False, "accepted": True}
+    elif action == "propose":
+        if job.get("kind") == "discovery":
+            raise ValueError("foundation_author_not_dispatched")
+        mapped = validate_proposal(data["items"], job["packets"])
+        proposal = data["items"]
+        if job.get("proposal"):
+            if proposal != job["proposal"]:
+                raise ValueError("foundation_proposal_changed")
+            return {"ok": True, "continue": True, "proposal": proposal, "proposal_hash": job["proposal_hash"]}
+        elif job["dispatched"] != "author":
+            raise ValueError("foundation_author_not_dispatched")
+        job.update(proposal=proposal, mapped=mapped, proposal_hash=digest(proposal), dispatched=None)
+        job.setdefault("seconds", {})["author"] = now - job.get("started", {}).get("author", now)
+        state["version"] += 1
+        return {"ok": True, "continue": True, "proposal": proposal, "proposal_hash": job["proposal_hash"]}
+    elif action == "complete":
+        if job.get("kind") == "discovery" or job["dispatched"] != "review" or data["proposal_hash"] != job.get("proposal_hash"):
+            raise ValueError("foundation_review_binding_invalid")
+        reviews = data["reviews"]
+        proposals = {p["candidate_id"]: p for p in job["mapped"]}
+        if not isinstance(reviews, list) or len(reviews) != len(proposals):
+            raise ValueError("foundation_review_incomplete")
+        seen = set()
+        for review in reviews:
+            if (not isinstance(review, dict) or set(review) != {"candidate_id", "approved", "reason"}
+                    or review["candidate_id"] not in proposals or review["candidate_id"] in seen
+                    or type(review["approved"]) is not bool):
+                raise ValueError("foundation_review_invalid")
+            _text(review["reason"], 600)
+            seen.add(review["candidate_id"])
+        for review in reviews:
+            i = review["candidate_id"]
+            state["entries"][i] = {"input": job["inputs"][i], "status": "approved" if review["approved"] else "rejected",
+                "item": proposals[i] if review["approved"] else None,
+                "review": review["reason"], "model": job["config"],
+                "seconds": {**job.get("seconds", {}), "review": now - job.get("started", {}).get("review", now)},
+                "receipt": digest([job["input_hash"], job["proposal_hash"], review])}
+        job.update(status="complete", completion_hash=digest(data))
+        job.pop("packets", None)
+        job.pop("proposal", None)
+        job.pop("mapped", None)
+        state["version"] += 1
+        return {"ok": True, "continue": False, "accepted": True}
+    elif action == "fail":
+        finish_failed("failed")
+    return {"ok": True, "continue": action != "fail"}
+
+
+def _job_payload(job):
+    return {k: job[k] for k in ("kind", "cohort", "catalog", "lease_id", "scope_id", "input_hash", "packets", "config", "proposal", "proposal_hash")
+            if k in job}

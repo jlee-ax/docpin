@@ -1,0 +1,18 @@
+{
+  "description": "Pi package resources for DocPin Paper Research Companion.",
+  "keywords": [
+    "pi-package"
+  ],
+  "name": "docpin-paper-research-companion",
+  "pi": {
+    "extensions": [
+      "./extensions/paper-research-companion.js"
+    ],
+    "skills": [
+      "./skills"
+    ]
+  },
+  "private": true,
+  "type": "module",
+  "version": "0.1.21"
+}

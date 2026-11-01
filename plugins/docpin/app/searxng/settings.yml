@@ -1,0 +1,42 @@
+use_default_settings: true
+
+general:
+  instance_name: DocPin Search
+  debug: false
+  enable_metrics: false
+
+search:
+  safe_search: 1
+  autocomplete: ""
+  formats:
+    - json
+
+server:
+  bind_address: 0.0.0.0
+  port: 8080
+  limiter: false
+  public_instance: false
+  image_proxy: false
+  secret_key: docpin-private-search-sidecar
+
+engines:
+  - name: openalex
+    engine: openalex
+    shortcut: oa
+    categories: general, science, scientific publications
+    timeout: 10.0
+    disabled: false
+
+  - name: crossref
+    engine: crossref
+    shortcut: cr
+    categories: general, science, scientific publications
+    timeout: 15.0
+    disabled: false
+
+  - name: github
+    engine: github
+    shortcut: gh
+    categories: general, it, repos
+    timeout: 10.0
+    disabled: false

@@ -1,0 +1,20 @@
+{
+  "automatic_activation": true,
+  "capacity": {
+    "edges": 60000,
+    "measurement_contract_sha256": "43acf5f0fa987ff3cc4ddb57fe7b2d4e7b20015b9849af78b40c91595898d4cb",
+    "measurement_receipt_sha256": "757971b8f36c94037905d8a1e79192567c8cef9711519c1bb1196e88d5a4913c",
+    "mode": "production-scale",
+    "nodes": 20000
+  },
+  "gate_receipt_sha256": "be34f137cee11c0154a55722e03ca6f97a7034b9dabfef0a4f1c21ff62a3eb12",
+  "modes": {
+    "canonical_authority": "sqlite",
+    "history_answer_navigation": "sqlite_full_reassembly",
+    "relation_transport": "sqlite_exact",
+    "ui_projection": "sqlite_projection"
+  },
+  "runtime_snapshot_sha256": "f4b56079cfe4eee3b77581b88a6eec56b8e7514e40470419d6efac90cc641383",
+  "schema": 1,
+  "status": "approved"
+}
