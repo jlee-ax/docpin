@@ -1,117 +1,117 @@
-<h1 align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="docs/images/docpin-header-dark-mobile.png">
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/docpin-header-dark.png">
-    <source media="(max-width: 640px)" srcset="docs/images/docpin-header-light-mobile.png">
-    <img src="docs/images/docpin-header-light.png" width="960" alt="DocPin: PDF research for Codex">
-  </picture>
-</h1>
+<h1><img src="plugins/docpin/assets/docpin-brand.png" width="40" height="40" alt=""> DocPin</h1>
 
-<p align="center">
-  <a href="https://github.com/jlee-ax/docpin/releases/latest"><img src="https://img.shields.io/github/v/release/jlee-ax/docpin?color=0a66c2&amp;label=release" alt="Latest release"></a>
-  <a href="https://github.com/jlee-ax/docpin/actions/workflows/release-check.yml"><img src="https://github.com/jlee-ax/docpin/actions/workflows/release-check.yml/badge.svg" alt="Distribution checks"></a>
-</p>
-<p align="center"><strong><a href="#installation">Installation</a></strong> · <a href="#research-workflow">Features</a> · <a href="docs/VALIDATION.md">Validation</a> · <a href="README.ko.md">한국어</a></p>
+**PDF reading and source-linked research for Codex.**
 
-DocPin brings PDF reading, source-linked answers and cross-paper research into a
-local workspace. It is installed and managed through a **Codex desktop plugin**.
-The document stays beside the conversation; citations lead back to the passages
-used in an answer.
+[Install](#installation) · [v0.1.21](https://github.com/jlee-ax/docpin/releases/tag/v0.1.21) · [Validation](docs/VALIDATION.md) · [한국어](README.ko.md)
 
-## Research workflow
+DocPin keeps a PDF and its research conversation side by side. Open a PDF URL or
+upload a file, ask about a passage, and follow citations back to the source.
+The Codex plugin installs and manages the local app; model inference uses your
+OpenAI account through Pi.
 
-<table>
-  <thead><tr><th width="140">Mode</th><th>Purpose and source handling</th></tr></thead>
-  <tbody>
-    <tr><td><img src="docs/images/mode-quick.png" width="108" height="32" alt="Quick"></td><td>Passage search, highlights and questions while reading. A lightweight path without Evidence's independent review pipeline.</td></tr>
-    <tr><td><img src="docs/images/mode-evidence.png" width="108" height="32" alt="Evidence"></td><td>Source-backed explanations with independent review, mathematical reasoning and authorized external research.</td></tr>
-    <tr><td><img src="docs/images/mode-history.png" width="108" height="32" alt="History"></td><td>Cross-paper research through reviewed knowledge. Each answer retrieves the original document evidence again.</td></tr>
-  </tbody>
-</table>
+## Research modes
 
-History becomes available after reviewed knowledge has been added. The graph is
-navigation context, not a substitute for a source.
+- **Quick** answers reading questions, finds passages and highlights text. It works
+  while the parser prepares Evidence, without Evidence's independent review pipeline.
+- **Evidence** investigates claims, assumptions and mathematical reasoning through
+  source retrieval and independent review. Authorized external research can supply
+  further sources.
+- **History** connects concepts, methods and findings across papers. It becomes
+  available after reviewed knowledge is added. The graph guides exploration;
+  answers retrieve the original document evidence rather than cite the graph itself.
 
-## Sources and continuity
-
-- **Citation cards.** Preview a passage on hover, then click to open its document
-  location. Cards retain page references and render mathematics. Where available,
-  claim-level details distinguish direct support from a derivation premise.
-- **Visible progress.** Activity separates retrieval, drafting, revision and review.
-  Unresolved checks remain distinguishable from accepted results.
-- **Research history.** Explore concepts, methods and findings across papers.
-  A comparison retrieves the source evidence on each side it depends on.
-- **Research Vault.** Save, switch and export research collections. Contextual
-  follow-up questions can extend a line of inquiry when further work is useful.
+Hover over a citation to read its source passage, page reference and mathematics;
+click to open the document. Where available, claim-level details distinguish direct
+support from derivation premises. Activity shows retrieval, drafting and review
+steps actually performed for the request.
 
 <details>
-<summary>Citation card example</summary>
+<summary>View a citation card example</summary>
 
 <picture>
   <source media="(max-width: 640px)" srcset="docs/images/citation-preview-mobile.png">
-  <img src="docs/images/citation-preview.png" alt="Citation card showing a source passage, page reference and rendered mathematics">
+  <img src="docs/images/citation-preview.png" alt="Example citation card with its source passage, page reference and rendered mathematics">
 </picture>
 
 The released UI with authored example data, not a recorded model answer.
 
 </details>
 
-Independent review and source tracking do not guarantee that every interpretation
-or citation is correct. [Validation scope and known limits](docs/VALIDATION.md)
+Research Vault saves, switches and exports research collections. Follow-up
+suggestions offer further questions when additional investigation is useful.
 
 ## Installation
 
-Supported on **Apple Silicon macOS** and **Windows x64**, with a plugin-capable
-Codex desktop app and a local Linux Docker engine. Windows uses Docker Desktop
-with WSL2/Linux containers. Intel Mac, Windows ARM, remote Docker and multi-user
-hosting are outside this release's supported scope.
+Supported on **Apple Silicon macOS** and **Windows x64**. You need a plugin-capable
+Codex desktop app and a local Linux Docker engine. On Windows, use Docker Desktop
+with WSL2/Linux containers.
 
-With the **Codex CLI** available, register the versioned plugin source:
+Recommended: 16 GiB RAM, about 8 GiB available to Docker, and 10 GiB free disk after
+Docker setup, plus storage for research. Initial setup requires internet access.
+
+### 1. Register the plugin
+
+Run these commands with the **Codex CLI** installed:
 
 ```sh
 codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.21
 codex plugin add docpin@docpin
 ```
 
-Run the installed plugin's **setup** skill in Codex. It verifies the package,
-prepares dedicated Python, Node and Pi runtimes, checks Docker, and starts the local
-app. System Python and Node are not replaced. Docker installation, OS permissions,
-license prompts and OpenAI authorization require user confirmation.
+### 2. Set up the app
 
-Recommended: **16 GiB RAM**, about **8 GiB available to Docker**, and **10 GiB free
-disk after Docker setup**, plus research storage. The first setup requires internet
-access. Installing the plugin alone does not start the app.
+In Codex, run the installed plugin's **setup** skill. It verifies the package,
+prepares dedicated Python, Node and Pi runtimes, checks Docker and opens the local
+app. It does not replace system Python or Node. Docker installation, OS permissions
+and license acceptance require user confirmation.
 
-[Installation guide](docs/INSTALL.md) · [Update, remove and reinstall](docs/MANAGEMENT.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)
+### 3. Connect your account
 
-GitHub is the current installation source. The official plugin-directory listing
-is not yet available. Release ZIPs are plugin packages, not signed OS installers.
+Complete DocPin's Pi/OpenAI authorization when prompted. This is separate from
+Codex sign-in. The default setup does not require a provider API key. Provider
+access conditions and usage limits apply; model credits are not included.
 
-## Data and accounts
+[Installation guide](docs/INSTALL.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)
 
-Research files and saved state are stored locally. **Model inference is remote:**
-questions, document passages and inspected images may be sent through Pi to your
-selected OpenAI model, including during background processing. External research
-also contacts search providers and source sites. [Data flows and retention](PRIVACY.md)
+Plugin registration alone does not start the app. GitHub is the current installation
+source; the official plugin-directory listing is not yet available. Release ZIPs
+are plugin packages, not signed OS installers. Intel Mac, Windows ARM, remote
+Docker and multi-user hosting are outside this release's supported scope.
 
-DocPin's Pi/OpenAI authorization is separate from Codex sign-in. An eligible account
-is required; provider access conditions and usage limits apply. Model credits are
-not included. The default setup does not require a provider API key.
+## Runtime and data
 
-Plugin and app updates are separate. App management preserves the selected
-location, ports, research, settings and account state. Removing the plugin does not
-stop a running app; uninstalling app code does not erase research.
+The local app stores PDFs, conversations and research history. Docker runs the
+parser and search services; the host Pi runtime connects to the selected OpenAI
+model. Questions, document passages and inspected images may leave the computer
+for inference and review, including background work. External research also
+contacts search providers and source sites. [Data flows and retention](PRIVACY.md)
 
-## Project information
+Plugin updates and app updates are separate. App management preserves the selected
+location, ports, research, settings and account state. Removing the plugin does
+not stop a running app; removing app code does not erase research.
+[Update, remove and reinstall](docs/MANAGEMENT.md)
 
-[Releases](https://github.com/jlee-ax/docpin/releases) · [Changelog](CHANGELOG.md) · [Issues](https://github.com/jlee-ax/docpin/issues) · [Security](SECURITY.md)
+## Validation and support
 
-For bug reports, include your OS, version and redacted reproduction steps. Do not
-attach private PDFs, account files, tokens, research exports or complete logs.
-Report vulnerabilities [privately](https://github.com/jlee-ax/docpin/security/advisories/new).
+[![Distribution checks](https://github.com/jlee-ax/docpin/actions/workflows/release-check.yml/badge.svg)](https://github.com/jlee-ax/docpin/actions/workflows/release-check.yml)
 
-**Source-available, not open source.** Personal, research and internal organizational
-use, including private modifications, are allowed. External redistribution, resale
-and third-party hosting require permission, subject to the GitHub-platform
-exceptions in the [license](LICENSE). Third-party components retain their own
-[licenses and notices](THIRD_PARTY_NOTICES.md).
+These distribution checks verify package integrity and documentation
+on macOS, Windows and Linux. They are not live-app or model-quality tests. Prior
+native lifecycle and Codex integration checks, along with remaining limitations,
+are documented in the [validation scope](docs/VALIDATION.md). Independent review
+does not guarantee that every interpretation or citation is correct.
+
+For [bug reports](https://github.com/jlee-ax/docpin/issues), include your OS, version
+and redacted reproduction steps. Do not attach private PDFs, account files, tokens,
+research exports or complete logs. Report vulnerabilities through
+[private security reporting](https://github.com/jlee-ax/docpin/security/advisories/new).
+
+## License
+
+DocPin is **source-available, not open source**. Personal, research and internal
+organizational use, including private modifications, are allowed. External
+redistribution, resale and third-party hosting require permission, subject to the
+GitHub-platform exceptions in the [license](LICENSE). Third-party components retain
+their own [licenses and notices](THIRD_PARTY_NOTICES.md).
+
+[Releases](https://github.com/jlee-ax/docpin/releases) · [Changelog](CHANGELOG.md) · [Security policy](SECURITY.md)
