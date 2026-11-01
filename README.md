@@ -8,7 +8,10 @@ DocPin keeps a PDF beside your conversation. Ask about a proof, find an experime
 or compare findings from earlier reading. You can inspect the passages behind an
 answer without leaving the conversation, then follow a citation back to the document.
 
-![DocPin citation preview with a source passage, page number and rendered mathematics](docs/images/citation-preview.png)
+<picture>
+  <source media="(max-width: 640px)" srcset="docs/images/citation-preview-mobile.png">
+  <img src="docs/images/citation-preview.png" alt="DocPin citation preview with a source passage, page number and rendered mathematics">
+</picture>
 
 *Citation preview rendered with the released UI and authored example data. This illustrates the interface, not a recorded model answer.*
 

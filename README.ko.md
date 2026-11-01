@@ -8,7 +8,10 @@ DocPin은 PDF와 대화를 나란히 두는 연구 앱입니다. 증명의 조�
 찾거나, 앞서 읽은 논문과 비교해 보세요. 대화를 벗어나지 않고 답변의 근거를 미리 읽고,
 인용을 눌러 문서의 해당 위치로 이동할 수 있습니다.
 
-![원문, 페이지 번호와 수식을 함께 보여주는 DocPin 인용 미리보기](docs/images/citation-preview.png)
+<picture>
+  <source media="(max-width: 640px)" srcset="docs/images/citation-preview-mobile.png">
+  <img src="docs/images/citation-preview.png" alt="원문, 페이지 번호와 수식을 함께 보여주는 DocPin 인용 미리보기">
+</picture>
 
 *배포된 UI에 직접 작성한 예제 데이터를 넣어 촬영한 인용 카드입니다. 실제 모델이 생성한 답변 기록은 아닙니다.*
 
