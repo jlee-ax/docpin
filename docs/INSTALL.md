@@ -25,17 +25,22 @@ Intel Mac, Windows ARM, remote Docker and multi-user/public-server hosting are n
 supported by this release. Read the [data flow summary](../PRIVACY.md) before
 working with confidential documents.
 
-## 1. Add the plugin and run setup
+## 1. Register the plugin and run setup
 
-In a Codex conversation, send:
+The following commands require the Codex CLI. Register the release-pinned
+repository and install its plugin:
 
-> Add the DocPin plugin marketplace from https://github.com/jlee-ax/docpin at tag
-> v0.1.21, install DocPin, and run its setup skill. Preserve existing installations,
-> research and accounts.
+```sh
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.21
+codex plugin add docpin@docpin
+```
 
 Both the marketplace and plugin are named **DocPin**. This installs from GitHub;
 DocPin is not yet in the official plugin directory. Review the installation and
-startup requests in Codex. Installing the plugin alone does not start the app.
+startup requests in Codex, then run the installed plugin's **setup** skill.
+Installing the plugin alone does not start the app. If the desktop list is stale,
+finish active work and reopen Codex. A CLI receipt alone does not confirm that the
+desktop app has loaded the plugin.
 
 Setup checks the package and download hashes, prepares dedicated runtimes, checks
 Docker, and downloads digest-pinned parser and search images. It then installs and
@@ -44,20 +49,6 @@ starts the app. System PATH, Python and Node are not replaced.
 **What you should see:** setup reports the installation it used and opens its
 verified local address. The default is `http://127.0.0.1:8765`; use the returned
 address if you chose another port.
-
-<details>
-<summary>Use the Codex CLI instead</summary>
-
-```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.21
-codex plugin add docpin@docpin
-```
-
-Then ask Codex to run **DocPin setup**. A CLI installation receipt alone does not
-confirm that your desktop app has loaded the plugin. If its list is stale, finish
-active work and reopen Codex before trying again.
-
-</details>
 
 <details>
 <summary>Already have DocPin or a “DocPin Local” test installation?</summary>
@@ -103,11 +94,11 @@ knowledge is added. It is not ready merely because a PDF has opened.
 
 | What you see | What to do |
 | --- | --- |
-| Docker is missing or stopped | Complete its official installation or start the engine, then repeat the same setup request. |
+| Docker is missing or stopped | Complete its official installation or start the engine, then rerun setup. |
 | A license, OS permission or Windows WSL/restart prompt | Review it yourself. DocPin does not accept licenses or bypass permissions for you. |
 | A port is occupied | Choose unused ports. Do not stop an unrelated process to reclaim the defaults. |
 | An installation folder already has unrelated files | Keep those files and choose a separate app folder. |
-| The plugin is installed, but the app is not open | Ask Codex to run DocPin setup; plugin registration and app startup are separate. |
+| The plugin is installed, but the app is not open | Run the plugin's setup skill; plugin registration and app startup are separate. |
 
 Setup does not silently update shared Docker or stop other applications' containers.
 For account, document-loading and model issues, see [troubleshooting](TROUBLESHOOTING.md).
@@ -148,9 +139,9 @@ The setup skill invokes these entrypoints using the installed plugin's actual pa
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<PLUGIN_ROOT>\docpin.ps1" -Action setup
 ```
 
-Do not paste `<PLUGIN_ROOT>` literally or guess a cache version. Ask Codex to use
-the path of its installed setup skill. The PowerShell execution-policy override
-applies only to that process.
+Do not paste `<PLUGIN_ROOT>` literally or guess a cache version. Use the actual
+path recorded for the installed setup skill. The PowerShell execution-policy
+override applies only to that process.
 
 </details>
 

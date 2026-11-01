@@ -22,16 +22,21 @@ npm, 컨테이너 저장소에 연결할 수 있어야 합니다. 앱 사용 시
 Intel Mac, Windows ARM, 원격 Docker, 다중 사용자·공개 서버 호스팅은 이번 버전의
 지원 범위가 아닙니다. 비공개 문서를 사용하기 전 [데이터 처리 범위](../PRIVACY.md)를 확인하세요.
 
-## 1. 플러그인 추가와 setup
+## 1. 플러그인 등록과 setup
 
-Codex 대화에 다음 내용을 입력하세요.
+아래 명령은 Codex CLI가 필요합니다. 릴리스 버전이 지정된 저장소를 등록한 뒤
+플러그인을 설치합니다.
 
-> https://github.com/jlee-ax/docpin 의 v0.1.21 태그에서 DocPin 플러그인 소스를
-> 등록하고 설치한 뒤 setup 스킬을 실행해 주세요. 기존 설치, 연구 데이터와 계정은 보존하세요.
+```sh
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.21
+codex plugin add docpin@docpin
+```
 
 소스와 플러그인 이름은 모두 **DocPin**입니다. GitHub를 통한 설치이며, 공식 플러그인
-디렉터리에는 아직 등록되지 않았습니다. Codex가 안내하는 설치·실행 요청을 확인하세요.
-플러그인을 추가하는 것만으로 앱이 실행되지는 않습니다.
+디렉터리에는 아직 등록되지 않았습니다. Codex에서 설치·실행 요청을 확인한 뒤
+설치된 플러그인의 **setup** 스킬을 실행합니다. 플러그인 등록만으로 앱이 실행되지는
+않습니다. 목록이 갱신되지 않으면 진행 중인 작업을 끝내고 Codex를 다시 열어 확인하세요.
+CLI 설치 성공만으로 데스크톱에서 플러그인이 로드됐다고 판단할 수는 없습니다.
 
 Setup은 패키지와 다운로드 해시를 확인하고, 전용 런타임을 준비합니다. 이어 Docker를
 확인하고 digest로 고정된 파서·검색 이미지를 내려받아 앱을 설치·실행합니다.
@@ -39,20 +44,6 @@ Setup은 패키지와 다운로드 해시를 확인하고, 전용 런타임을 �
 
 **확인할 결과:** 사용한 설치 위치와 검증된 로컬 주소가 안내되고 앱이 열립니다.
 기본 주소는 `http://127.0.0.1:8765`이며, 다른 포트를 선택했다면 안내된 주소를 사용하세요.
-
-<details>
-<summary>Codex CLI로 설치하기</summary>
-
-```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.21
-codex plugin add docpin@docpin
-```
-
-그다음 Codex에서 **DocPin setup**을 요청하세요. CLI 설치 성공만으로 데스크톱 앱에서
-플러그인이 로드됐다고 판단할 수는 없습니다. 목록이 갱신되지 않으면 진행 중인 작업을
-끝낸 뒤 Codex를 다시 열어 확인하세요.
-
-</details>
 
 <details>
 <summary>이미 DocPin이나 “DocPin Local” 시험 설치가 있다면</summary>
@@ -94,11 +85,11 @@ PDF를 열었다는 것만으로 즉시 준비되지는 않습니다.
 
 | 표시된 상황 | 다음 동작 |
 | --- | --- |
-| Docker가 없거나 꺼져 있음 | 공식 설치를 완료하거나 엔진을 시작한 뒤 같은 setup 요청으로 이어가세요. |
+| Docker가 없거나 꺼져 있음 | 공식 설치를 완료하거나 엔진을 시작한 뒤 setup을 다시 실행하세요. |
 | 약관·OS 권한·Windows WSL 또는 재부팅 안내 | 직접 내용을 확인하세요. DocPin은 약관을 대신 수락하거나 권한을 우회하지 않습니다. |
 | 포트를 이미 사용 중임 | 사용하지 않는 포트를 선택하세요. 다른 프로그램을 강제 종료하지 마세요. |
 | 설치 폴더에 다른 파일이 있음 | 해당 파일을 보존하고 별도 앱 폴더를 선택하세요. |
-| 플러그인은 설치됐지만 앱이 열리지 않음 | DocPin setup을 요청하세요. 플러그인 등록과 앱 실행은 별도입니다. |
+| 플러그인은 설치됐지만 앱이 열리지 않음 | 플러그인의 setup 스킬을 실행하세요. 플러그인 등록과 앱 실행은 별도입니다. |
 
 Setup은 공유 Docker를 임의 갱신하거나 다른 앱의 컨테이너를 종료하지 않습니다.
 계정·문서 로딩·모델 관련 문제는 [문제 해결 안내](TROUBLESHOOTING.md)를 참고하세요.
@@ -137,9 +128,8 @@ Setup 스킬은 설치된 플러그인의 실제 경로에서 아래 진입점�
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<PLUGIN_ROOT>\docpin.ps1" -Action setup
 ```
 
-`<PLUGIN_ROOT>`를 그대로 붙여넣거나 캐시 버전을 추측하지 마세요. Codex가 설치된
-setup 스킬의 실제 경로를 사용하도록 요청하세요. PowerShell 실행 정책 변경은 해당
-프로세스에만 적용됩니다.
+`<PLUGIN_ROOT>`를 그대로 붙여넣거나 캐시 버전을 추측하지 마세요. 설치된 setup 스킬의
+실제 경로를 사용해야 합니다. PowerShell 실행 정책 변경은 해당 프로세스에만 적용됩니다.
 
 </details>
 
