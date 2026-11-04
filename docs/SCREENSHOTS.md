@@ -10,7 +10,8 @@ of a live model run or a response-time benchmark. It combines authored interface
 states, public-paper excerpts and rendered water/knowledge-graph scenes.
 
 The silent AVIF delivery file is 1600 × 1500, with all 1,729 frames at 30 fps
-(57.633 seconds). It contains no audio track. The README selects static interface
+(57.633 seconds). It repeats automatically without a playback limit and contains
+no audio track. The README selects static interface
 images when reduced motion is requested or the AVIF source is unsupported.
 
 ## Static interface examples

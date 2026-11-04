@@ -12,7 +12,7 @@
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/research-workspace.png">
-  <source type="image/avif" srcset="docs/media/docpin-overview-1600-774bf4bd5e86.avif">
+  <source type="image/avif" srcset="docs/media/docpin-overview-1600-loop-e8d74ab2f68c.avif">
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
   <img src="docs/images/research-workspace.png" width="800" alt="DocPin product overview showing a PDF document and source-linked research answers">
 </picture>
