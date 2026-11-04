@@ -8,14 +8,15 @@
   <a href="README.md">English</a>
 </p>
 
-<a href="docs/images/research-workspace.png">
 <picture>
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/research-workspace.png">
+  <source type="image/avif" srcset="docs/media/docpin-overview-1600-774bf4bd5e86.avif">
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
-  <img src="docs/images/research-workspace.png" alt="PDF 원문 옆에 수식과 인용을 포함한 답변을 보여주는 DocPin 읽기 화면">
+  <img src="docs/images/research-workspace.png" width="800" alt="PDF 원문과 출처가 연결된 연구 답변을 보여주는 DocPin 소개">
 </picture>
-</a>
 
-<sub>화면은 배포된 UI에 직접 작성한 예제 데이터를 넣어 촬영했습니다. 실제 모델 답변 기록은 아닙니다. [이미지 안내](docs/SCREENSHOTS.md)</sub>
+<sub>소개 애니메이션은 편집된 재구성으로, 실제 화면 녹화나 응답 속도 측정이 아닙니다. 정지 화면은 배포된 UI에 직접 작성한 예제 데이터를 넣어 촬영했습니다. [시각 자료 안내](docs/SCREENSHOTS.md)</sub>
 
 ## 읽기와 탐구를 한 화면에서
 

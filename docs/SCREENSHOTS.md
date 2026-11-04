@@ -1,7 +1,19 @@
-# README interface examples
+# README visual examples
 
-The README images explain the interface. They are not model benchmarks, recorded
+The README visuals explain the product. They are not model benchmarks, recorded
 answers or evidence that a model independently reviewed the examples.
+
+## Animated overview
+
+The hero animation is an edited product reconstruction, not a screen recording
+of a live model run or a response-time benchmark. It combines authored interface
+states, public-paper excerpts and rendered water/knowledge-graph scenes.
+
+The silent AVIF delivery file is 1600 × 1500, with all 1,729 frames at 30 fps
+(57.633 seconds). It contains no audio track. The README selects static interface
+images when reduced motion is requested or the AVIF source is unsupported.
+
+## Static interface examples
 
 - **Research workspace:** the released PDF.js reader and chat renderer display an
   original, authored note about gradient descent and an authored example answer.
