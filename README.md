@@ -8,6 +8,7 @@
   <a href="README.ko.md">한국어</a>
 </p>
 
+<p align="center">
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/research-workspace.png">
@@ -15,6 +16,7 @@
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
   <img src="docs/images/research-workspace.png" width="800" alt="DocPin product overview showing a PDF document and source-linked research answers">
 </picture>
+</p>
 
 <sub>Animated overview is an edited reconstruction, not a screen recording or response-time benchmark. Static interface examples use authored data in the released UI, not recorded model answers. [About these visuals](docs/SCREENSHOTS.md)</sub>
 
