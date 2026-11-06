@@ -1,9 +1,9 @@
 <h1 align="center"><img src="plugins/docpin/assets/docpin-brand.png" width="44" height="44" alt=""> DocPin</h1>
 
-<p align="center"><strong>Source-linked PDF research in Codex.</strong></p>
+<p align="center"><strong>PDF research with provenance-bound agent execution.</strong></p>
 <p align="center">
   <a href="#installation">Install</a> ·
-  <a href="#evidence-source-bound-reasoning">Technical overview</a> ·
+  <a href="#evidence-execution-architecture">Architecture</a> ·
   <a href="docs/INSTALL.md">Documentation</a> ·
   <a href="https://github.com/jlee-ax/docpin/releases/tag/v0.1.21">v0.1.21</a> ·
   <a href="README.ko.md">한국어</a>
@@ -21,77 +21,155 @@
 
 <sub>Animated overview is an edited reconstruction, not a screen recording or response-time benchmark. Static interface examples use authored data in the released UI, not recorded model answers. [About these visuals](docs/SCREENSHOTS.md)</sub>
 
-Open a PDF URL or upload a file, select a passage and ask a question without
-leaving the document. The reader and conversation stay side by side.
+DocPin is a Codex plugin and local PDF research application. A Python HTTP server
+owns document state and research storage; PDF.js renders the reader; Docling
+produces structured document records; a host-side Pi runtime executes model calls
+and document tools. Quick, Evidence and History have separate execution paths.
 
-## Evidence: source-bound reasoning
+## Evidence execution architecture
 
-Evidence is DocPin's central research workflow. It distinguishes **what a source
-states** from **what an answer derives from that source**, and preserves those
-relationships through research, writing, review and revision. The Pi harness
-carries the question, exact source records, current answer and applicable review
-findings between roles, with explicit tool permissions and bounded attempts.
+The managed Evidence path couples **role-scoped model execution** with
+**claim-level source attribution**. The host assembles research, authoring and
+review contexts from retained records, assigns permitted tools, and persists
+call reservations before dispatch. Source acquisition, answer validity and
+passage attribution produce separate records with different acceptance scopes.
+
+The central operation qualifies a source passage's use in a written derivation.
+It combines exact source bindings, independently reported dependency relations
+and derivation findings to reuse an existing passage-review record as premise
+support. The resulting citation records `derivation_premise`, rather than
+asserting that the source directly states the conclusion.
 
 <a href="docs/images/evidence-method.svg">
   <img src="docs/images/evidence-method.png" alt="DocPin Evidence execution harness, with the source-use qualification algorithm expanded below: research and exact sources, explanation and derivation, separate reviews, scoped premise reuse and durable delivery">
 </a>
 
-<sub>One diagram: the reviewed-output execution path above and its premise-qualification operation below. [Full-resolution SVG](docs/images/evidence-method.svg)</sub>
+<sub>Managed execution and the expanded source-use qualification operation. The figure depicts the reviewed-output path. [Full-resolution SVG](docs/images/evidence-method.svg)</sub>
 
-### How the method works
+### Execution state and role isolation
 
-1. **Plan the research.** Separate source requirements from explanation goals and
-   record which premises a planned derivation needs. Inspect document structure,
-   fetch exact passages and, when authorized, read page images or obtain external
-   sources. External support is reviewed against its specific research requirement.
-2. **Compose from fixed sources.** Write with a frozen set of observed source
-   records and coverage findings. State definitions, assumptions and derivation
-   steps. A remaining source gap does not by itself rule out a deduction from
-   available premises; accepting that deduction does not close the original gap.
-3. **Review the written answer.** Separate semantic and mathematical reviews assess
-   meaning, explanatory adequacy and validity as written. Passage attribution
-   checks the proposed source-to-statement links. These judgments have distinct
-   scopes and are bound to the answer they examined.
-4. **Qualify premise reuse.** An existing citation proposal may reuse an initially
-   accepted passage review only when exact source bindings match, both dependency
-   traversals reach the earlier premise, and the reported derivation satisfies the
-   written-step conditions. Reuse records premise support, not a source's direct
-   endorsement of the conclusion. Applicable negative findings remain in force.
-5. **Revise and deliver.** Bounded correction preserves the sources and spent
-   attempts; a changed answer receives fresh full-answer review. A prepared result
-   is retained before delivery, and retries check the server's stored answer.
+Context transfer is explicit: each phase receives the applicable request, source,
+answer and review records. The host validates their bindings before reuse or
+restart. Model and reasoning settings are fixed by the request snapshot.
 
-The model proposes explanations and judges their meaning; the host enforces
-source identity, review applicability and execution state. Separate review calls
-can still share model errors. The diagram shows reviewed outputs; warning-marked
-unreviewed text, source-extract fallbacks and failure exits are outside that path.
+| Record | Binding enforced by the host |
+| :--- | :--- |
+| Request checkpoint | `request_id`, `claim_id`, source generation, `input_receipt`, model and runtime revision |
+| Source ledger | Exact fetched Evidence IDs, source-generation identity and authorized external-support scope |
+| Review component | `answer_sha256`, `input_sha256`, review context, model context and review generation |
+| Prepared delivery | Retained result payload and the server's matching stored-answer receipt |
+
+Research roles receive bounded document and authorized external tools. Authoring
+and correction use frozen source records; review contexts are assembled for the
+whole answer or an assigned passage group. Dispatch counters and completed
+records survive restart. These constraints are implemented in
+[`pi_evidence_answer.mjs`](plugins/docpin/app/scripts/pi_evidence_answer.mjs)
+and independently validated by the Python
+[`_validate_job`](plugins/docpin/app/scripts/pi_evidence_runner.py#L5275) path.
+
+### Research representation and source acquisition
+
+The planner represents a question as explanation units with source obligations
+and derivations. Each derivation records `depends_on` obligation IDs. Coverage
+records join those obligations to fetched document, external and visual Evidence
+IDs; unresolved obligations remain explicit. The host validates identifier sets
+and provenance joins in
+[`evidence-obligation-graph.js`](plugins/docpin/app/extensions/evidence-obligation-graph.js).
+Relevance and sufficiency are model judgments.
+
+Three acquisition paths populate the composition context:
+
+- **Document:** inventory traversal selects exact records; tool-result receipts
+  establish which records were fetched for the bound source generation.
+- **Visual:** an authorized page read produces anchor-bound observations, followed
+  by a separate source audit. Composition receives checked observations and their
+  bindings; page pixels are confined to visual inspection.
+- **External:** query construction, candidate selection, SSRF-safe fetching and
+  authority review run as a bounded transaction. Accepted fragments retain their
+  obligation IDs and support scope. Search snippets provide discovery metadata;
+  `orientation` support is restricted to background framing.
+
+The author receives a frozen ledger and proposes exact source uses alongside the
+answer. Host-resolved literal spans retain the original source fields used by
+the explanation. A deduction may be reviewed from available premises while a
+source obligation remains unresolved; its acceptance leaves that coverage record
+unchanged. The request and source projections are constructed by
+[`qualityInputs`](plugins/docpin/app/extensions/answer-quality.js#L768).
+
+### Review composition and premise qualification
+
+Semantic review evaluates claim support and explanatory adequacy; mathematical
+review evaluates source fidelity and validity as written. Both report
+segment-level dependencies. Source selections pass between reviews while each
+review retains its own verdicts. Passage attribution evaluates a narrower tuple:
+**source passage, target statement and proposed use**.
+
+[`inheritCheckedPassagePremises`](plugins/docpin/app/extensions/answer-quality.js#L3402)
+operates on unapproved `local_attribution`, `direct_fact` or `derivation_premise`
+proposals. A *segment* is an answer-review unit;
+a *statement* is an identified text span within it. Reuse requires all of the
+following conditions:
+
+1. **Source identity.** The target and an initially approved earlier premise have
+   identical source bindings and `obligation_id` values. Local links use a null
+   obligation key. Orientation-only sources are excluded.
+2. **Endpoint eligibility.** Each statement's containing segment has a
+   `supported` or `conditional` semantic verdict; each statement has a
+   `faithful: true` mathematical finding. The premise occurs earlier in the
+   answer text.
+3. **Dependency agreement.** Traversal of each review's `retention_context` reaches
+   the premise segment from the target segment. The condition is common
+   reachability; the two paths may differ.
+4. **Derivation eligibility.** The target occurs in a reported `shown` step of a
+   derivation with `complete: true` and `premises_available: true`. When written
+   validity is supplied, both its verdict and retained observation must be true.
+5. **Step membership.** Within one segment, premise and target occur in the same
+   shown step. Across segments, the target segment belongs to the derivation's
+   reported segment set.
+
+An eligible proposal receives the initial passage-review record with
+`inherited_use: "derivation_premise"` and `premise_statement_id`. The initial
+approval set is snapshotted before traversal, so inherited approvals cannot
+recursively authorize further reuse. Applicable content findings and explicit
+external-attribution rejections remain effective during decision composition.
+
+### Correction, delivery and residual error
+
+Correction operates within persisted attempt budgets and the same frozen source
+ledger. Model-authored corrections require fresh full-answer review. A separate
+terminal-retention path can return unchanged reviewed segments whose dependencies
+are also retained. It records the parent reviews and retained-text hashes and
+marks the result `reviewed_limited`.
+
+A prepared payload is checkpointed before submission; recovery resends retained
+output and checks the server acknowledgment. Revoked request ownership or
+source-generation bindings prevent successful delivery under the old checkpoint.
+
+The acceptance procedure combines deterministic binding checks with fallible
+model judgments. Separate reviewer invocations can have correlated errors.
+Warning-marked unreviewed text, original-source extracts and failure exits have
+distinct handling outside the figure's reviewed-output path.
 
 <details>
-<summary>Implementation and research context</summary>
+<summary>Research context and evaluation scope</summary>
 
-The implementation is available in the distributed app:
-
-- [Research obligations and derivation dependencies](plugins/docpin/app/extensions/evidence-obligation-graph.js)
-- [Managed execution and role contexts](plugins/docpin/app/scripts/pi_evidence_answer.mjs)
-- [Answer review and premise qualification](plugins/docpin/app/extensions/answer-quality.js), including `inheritCheckedPassagePremises`
-- [Checkpointed recovery and delivery](plugins/docpin/app/scripts/pi_evidence_runner.py)
-
-Related work includes [RARR](https://aclanthology.org/2023.acl-long.910/) on
-post-hoc attribution and revision, [ALCE](https://aclanthology.org/2023.emnlp-main.398/)
-on citation evaluation, and [OpenScholar](https://www.nature.com/articles/s41586-025-10072-4)
-on scientific retrieval, feedback and citation verification. This overview
-documents DocPin's implemented protocol. It does not establish algorithmic
-novelty, comparative superiority or formal verification of scientific reasoning.
+[RARR](https://aclanthology.org/2023.acl-long.910/) studies post-hoc attribution and
+revision; [ALCE](https://aclanthology.org/2023.emnlp-main.398/) evaluates citation
+correctness and completeness; [OpenScholar](https://www.nature.com/articles/s41586-025-10072-4)
+combines scientific retrieval, self-feedback and citation verification. DocPin's
+description here concerns the implemented execution and source-use protocol.
+Comparative quality, latency and cost results are not established by the
+architecture diagram or the distribution tests below.
 
 </details>
 
-### Inspect the evidence
+### Citation interface
 
-Hover over a citation to read its source passage, page reference and mathematics.
-Click to navigate to the document. Where claim-level details are available,
-the card shows why the passage was used and distinguishes direct support from
-premises used in a derivation. Activity reports the work performed; contextual
-follow-up suggestions offer further research when useful.
+Evidence and History citations expose source excerpts, page references and local
+KaTeX rendering on hover; activation navigates to the source document. Available
+claim-level records expose the attribution rationale and distinguish direct
+support from derivation premises. Activity renders bounded execution events.
+Follow-up questions are conditional outputs rather than a required answer footer.
 
 <a href="docs/images/citation-preview.png">
 <picture>
@@ -102,25 +180,31 @@ follow-up suggestions offer further research when useful.
 </picture>
 </a>
 
-## Quick: read, locate and annotate
+## Quick: text-range resolution
 
-Ask reading questions, find passages, highlight text or insert a note through
-chat. Document actions resolve to the reader's text ranges rather than
-model-supplied coordinates. Quick remains available while the parser prepares
-the document and follows its own response path, without Evidence's independent
-review stages.
+Quick returns model text and validated reader actions. Its
+[`docpin_quick_read`](plugins/docpin/app/extensions/quick-reader.js#L12) tool
+searches cached PDF text and saved annotations. Observed text ranges carry page
+offsets and a text-version hash; the host resolves highlights and notes against
+those anchors. Source identity, research scope, PDF fingerprint and annotation
+revision checks reject stale lookup results. Quick remains available while
+Docling prepares structured records and runs without Evidence's review protocol.
 
-## History: continue research across papers
+## History: persistent knowledge and source-grounded synthesis
 
-History maintains concepts, claims, methods and results in a source-linked graph.
-It receives independently reviewed whole-document knowledge as well as separately
-reviewed enrichment from accepted Evidence interactions. The stored knowledge
-retains its original source references; it is not an archive of answer prose.
+History ingestion has two inputs: a whole-source baseline for each PDF generation
+and enrichment from accepted Evidence interactions. A separate reviewer evaluates
+proposed nodes and typed edges before storage. Graph records retain semantic
+labels, summaries and exact source/Evidence references. Archiving or a parser
+generation change removes inactive support from the current graph.
 
-For a new question, the agent follows graph relationships to relevant documents,
-reads exact evidence and develops a new explanation or cross-paper comparison.
-Material relationships require support from the source sides they depend on.
-The graph supplies navigation context, while the answer cites the fetched originals.
+History inference traverses this graph, selects source records and fetches exact
+Evidence before answer submission. A cross-source relationship requires evidence
+from each source side on which the claim depends. Graph summaries and association
+scores are retrieval context; factual attribution is evaluated against fetched
+original passages. The graph schema and inference path are defined in
+[`history_sqlite_schema.sql`](plugins/docpin/app/paper_agent/history_sqlite_schema.sql)
+and [`history-mode.js`](plugins/docpin/app/extensions/history-mode.js).
 
 <a href="docs/images/research-history.png">
 <picture>
@@ -129,15 +213,19 @@ The graph supplies navigation context, while the answer cites the fetched origin
 </picture>
 </a>
 
-**Theoretical foundations** examines source-supported conceptual dependencies:
-which definitions, assumptions or principles support other concepts, and why.
-Candidates and their neighboring concepts are assessed against original passages
-and a separate review. The result is a scoped analysis shown with the graph,
-rather than a ranking by document count or a control signal for answer generation.
+**Theoretical foundations** classifies candidate concepts as
+`formal_prerequisite`, `explanatory_principle` or `not_foundational` using fetched
+original passages. Positive assessments require exact quotations supporting both
+ends of each claimed dependency and a separate source review. Each retained
+assessment is keyed to its source generations, direct graph neighborhood, policy
+and implementation revision; changes invalidate that assessment. The
+[`assessment policy`](plugins/docpin/app/scripts/pi_history_foundations.py#L42)
+and [`cache validation`](plugins/docpin/app/paper_agent/history_foundations.py#L33)
+govern this analysis view. Results are separate from topology-based centrality
+and do not control answer generation.
 
-Library manages source documents. Research Vault saves, switches and exports
-research collections. These facilities support continuing research alongside the
-Evidence method, with their own processing and review paths.
+Library controls source activation and archival. Research Vault switches and
+exports the app-owned research state while preserving model and account settings.
 
 ## Installation
 
