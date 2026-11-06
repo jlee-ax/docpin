@@ -34,3 +34,17 @@ or authentication details.
 
 No live model calls, production-server requests or cloud resources were used to
 create these images. For actual test coverage, see [Validation](VALIDATION.md).
+
+## Evidence method diagram
+
+The [Evidence diagram](images/evidence-method.svg) describes the managed Evidence
+implementation in the distributed app. Its upper region is the reviewed-output
+execution path; the lower region expands that path's source-use qualification
+operation. The regions share one scale and are published as one image. Their
+labels, source relationships and review conditions are preserved from the
+separately reviewed technical figures.
+
+The PNG is an inline preview of the SVG. The diagram is an architectural
+description, not a recorded run, benchmark result or proof of model correctness.
+Warning-marked unreviewed outputs, source-extract fallbacks and failure exits are
+outside the depicted reviewed-output path.
