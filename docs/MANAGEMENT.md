@@ -27,7 +27,7 @@ commands after a manager error.
 This release is pinned with:
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.21
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.37
 codex plugin add docpin@docpin
 ```
 

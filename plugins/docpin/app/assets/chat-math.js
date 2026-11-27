@@ -658,6 +658,7 @@ export function classifyPdfPassages(value, record, pageTexts) {
 export function createChatMathRenderer({ document, loadKatex, loadPdfPassages }) {
   const finalAnswerNodeCache = new Map();
   const mappedNavigation = new WeakMap();
+  const assertionLayouts = new WeakMap();
   const detailMath = createMathTextRenderer({ document, loadKatex });
   let openCitationDetail = null;
 
@@ -774,7 +775,7 @@ export function createChatMathRenderer({ document, loadKatex, loadPdfPassages })
       const renderDetail = value => {
         surface.replaceChildren();
         const detailText = (target, text, options, body = "") => button.dataset.retainedCitation !== undefined
-          ? target.append(document.createTextNode(text)) : appendCardText(target, text, options, body);
+          ? target.append(document.createTextNode(text)) : appendCardText(target, text, options, body, body && assertionLayouts.get(button));
         if (value.sourceName) {
           const name = document.createElement("p");
           name.className = "chat-citation-assertion";
@@ -1330,7 +1331,143 @@ export function createChatMathRenderer({ document, loadKatex, loadPdfPassages })
       appendFormattedText(cell, value, onLoadFailure, budget, cellPermissions));
   }
 
-  function appendCardText(parent, text, options, body = "") {
+  // A partial TeX selection must be a self-contained top-level term. Do not split
+  // control words, arguments, text groups, or a context that can redefine TeX.
+  function completeMathTerm(source, from, to) {
+    if (!from && to === source.length) return true;
+    const separator = c => /^[=+,;<>-]$/.test(c);
+    const leftEdge = source.slice(0,from).trimEnd().length;
+    const rightEdge = source.length - source.slice(to).trimStart().length;
+    let left = leftEdge === 0, right = rightEdge === source.length, depth = 0;
+    for (const {0: token, index} of source.matchAll(/\\(?:[A-Za-z]+|[\s\S])|[\s\S]/gu)) {
+      if (token === "%") return false;
+      if (token.startsWith("\\") && (index < from || index >= to)
+        && !/^\\(?:frac|dfrac|tfrac|sqrt|mathrm|mathbf|text|mid|vert|lvert|rvert|cdot|times|[,;!% ])$/.test(token)) return false;
+      if (token === "{") depth++;
+      if (token === "}" && --depth < 0) return false;
+      if (!depth && separator(token)) {
+        if (index + 1 === leftEdge) left = true;
+        if (index === rightEdge) right = true;
+      }
+    }
+    return !depth && left && right;
+  }
+
+  function appendCardFormula(parent, tex, original, options) {
+    const node = document.createElement("span");
+    node.className = "arxiv-math-inline";
+    parent.append(node);
+    renderMathToken(loadKatex, node, tex, false, original, undefined, options.onRendered, true);
+  }
+
+  function appendOmittedCell(cell) {
+    cell.classList.add("chat-citation-omitted-cell");
+    cell.textContent = "…";
+    cell.setAttribute("aria-label","Outside the cited passage");
+    cell.title = "Outside the cited passage";
+  }
+
+  function appendMappedAssertion(parent, text, options, body, layout) {
+    const literal = () => parent.append(document.createTextNode(text));
+    const at = body.indexOf(text), end = at + text.length;
+    if (at < 0 || !text) return literal();
+    const another = body.indexOf(text, at + 1);
+    const formula = (span, start, stop) => {
+      if (!span || span.type === "inline_code" || start < span.start || stop > span.end) return null;
+      const lo = start === span.start ? span.inner_start : start;
+      const hi = stop === span.end ? span.inner_end : stop;
+      if (lo < span.inner_start || hi > span.inner_end || hi <= lo) return null;
+      const source = body.slice(span.inner_start, span.inner_end);
+      return completeMathTerm(source, lo-span.inner_start, hi-span.inner_start) ? body.slice(lo, hi) : null;
+    };
+    let si = 0;
+    while (layout.spans[si]?.end <= at) si++;
+    const span = layout.spans[si], tex = formula(span, at, end);
+    if (tex !== null) {
+      // Include overlapping hits; an equal-looking plain/code occurrence is not math authority.
+      let count = 1;
+      for (let p = another; p >= 0; p = body.indexOf(text, p + 1)) {
+        while (layout.spans[si]?.end <= p) si++;
+        const s = layout.spans[si];
+        if (++count > 64 || s?.type !== span.type || formula(s, p, p + text.length) !== tex) return literal();
+      }
+      return appendCardFormula(parent, tex, text, options);
+    }
+    function appendRange(target, lo, hi) {
+      let cursor = lo, ei = 0;
+      while (layout.escapes[ei] < lo) ei++;
+      const plain = stop => {
+        while (layout.escapes[ei] < stop) {
+          const pos = layout.escapes[ei++];
+          target.append(document.createTextNode(body.slice(cursor, pos)));
+          cursor = pos + 1;
+        }
+        target.append(document.createTextNode(body.slice(cursor, stop)));
+      };
+      for (const s of layout.spans) {
+        if (s.end <= lo) continue;
+        if (s.start >= hi) break;
+        plain(s.start);
+        const content = body.slice(s.inner_start, s.inner_end);
+        if (s.type === "inline_code") {
+          const code = document.createElement("code");
+          code.textContent = content;
+          target.append(code);
+        } else appendCardFormula(target, content, body.slice(s.start,s.end), options);
+        cursor = s.end;
+      }
+      plain(hi);
+    }
+    if (text.startsWith("| ")) {
+      if (another >= 0) return literal();
+      for (const table of layout.tables) {
+        if (at < table.start || end > table.end) continue;
+        const [header, ...rows] = table.rows;
+        const row = rows.find(r => r[0].start - 2 === at);
+        const last = row?.findIndex(c => end === c.end || (end === c.end+2 && body.slice(c.end,end) === " |"));
+        if (last == null || last < 0) break;
+        appendChatTable(parent, header, [row.map((c,i) => i <= last ? c : null)], header.map(() => "left"),
+          (cell,c) => c ? appendRange(cell,c.start,c.end) : appendOmittedCell(cell));
+        parent.lastElementChild.querySelector("thead").title = "Column headings from the answer";
+        return;
+      }
+      return literal();
+    }
+    // Equal prose can contain different authored spans. Compare every complete
+    // range in its own coordinates, including host-inserted pipe escapes.
+    let firstSpan = 0, firstEscape = 0;
+    function rangeSignature(lo) {
+      const hi = lo + text.length, marks = [];
+      if (layout.tables.some(t => t.start < hi && t.end > lo
+        && !t.rows.some(r => r.some(c => c.start <= lo && hi <= c.end)))) return null;
+      while (layout.spans[firstSpan]?.end <= lo) firstSpan++;
+      for (let i = firstSpan; layout.spans[i]?.start < hi; i++) {
+        const s = layout.spans[i];
+        if (s.start < lo || s.end > hi) return null;
+        marks.push([s.type,s.start-lo,s.inner_start-lo,s.inner_end-lo,s.end-lo]);
+      }
+      while (layout.escapes[firstEscape] + 2 <= lo) firstEscape++;
+      for (let i = firstEscape; layout.escapes[i] < hi; i++) {
+        const pos = layout.escapes[i];
+        if (pos < lo || pos + 2 > hi) return null;
+        marks.push(pos-lo);
+      }
+      return marks.length ? JSON.stringify(marks) : null;
+    }
+    const signature = rangeSignature(at);
+    if (signature === null) return literal();
+    let hits = 1;
+    for (let p = another; p >= 0; p = body.indexOf(text,p+1)) {
+      if (++hits > 64 || rangeSignature(p) !== signature) return literal();
+    }
+    appendRange(parent,at,end);
+  }
+
+  function appendCardText(parent, text, options, body = "", verified = null) {
+    if (verified?.body === body && !text.includes("\n")) {
+      appendMappedAssertion(parent,text,options,body,verified.layout);
+      return;
+    }
     const lines = text.split("\n");
     const plain = s => detailMath.append(parent, s, options);
     // A reviewed selection may consist solely of rows. Take only their column labels
@@ -1393,12 +1530,7 @@ export function createChatMathRenderer({ document, loadKatex, loadPdfPassages })
       if (i>start) plain(lines.slice(start,i).join("\n")+"\n");
       appendChatTable(parent,header,rows,align,(cell,value)=>{
         if (value !== null) detailMath.append(cell,value,{...options,tableCell:true});
-        else {
-          cell.classList.add("chat-citation-omitted-cell");
-          cell.textContent = "…";
-          cell.setAttribute("aria-label","Outside the cited passage");
-          cell.title = "Outside the cited passage";
-        }
+        else appendOmittedCell(cell);
       });
       start = j; i = j-1;
     }
@@ -1590,6 +1722,7 @@ export function createChatMathRenderer({ document, loadKatex, loadPdfPassages })
     if (!rich && !permissions.reviewedForFallback) invalid();
     // The presentation map grants no citation rights. Only the checked History suffix or
     // the host's body-bound Evidence occurrence can replace an otherwise literal token.
+    const detailButtons = [];
     const citations = [];
     const navigation = new Map();
     if (trace.mode === "history" && !permissions.retainedHistory && permissions.historyMode) {
@@ -1613,7 +1746,10 @@ export function createChatMathRenderer({ document, loadKatex, loadPdfPassages })
         citations.push({start: match.index, end: match.index + match[0].length, make() {
           const button = createEvidenceReference(document, id, {interactive: true, className: "chat-citation-id"});
           button.dataset.citationOccurrence = String(occurrence);
-          if (detail?.evidence_id === id) attachEvidenceDetail(button, detail, permissions);
+          if (detail?.evidence_id === id) {
+            attachEvidenceDetail(button, detail, permissions);
+            detailButtons.push(button);
+          }
           if (navigable) navigation.set(occurrence, id);
           return button;
         }});
@@ -1695,6 +1831,8 @@ export function createChatMathRenderer({ document, loadKatex, loadPdfPassages })
     appendRange(content, cursor, text.length);
     if (!(await Promise.all(pendingMath)).every(Boolean)) invalid();
     if (!active()) return;
+    const verifiedCardLayout = {body:text, layout};
+    for (const button of detailButtons) assertionLayouts.set(button, verifiedCardLayout);
     node.replaceChildren(content);
     mappedNavigation.set(node, navigation);
     node.dataset.presentationStatus = "verified";

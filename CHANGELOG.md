@@ -2,7 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
-## 0.1.33 - Local Review Candidate
+## 0.1.37 - 2026-11-27
 
 - New Evidence and History answers can distinguish prose, code, equations and
   table cells. Their layout is checked against the delivered body; formatting
@@ -11,12 +11,31 @@
 - Citation details can show the relevant table row and group multiple uses of
   a passage. An identical correction can resume without confusing two review
   attempts. An unreviewed draft does not gain verified citations.
+- Citation cards use the verified answer layout to render selected mathematical
+  terms and table cells. Unselected cells remain omitted; the saved assertion,
+  original passage and review decision do not change.
+- The app listener accepts a larger bounded burst of pending connections during
+  browser startup. Binding, authentication and static-file permissions are unchanged.
+- Evidence reviewers are instructed to distinguish host-added citation markers
+  from missing source support, rather than request a rewrite solely because
+  the host has not appended its markers yet. Passage checks and explicitly requested
+  quotations, bibliographic details and page references remain required.
+- For body-verified tables, reviewers read cells with their labels and equations.
+  The guidance distinguishes an explicit tabular calculation from a missing
+  reasoning step, without demanding a duplicate prose explanation. Source
+  support, requested proofs and negative findings keep their existing checks.
+- The passage reviewer distinguishes source-reported inputs within a calculation
+  from its derived result. Premise citations still require exact source support;
+  they do not assert that the source states the calculated conclusion.
 - Further research can suggest a question tied to the answer that was actually
   delivered. Selecting it fills the composer; sending is a separate action.
-  Older results are not backfilled.
+  Eligible retained explanations with partial citations can also receive
+  source-verification questions without upgrading the answer's review status.
+  Older results are not backfilled; an empty recommendation remains valid.
 
-See the [technical note and validation limits](docs/RELEASE-0.1.33.md). This
-candidate has not been published. The v0.1.21 tag and assets have not changed.
+See the [technical note and validation scope](docs/RELEASE-0.1.37.md).
+The v0.1.21 tag and assets remain unchanged. Broader review-optimization
+experiments are not included.
 
 ## 0.1.21 - 2026-11-02
 

@@ -17065,6 +17065,11 @@ def ensure_runtime(config: AppConfig) -> None:
     write_state(config, state)
 
 
+class DocPinHTTPServer(ThreadingHTTPServer):
+    # Cold browser starts open several connections at once for UI modules.
+    request_queue_size = 128
+
+
 def run() -> None:
     bootstrap_config = load_config(load_history=False)
     bootstrap_config.data_dir.mkdir(parents=True, exist_ok=True)
@@ -17072,7 +17077,7 @@ def run() -> None:
     recover_research_switch(bootstrap_config.data_dir)
     config = load_config()
     ViewerHandler.config = config
-    server = ThreadingHTTPServer((config.host, config.port), ViewerHandler)
+    server = DocPinHTTPServer((config.host, config.port), ViewerHandler)
     server.agent_settings = AgentSettings(config.data_dir / ".pi-agent-settings.json", atomic_write_json)
     batch_stop = threading.Event()
     try:

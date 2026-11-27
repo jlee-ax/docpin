@@ -155,8 +155,12 @@ def suggestion_context(record: object) -> dict | None:
     reviewed = reviewed_suggestion_context(record)
     if type(record.get("research_suggestions_version")) is not int or record["research_suggestions_version"] != continuation.POLICY_VERSION:
         return {**reviewed, "basis_mode": "reviewed_answer"} if reviewed else None
-    if not reviewed and not continuation.normalize_continuation(record.get("research_continuation"), answer, trace):
-        return None
+    if not reviewed:
+        marker = continuation.normalize_continuation(record.get("research_continuation"), answer, trace)
+        if not marker or (marker["version"] == 2 and (
+            marker["request_id"] != record.get("request_id") or record.get("result_message") != answer
+            or record.get("artifact_generation") != marker["generation"])):
+            return None
     return {"question": question, "answer": answer,
             "basis_mode": "reviewed_answer" if reviewed else "unreviewed_answer",
             "policy_version": continuation.POLICY_VERSION,

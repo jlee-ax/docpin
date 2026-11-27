@@ -1039,15 +1039,20 @@ def _with_research_followup(job: dict[str, object], payload: dict[str, object]) 
     try:
         # This runs only after the existing prepared-result/source validation.
         retained = job.get("retained_public_body") or {}
-        if (payload.get("status") == "processed" and job.get("quality") == "answer_unreviewed"
-            and not job.get("source_integrity_lost") and isinstance(retained, dict)
+        marker = None
+        if payload.get("status") != "processed" or any(job.get(k) for k in ("source_integrity_lost", "binding_lost", "claim_lost")):
+            return payload
+        if (job.get("quality") == "answer_unreviewed" and isinstance(retained, dict)
             and retained.get("origin") in ("stored_draft", "sdk_initial", "sdk_fresh_recovery")
             and retained.get("sha256") == _hash_body(payload["message"])):
             marker = normalize_continuation({"version": 1, "origin": "authored",
                 "answer_sha256": retained["sha256"], "source_id": job["source_id"],
                 "generation": job["generation"]}, payload["message"], payload.get("evidence_trace"))
-            if marker:
-                payload = {**payload, "research_continuation": marker}
+        elif job.get("quality") == "useful_limited" and isinstance(job.get("reviewed_content_retention"), dict):
+            from research_continuation import retained_continuation
+            marker = retained_continuation(job, payload, _review_binding(job))
+        if marker:
+            payload = {**payload, "research_continuation": marker}
         return _project_research_followup(job, payload)
     except Exception:
         # Optional navigation cannot revoke a durably validated answer or its replay.

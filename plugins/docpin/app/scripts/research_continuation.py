@@ -14,10 +14,60 @@ def digest(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
+def _citation_digest(trace):
+    # Bind the existing public lists, without interpreting them as claim approval.
+    lists = [trace.get(key, []) for key in ("citation_ids", "external_citation_ids")]
+    if not any(lists) or any(not isinstance(ids, list) or any(not isinstance(k, str) for k in ids) for ids in lists):
+        return None
+    return digest(json.dumps(lists, ensure_ascii=True, separators=(",", ":")))
+
+
+def retained_continuation(job, payload, binding):
+    """Project navigation only from a previously validated retained-content delivery."""
+    retained = job["reviewed_content_retention"]
+    version = retained.get("version")
+    if (type(version) is not int or version not in (1, 2) or retained.get("binding") != binding
+        or job.get("complete") is not False or job.get("prepared_payload") != payload
+        or payload.get("request_id") != job["request_id"] or payload.get("claim_id") != job["claim_id"]
+        or job.get("rendered_answer") != payload.get("message")
+        or retained.get("rendered_answer_sha256") != digest(payload["message"])):
+        return None
+    parent = retained.get("source_projection") if version == 1 else retained
+    index = parent.get("parent_body_index" if version == 1 else "body_index") if isinstance(parent, dict) else None
+    bodies = job.get("bodies")
+    if not isinstance(bodies, list) or type(index) is not int or not 0 <= index < len(bodies):
+        return None
+    body = bodies[index]
+    if (not isinstance(body, dict) or body.get("origin") not in ("author", "revision", "blind_construction", "supported_subset")
+        or not isinstance(body.get("text"), str) or not body["text"].strip()
+        or digest(body["text"]) != body.get("sha256") or body["sha256"] != retained.get("body_sha256")):
+        return None
+    trace = payload["evidence_trace"]
+    marker = {"version": 2, "origin": "retained_authored", "request_id": job["request_id"],
+              "answer_sha256": retained["rendered_answer_sha256"], "source_id": job["source_id"],
+              "generation": job["generation"], "citations_sha256": _citation_digest(trace)}
+    return normalize_continuation(marker, payload["message"], trace)
+
+
 def normalize_continuation(value, answer, trace):
-    if (not isinstance(value, dict) or set(value) != {"version", "answer_sha256", "source_id", "generation", "origin"}
-        or type(value.get("version")) is not int or value["version"] != 1 or value["origin"] != "authored"
-        or not isinstance(answer, str) or any(unicodedata.category(c) == "Cs" for c in answer) or not isinstance(trace, dict)
+    if not isinstance(value, dict) or type(value.get("version")) is not int or not isinstance(trace, dict):
+        return None
+    fields = {"version", "answer_sha256", "source_id", "generation", "origin"}
+    if value["version"] == 1:
+        if (set(value) != fields or value["origin"] != "authored"
+            or trace.get("citation_ids") or trace.get("external_citation_ids")):
+            return None
+    elif value["version"] == 2:
+        if (set(value) != fields | {"request_id", "citations_sha256"} or value["origin"] != "retained_authored"
+            or not isinstance(value["request_id"], str) or not value["request_id"]
+            or not isinstance(value["citations_sha256"], str) or value["citations_sha256"] != _citation_digest(trace)
+            or trace.get("request_failure_code") != "none"
+            or trace.get("boundary_only_verified") is True or trace.get("reviewer_sessions")
+            or not isinstance(trace.get("warnings"), list) or "source_citation_alignment_incomplete" not in trace["warnings"]):
+            return None
+    else:
+        return None
+    if (not isinstance(answer, str) or not answer.strip() or any(unicodedata.category(c) == "Cs" for c in answer)
         or value["answer_sha256"] != digest(answer) or trace.get("mode") != "evidence"
         or trace.get("finalization_observed") is not True
         or not isinstance(value["source_id"], str) or not value["source_id"] or value["source_id"] != trace.get("source_id")
@@ -28,7 +78,6 @@ def normalize_continuation(value, answer, trace):
         or any(trace["semantic_review"].get(k) is True for k in (
             "request_fulfilled", "requested_evidence_available", "evidence_supported", "scope_proportionate", "explanation_complete"))
         or any(trace.get(k) is True for k in ("claim_evidence_verified", "request_fulfillment_verified", "scope_audit_verified"))
-        or trace.get("citation_ids") or trace.get("external_citation_ids")
         or trace.get("delivery_status") not in (None, "unreviewed") or trace.get("delivery_receipt") is not None
         or trace.get("retention") is not None):
         return None

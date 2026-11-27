@@ -28,7 +28,7 @@ Intel Mac, Windows ARM, 원격 Docker, 다중 사용자·공개 서버 호스팅
 플러그인을 설치합니다.
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.21
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.37
 codex plugin add docpin@docpin
 ```
 
@@ -137,17 +137,17 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<PLUGIN_ROOT>\docpin.ps
 <summary>릴리스 ZIP을 직접 내려받았다면</summary>
 
 일반 설치는 GitHub 플러그인 소스를 사용합니다.
-[릴리스 페이지](https://github.com/jlee-ax/docpin/releases/tag/v0.1.21)의 ZIP은 플러그인
+[릴리스 페이지](https://github.com/jlee-ax/docpin/releases/tag/v0.1.37)의 ZIP은 플러그인
 패키지이지 서명된 네이티브 OS 설치 프로그램이 아닙니다. SHA256 파일과 파일 목록이 함께 제공됩니다.
 
 ```sh
 # macOS
-shasum -a 256 docpin-0.1.21.zip
+shasum -a 256 docpin-0.1.37.zip
 ```
 
 ```powershell
 # Windows
-Get-FileHash .\docpin-0.1.21.zip -Algorithm SHA256
+Get-FileHash .\docpin-0.1.37.zip -Algorithm SHA256
 ```
 
 같은 공식 릴리스의 SHA256 값과 대조하세요. 체크섬은 파일 무결성 검사이지 배포자 서명은
