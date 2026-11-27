@@ -3,6 +3,9 @@
 Prior app validation and this release's distribution checks are separate. No
 universal installation success or error-free model output is claimed.
 
+For the unpublished 0.1.33 candidate, see the [candidate's checks and limits](RELEASE-0.1.33.md).
+The historical results below are not evidence of an installed 0.1.33 test.
+
 ## Runtime Baseline
 
 - **0.1.17:** Actual native install, failed-update recovery, remove/reinstall on

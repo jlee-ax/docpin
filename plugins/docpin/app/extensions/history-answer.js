@@ -1,7 +1,12 @@
 import {createHash} from 'node:crypto';
 import {isRecord, unsafeString} from './docpin-client.js';
+import {answerPartsSchema, checkPresentedAssembly, presentationBudget, serializeAnswerParts, serializeMappedAnswerParts} from './answer-presentation.js';
+import {combineLayouts} from '../assets/answer-layout.js';
+import {sealLayout} from './answer-layout.js';
 
 export const HISTORY_ANSWER_VERSION = 2;
+const MAPPED_RECORD_VERSION = 3;
+export const HISTORY_AUTHOR_PRESENTATION = 2;
 export const historyAnswerHash = text => createHash('sha256').update(text, 'utf8').digest('hex');
 export const historyEvidenceKey = (source, id) => JSON.stringify([source, id]);
 const KINDS = ['source', 'deduction', 'boundary'];
@@ -9,17 +14,26 @@ const QUALITY = ['useful_complete', 'useful_limited', 'scope_response', 'unusabl
 const SOURCE_ID = /^[A-Za-z0-9._-]{1,120}$/;
 const ID = /\[((?:doc|pg|sec|txt|tbl|fig|cap|eq|ref|unk)-\d{4,8}-[0-9a-f]{8})\]/gi;
 const revisionLineage = new WeakMap();
+const preparedSignatures = new WeakMap();
 const recordSignature = record => historyAnswerHash(JSON.stringify([record.version, record.draft_sha256,
-  record.blocks.map(block => [block.index, block.kind, block.text, block.reference_indices.map(index => {
+  record.blocks.map(block => [block.index, block.kind, block.text, ...(record.version === MAPPED_RECORD_VERSION ? [block.layout] : []), block.reference_indices.map(index => {
     const ref = record.references[index];
     return [ref.source_id, ref.generation, ref.evidence_id];
   })])]));
+
+function checkPreparedRecord(record) {
+  if (record.version === HISTORY_ANSWER_VERSION && record.blocks.some(block => Object.hasOwn(block, 'layout'))) {
+    throw Error('history_presentation_version_invalid');
+  }
+  if ((record.version === MAPPED_RECORD_VERSION || preparedSignatures.has(record))
+    && preparedSignatures.get(record) !== recordSignature(record)) throw Error('history_review_record_changed');
+}
 
 export function historyBlockParameters({indexed = false} = {}) {
   const schema = {type: 'array', minItems: 1, maxItems: 64, items: {
     type: 'object', properties: {
       text: {type: 'string', minLength: 1, maxLength: 16000,
-        description: 'One independently reviewable claim, qualified report, or inseparable explained deduction. Keep necessary assumptions and source qualification local; separate independently assessable assertions, not by paper headings. A block may span sentences. A separate source-availability boundary cannot repair false attribution in another block. For a comparison or parallel findings, default to a compact Markdown table plus explanatory prose, unless prose is clearer or the user requests another format. Choose the layout before writing: if two or more items share meaningful comparison axes, lead with that comparison table instead of separate prose descriptions, then explain the differences. Keep the complete table in one block and support every factual cell with its references; do not invent missing values or merge unrelated claims. Derivations may use prose and LaTeX instead. Formatting is not an acceptance condition and never warrants an extra correction. No citation markers; the host adds them.'},
+        description: 'One independently reviewable claim, qualified report, or inseparable explained deduction. Keep necessary assumptions and source qualification local; separate independently assessable assertions, not by paper headings. A block may span sentences. A separate source-availability boundary cannot repair false attribution in another block. For a comparison or parallel findings, default to a compact Markdown table plus explanatory prose, unless prose is clearer or the user requests another format. Choose the layout before writing: if two or more items share meaningful comparison axes, lead with that comparison table instead of separate prose descriptions, then explain the differences. Keep the complete table in one block and support every factual cell with its references; do not invent missing values or merge unrelated claims. Derivations may use prose and LaTeX instead. Choosing prose instead of a table never lowers semantic sufficiency or warrants another attempt. The chosen layout must satisfy the author tool schema. No citation markers; the host adds them.'},
       kind: {type: 'string', enum: KINDS,
         description: 'source reports what the original says; deduction explains a calculation, comparison or clearly labeled new illustration from cited premises; boundary states a verified limit. A new worked example is not a quotation.'},
       references: {type: 'array', maxItems: 8, items: {type: 'object', properties: {
@@ -34,16 +48,29 @@ export function historyBlockParameters({indexed = false} = {}) {
       description: 'Exact evidence_index values returned by successful evidence fetches in this request. The host preserves their original source and generation.',
       items: {type: 'integer', minimum: 0, maximum: 127}};
     const {evidence_indices, kind, text} = schema.items.properties;
-    schema.items.properties = {evidence_indices, kind, text};
-    schema.items.required = ['evidence_indices', 'kind', 'text'];
+    const parts = {...answerPartsSchema, description: text.description + ' ' + answerPartsSchema.description};
+    schema.items.properties = {evidence_indices, kind, parts};
+    schema.items.required = ['evidence_indices', 'kind', 'parts'];
   }
   return schema;
 }
 
+// Readback tools can replay a prior indexed model record without reauthoring its bytes.
 export function decodeHistoryBlocks(blocks, availableEvidence) {
+  return indexedHistoryBlocks(blocks, availableEvidence, null);
+}
+
+export function decodeAuthoredHistoryBlocks(blocks, availableEvidence, budget = presentationBudget(), version = 1) {
+  if (version !== 1 && version !== 2) throw Error('history_presentation_version_invalid');
+  const decoded = indexedHistoryBlocks(blocks, availableEvidence, budget, version);
+  if (version === 1) checkPresentedAssembly(decoded.map(row => row.text).join('\n\n'));
+  return decoded;
+}
+
+function indexedHistoryBlocks(blocks, availableEvidence, budget, version) {
   if (!Array.isArray(blocks) || blocks.length > 64) throw Error('history_blocks_invalid');
   return blocks.map(block => {
-    if (!isRecord(block) || Object.keys(block).sort().join(',') !== 'evidence_indices,kind,text'
+    if (!isRecord(block) || Object.keys(block).sort().join(',') !== (budget ? 'evidence_indices,kind,parts' : 'evidence_indices,kind,text')
       || !Array.isArray(block.evidence_indices) || block.evidence_indices.length > 128
       || new Set(block.evidence_indices).size !== block.evidence_indices.length
       || block.evidence_indices.some(index => !Number.isInteger(index) || index < 0 || index >= 128 || !availableEvidence[index])) {
@@ -55,17 +82,21 @@ export function decodeHistoryBlocks(blocks, availableEvidence) {
       if (!refs.has(source_id)) refs.set(source_id, []);
       refs.get(source_id).push(evidence_id);
     }
-    return {text: block.text, kind: block.kind,
+    const authored = version === 2 ? serializeMappedAnswerParts(block.parts, budget, 16000)
+      : {text: budget ? serializeAnswerParts(block.parts, budget) : block.text};
+    return {...authored, kind: block.kind,
       references: [...refs].map(([source_id, evidence_ids]) => ({source_id, evidence_ids}))};
   });
 }
 
 // Source-qualified references, not opaque model-generated claim ids, own citation identity.
-export function prepareHistoryAnswer(blocks, {fetchedBySource, ledger, generations}) {
+export function prepareHistoryAnswer(blocks, {fetchedBySource, ledger, generations, presentationVersion = 1}) {
   if (!Array.isArray(blocks) || !blocks.length || blocks.length > 64) throw Error('history_blocks_invalid');
+  if (![1, 2].includes(presentationVersion)) throw Error('history_presentation_version_invalid');
+  const mapped = presentationVersion === 2;
   const references = [], known = new Map(), sourceCounts = new Map();
   const normalized = blocks.map((block, index) => {
-    if (!isRecord(block) || Object.keys(block).sort().join(',') !== 'kind,references,text'
+    if (!isRecord(block) || Object.keys(block).sort().join(',') !== (mapped ? 'kind,layout,references,text' : 'kind,references,text')
       || typeof block.text !== 'string' || !block.text.trim() || block.text.length > 16000
       || unsafeString(block.text) || !KINDS.includes(block.kind)
       || !Array.isArray(block.references) || block.references.length > 8
@@ -92,19 +123,32 @@ export function prepareHistoryAnswer(blocks, {fetchedBySource, ledger, generatio
       }
     }
     if (block.kind !== 'boundary' && !referenceIndices.length) throw Error('history_factual_block_uncited');
-    return {index, text: block.text, kind: block.kind, reference_indices: referenceIndices};
+    return {index, text: block.text, kind: block.kind, reference_indices: referenceIndices,
+      ...(mapped ? {layout: block.layout} : {})};
   });
   if (sourceCounts.size > 8 || [...sourceCounts.values()].some(count => count > 16)) throw Error('history_answer_sources_exceeded');
   const text = normalized.map(block => block.text).join('\n\n');
   if (Buffer.byteLength(text) > 60 * 1024) throw Error('history_answer_too_large');
   const citationMap = [...sourceCounts.keys()].map(source_id => ({source_id,
     evidence_ids: references.filter(ref => ref.source_id === source_id).map(ref => ref.evidence_id)}));
-  const record = {version: HISTORY_ANSWER_VERSION, draft_sha256: historyAnswerHash(text), blocks: normalized,
+  if (mapped) {
+    let start = 0;
+    // Check global budgets on the complete assembly, including untouched originals after a repair.
+    combineLayouts(text, normalized.map(block => {
+      const entry = {start, text: block.text, layout: block.layout};
+      start += block.text.length + 2;
+      return entry;
+    }));
+  }
+  const record = {version: mapped ? MAPPED_RECORD_VERSION : HISTORY_ANSWER_VERSION, draft_sha256: historyAnswerHash(text), blocks: normalized,
     references, citation_map: citationMap,
     evidence: references.map(ref => ({...ref, content: ledger.get(historyEvidenceKey(ref.source_id, ref.evidence_id))}))};
   const lineage = revisionLineage.get(blocks);
+  if (mapped) preparedSignatures.set(record, recordSignature(record));
   if (lineage) {
-    if (lineage.assembled !== historyAnswerHash(JSON.stringify(blocks))) throw Error('history_revision_lineage_invalid');
+    if (lineage.version !== record.version || lineage.assembled !== historyAnswerHash(JSON.stringify(blocks))) {
+      throw Error('history_revision_lineage_invalid');
+    }
     revisionLineage.set(record, {...lineage, prepared: recordSignature(record)});
   }
   return record;
@@ -113,6 +157,7 @@ export function prepareHistoryAnswer(blocks, {fetchedBySource, ledger, generatio
 // Models see the same fetched-evidence indexes during writing, correction and review.
 // The canonical record and its independently checked citation bindings stay unchanged.
 export function historyModelRecord(record, availableEvidence) {
+  checkPreparedRecord(record);
   const key = ref => JSON.stringify([ref.source_id, ref.generation, ref.evidence_id]);
   const slots = new Map();
   const evidence = availableEvidence.map((row, evidence_index) => {
@@ -615,6 +660,8 @@ export function preserveHistoryUnchangedFindings(previous, previousAudit, record
 }
 
 export function historyRevisionContract(record, audit, contentAudit = null) {
+  checkPreparedRecord(record);
+  const mapped = record.version === MAPPED_RECORD_VERSION;
   const previous = recordSignature(record);
   if (contentAudit !== null && validateHistoryRecordReview(contentAudit, record) !== true) {
     throw Error('history_record_review_invalid');
@@ -647,7 +694,7 @@ export function historyRevisionContract(record, audit, contentAudit = null) {
       if (!grouped.has(ref.source_id)) grouped.set(ref.source_id, []);
       grouped.get(ref.source_id).push(ref.evidence_id);
     }
-    return {text: block.text, kind: block.kind,
+    return {text: block.text, kind: block.kind, ...(mapped ? {layout: block.layout} : {}),
       references: [...grouped].map(([source_id, evidence_ids]) => ({source_id, evidence_ids}))};
   });
   const known = record.blocks.map(block => block.index).concat(canAppend ? [append] : []);
@@ -666,12 +713,12 @@ export function historyRevisionContract(record, audit, contentAudit = null) {
     if (!selected.length) throw Error('history_revision_missing_target');
     return selected;
   };
-  return {allowed, required: [...affected], referenceOnly, append, select,
+  return {allowed, required: [...affected], referenceOnly, append, select, presentationVersion: mapped ? 2 : 1,
     parameters: {type: 'object', properties: {edits: {type: 'array', minItems: 1,
       maxItems: known.length, items: {type: 'object', properties: {
         index: {type: 'integer', enum: known, description: 'Only authorized correction targets are applied; unaffected original passages are preserved by the host.'}, blocks: {...historyBlockParameters(), minItems: 0},
       }, required: ['index', 'blocks'], additionalProperties: false}}}, required: ['edits'], additionalProperties: false},
-    assemble(value) {
+    assemble(value, {authored = false} = {}) {
       const edits = new Map(select(value).map(edit => [edit.index, edit.blocks]));
       const blocks = [], slots = [];
       for (const [index, block] of original.entries()) {
@@ -684,8 +731,10 @@ export function historyRevisionContract(record, audit, contentAudit = null) {
         blocks.push(...replacement);
       }
       blocks.push(...(edits.get(append) || []));
+      if (blocks.some(block => Object.hasOwn(block, 'layout') !== mapped)) throw Error('history_presentation_version_invalid');
+      if (authored && !mapped) checkPresentedAssembly(blocks.map(row => row.text).join('\n\n'));
       // Only this validated slot assembly can attach lineage; no public record fields carry it.
-      revisionLineage.set(blocks, {previous, slots, assembled: historyAnswerHash(JSON.stringify(blocks))});
+      revisionLineage.set(blocks, {previous, version: record.version, slots, assembled: historyAnswerHash(JSON.stringify(blocks))});
       return blocks;
     }};
 }
@@ -694,28 +743,38 @@ export function historyRevisionContract(record, audit, contentAudit = null) {
 export function historyRevisionWire(revision, availableEvidence) {
   const evidence = availableEvidence.map(({source_id, evidence_id}) => ({source_id, evidence_id}));
   const parameters = structuredClone(revision.parameters);
+  const version = revision.presentationVersion;
+  if (version !== 1 && version !== 2) throw Error('history_presentation_version_invalid');
   const item = parameters.properties.edits.items.properties.blocks.items;
   delete item.properties.references;
   item.properties.evidence_indices = {type: 'array', maxItems: 128, uniqueItems: true,
     items: evidence.length ? {type: 'integer', enum: evidence.map((_, index) => index)} : {type: 'integer'},
     ...(evidence.length ? {} : {maxItems: 0})};
-  const {evidence_indices, kind, text} = item.properties;
-  item.properties = {evidence_indices, kind, text};
-  item.required = ['evidence_indices', 'kind', 'text'];
+  const {kind, parts} = historyBlockParameters({indexed: true}).items.properties;
+  item.properties = {evidence_indices: item.properties.evidence_indices, kind, parts};
+  item.required = ['evidence_indices', 'kind', 'parts'];
   return {parameters, evidence,
     assemble(value) {
       if (!isRecord(value) || !Array.isArray(value.edits)) throw Error('history_revision_invalid');
-      const edits = revision.select(value).map(edit => {
+      const tagged = Object.hasOwn(value, 'answer_presentation_version');
+      if (tagged && value.answer_presentation_version !== version) {
+        throw Error('history_presentation_version_invalid');
+      }
+      if (Object.keys(value).length !== (tagged ? 2 : 1)) throw Error('history_revision_invalid');
+      const budget = presentationBudget();
+      const edits = revision.select({edits: value.edits}).map(edit => {
         if (!isRecord(edit) || !Array.isArray(edit.blocks)) throw Error('history_revision_invalid');
-        try { return {...edit, blocks: decodeHistoryBlocks(edit.blocks, evidence)}; }
+        try { return {...edit, blocks: decodeAuthoredHistoryBlocks(edit.blocks, evidence, budget, version)}; }
         catch { throw Error('history_revision_reference_invalid'); }
       });
-      return revision.assemble({...value, edits});
+      return revision.assemble({edits}, {authored: true});
     }};
 }
 
 export function renderHistoryRecord(record, decision, review) {
+  checkPreparedRecord(record);
   let answer = '';
+  const fragments = [];
   const blocks = [], sourceGenerations = {}, citations = new Map();
   for (const index of decision.indices) {
     const block = record.blocks[index];
@@ -723,6 +782,7 @@ export function renderHistoryRecord(record, decision, review) {
     // Public markers stay verbatim; ordered block references bind each occurrence to its source.
     const suffix = refs.map(ref => `[${ref.evidence_id}]`).join(' ');
     if (answer) answer += '\n\n';
+    if (record.version === MAPPED_RECORD_VERSION) fragments.push({start: answer.length, text: block.text, layout: block.layout});
     const start = [...answer].length;
     answer += block.text;
     const end = [...answer].length;
@@ -738,7 +798,8 @@ export function renderHistoryRecord(record, decision, review) {
   if (Buffer.byteLength(answer) > 65536) throw Error('history_answer_too_large');
   const citation_map = [...citations].map(([source_id, ids]) => ({source_id, evidence_ids: [...ids]}));
   return {answer, citation_map, citation_ids: [...new Set(citation_map.flatMap(row => row.evidence_ids))],
-    answer_record: {version: HISTORY_ANSWER_VERSION, body_sha256: historyAnswerHash(answer),
+    answer_record: {version: record.version, body_sha256: historyAnswerHash(answer),
+      ...(record.version === MAPPED_RECORD_VERSION ? {answer_presentation: sealLayout(answer, combineLayouts(answer, fragments))} : {}),
       draft_sha256: record.draft_sha256, delivery_status: decision.status,
       source_generations: sourceGenerations, blocks,
       review: {quality: decision.status === 'scope_response' ? 'scope_response' : review.quality,

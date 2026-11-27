@@ -8,9 +8,11 @@ import re
 from typing import Final
 
 if __package__:
+    from .answer_layout import FIELDS as PRESENTATION_FIELDS, normalized_presentation_fields
     from .credential_boundary import redact_auth_credentials
     from .pi_event_trace import answer_receipt, normalized_reviewed_delivery, ordered_external_ids, ordered_structure_ids, reviewer_session_completed
 else:
+    from answer_layout import FIELDS as PRESENTATION_FIELDS, normalized_presentation_fields
     from credential_boundary import redact_auth_credentials
     from pi_event_trace import answer_receipt, normalized_reviewed_delivery, ordered_external_ids, ordered_structure_ids, reviewer_session_completed
 
@@ -25,6 +27,7 @@ MAX_DOCUMENT_CITATIONS: Final = MAX_DOCUMENT_CITATIONS_PER_BLOCK * MAX_DRAFT_BLO
 MAX_VISUAL_ANCHORS: Final = 12
 MAX_SELECTED_EVIDENCE: Final = MAX_DOCUMENT_CITATIONS + MAX_VISUAL_ANCHORS
 CITATION_DETAIL_FIELDS: Final = frozenset({"citation_details", "citation_details_body_sha256", "citation_detail_quotes"})
+CITATION_TRANSPORT_FIELDS: Final = CITATION_DETAIL_FIELDS | {"citation_anchors"}
 # 192 occurrences x four quotes x 1600 code points, including JSON escaping.
 # This bounds the complete compact transport, not a first-come excerpt budget.
 MAX_CITATION_DETAIL_BYTES: Final = 8 * 1024 * 1024
@@ -216,7 +219,45 @@ def rebind_projected_citation_details(trace, source_answer, answer, source_parts
     return packed_citation_detail_fields(details, answer)
 
 
+def normalized_citation_anchors(trace, answer):
+    """Bind host-inserted source links to their exact UTF-16 positions, independently of quote availability."""
+    raw = trace.get("citation_anchors")
+    if (type(trace.get("answer_presentation_version")) is not int or trace["answer_presentation_version"] != 2
+            or not isinstance(answer, str) or len(answer) > 65536 or type(raw) is not dict
+            or set(raw) != {"body_sha256", "occurrences"} or type(raw["occurrences"]) is not list
+            or not 1 <= len(raw["occurrences"]) <= 512):
+        return {}
+    if not ((trace.get("sufficiency") == "sufficient" and sufficient_trace_is_verifiable(trace, answer))
+            or reviewed_limited_answer_is_deliverable(trace, answer)):
+        return {}
+    try:
+        encoded = answer.encode()
+        if len(encoded) > 65536 or hashlib.sha256(encoded).hexdigest() != raw["body_sha256"]:
+            return {}
+        view = answer.encode("utf-16-le")
+    except UnicodeError:
+        return {}
+    allowed = {x for k in ("citation_ids", "external_citation_ids") if isinstance(trace.get(k), list)
+               for x in trace[k] if isinstance(x, str)}
+    previous_end = 0
+    for row in raw["occurrences"]:
+        if type(row) is not dict or set(row) != {"start", "evidence_id"}:
+            return {}
+        pos, eid = row["start"], row["evidence_id"]
+        if type(pos) is not int or not previous_end <= pos < len(view) // 2 or type(eid) is not str or eid not in allowed:
+            return {}
+        token = f"[{eid}]"
+        if not FINAL_CITATION_RE.fullmatch(token) or not view.startswith(token.encode("utf-16-le"), 2 * pos):
+            return {}
+        previous_end = pos + len(token)
+    return {"citation_anchors": raw}
+
+
 def normalized_citation_detail_fields(trace: dict[str, object], answer: str | None) -> dict[str, object]:
+    return {**normalized_citation_anchors(trace, answer), **_normalized_quote_details(trace, answer)}
+
+
+def _normalized_quote_details(trace: dict[str, object], answer: str | None) -> dict[str, object]:
     """Explanatory excerpts only; these never grant citation or review authority."""
     digest = trace.get("citation_details_body_sha256")
     raw = trace.get("citation_details")
@@ -275,7 +316,7 @@ def normalized_citation_detail_fields(trace: dict[str, object], answer: str | No
 
 
 def normalized_worker_evidence_trace(trace: dict[str, object], answer: str | None = None) -> dict[str, object]:
-    normalized = {key: value for key, value in trace.items() if key not in CITATION_DETAIL_FIELDS}
+    normalized = {key: value for key, value in trace.items() if key not in CITATION_TRANSPORT_FIELDS | PRESENTATION_FIELDS}
     sufficiency = str(normalized.get("sufficiency") or "tool_unavailable").strip().lower().replace("-", "_").replace(" ", "_")
     aliases = {
         "sufficient": "sufficient",
@@ -390,6 +431,8 @@ def normalized_worker_evidence_trace(trace: dict[str, object], answer: str | Non
         failure_code if failure_code == "none" or failure_code in REQUEST_FAILURE_CODES else ""
     )
     normalized.update(normalized_citation_detail_fields({**trace, **normalized}, answer))
+    if answer is not None:
+        normalized.update(normalized_presentation_fields(trace, answer))
     return normalized
 
 
@@ -783,7 +826,7 @@ def answer_citations_match_trace(trace: dict[str, object], answer: str) -> bool:
 
 
 def citation_mismatch_trace(trace: dict[str, object]) -> dict[str, object]:
-    trace = {key: value for key, value in trace.items() if key not in CITATION_DETAIL_FIELDS}
+    trace = {key: value for key, value in trace.items() if key not in CITATION_TRANSPORT_FIELDS | PRESENTATION_FIELDS}
     missing = trace.get("missing_evidence")
     bounded_missing = [item for item in missing if isinstance(item, str) and item] if isinstance(missing, list) else []
     if "answer_citation_trace_mismatch" not in bounded_missing:
@@ -798,7 +841,7 @@ def citation_mismatch_trace(trace: dict[str, object]) -> dict[str, object]:
 
 
 def processing_failed_trace(trace: dict[str, object]) -> dict[str, object]:
-    failed = {key: value for key, value in trace.items() if key not in CITATION_DETAIL_FIELDS}
+    failed = {key: value for key, value in trace.items() if key not in CITATION_TRANSPORT_FIELDS | PRESENTATION_FIELDS}
     for key in ("delivery_status", "quality_notes", "delivery_receipt"):
         failed.pop(key, None)
     warnings = failed.get("warnings")
@@ -879,6 +922,8 @@ def result_from_raw_answer(
             )
     safe_answer = redact_auth_credentials(answer, "[redacted secret]")
     if isinstance(evidence_trace, dict) and safe_answer != answer:
-        for key in CITATION_DETAIL_FIELDS:
+        for key in CITATION_TRANSPORT_FIELDS:
             evidence_trace.pop(key, None)
+        if PRESENTATION_FIELDS.intersection(evidence_trace):
+            evidence_trace.update(normalized_presentation_fields(evidence_trace, safe_answer))
     return "processed", safe_answer, evidence_trace

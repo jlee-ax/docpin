@@ -100,6 +100,9 @@ async function mathImage(document, node) {
 }
 
 export async function buildAnswerClipboardHtml(document, answerNode, { evidenceTrace, externalSources } = {}) {
+  if (answerNode.dataset.presentationStatus && answerNode.dataset.presentationStatus !== "verified") {
+    throw new Error("Answer formatting is unavailable.");
+  }
   const policy = citationPolicy(evidenceTrace, externalSources);
   const root = document.createElement("div");
   root.style.cssText = "font-family:Arial,sans-serif;font-size:11pt;line-height:1.45";
@@ -244,17 +247,26 @@ export async function buildAnswerClipboardHtml(document, answerNode, { evidenceT
 }
 
 export function buildAnswerClipboardText(answerNode, { evidenceTrace, externalSources } = {}) {
+  if (answerNode.dataset.presentationStatus === "unavailable") {
+    const retained = answerNode.querySelector("[data-retained-body]");
+    if (retained) return retained.textContent;
+  }
   const policy = citationPolicy(evidenceTrace, externalSources);
   const parts = [];
 
   function collect(node) {
     if (node.nodeType === 3) { parts.push({ text: node.textContent }); return; }
     if (node.nodeType !== 1) return;
+    if (node.dataset?.presentationNotice !== undefined) return;
     if (node.classList.contains("chat-citation-id")) {
       parts.push(citationCopyPart(node, policy));
       return;
     }
     if (node.classList.contains("chat-math-inline") || node.classList.contains("chat-math-block")) {
+      if (node.dataset.mathOrigin === "legacy-text") {
+        parts.push({text: node.dataset.mathOriginal});
+        return;
+      }
       const tex = node.querySelector('.katex-mathml annotation[encoding="application/x-tex"]')?.textContent;
       parts.push({ text: tex ? (node.classList.contains("chat-math-block") ? `\\[${tex}\\]` : `\\(${tex}\\)`) : node.textContent });
       return;
@@ -298,6 +310,10 @@ export async function copyAnswerToClipboard({ document, answerNode, evidenceTrac
   if (!answerNode) throw new Error("Rendered answer is unavailable.");
   const options = { evidenceTrace, externalSources };
   const plain = buildAnswerClipboardText(answerNode, options);
+  if (answerNode.dataset.presentationStatus && answerNode.dataset.presentationStatus !== "verified") {
+    await clipboard.writeText(plain);
+    return "text";
+  }
   const ClipboardItem = document.defaultView.ClipboardItem;
   if (answerNode && clipboard.write && ClipboardItem && ClipboardItem.supports?.("text/html") !== false) {
     const html = buildAnswerClipboardHtml(document, answerNode, options);

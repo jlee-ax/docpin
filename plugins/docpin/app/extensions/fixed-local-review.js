@@ -3,6 +3,7 @@ import {createHash} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {samplingSchema} from "./answer-review-wire.js";
 import {statementTargets} from "./answer-statements.js";
+import {reviewPresentationOptions} from "./review-presentation.js";
 import {containsUnsafeJson, unsafeString} from "./docpin-client.js";
 import {externalReviewEnabled, externalWitnessesValid} from "./external-review-witness.js";
 import {validateVisualScoutSubmission} from "./pi-agent-orchestrator.js";
@@ -113,7 +114,7 @@ function currentInput(input) {
       && row.start >= 0 && row.end > row.start && row.end <= base.exact_body.length
       && base.exact_body.slice(row.start, row.end) === row.text)
     && isDeepStrictEqual(input.statements, base.exact_statements)
-    && isDeepStrictEqual(input.statements, statementTargets(base.segments))
+    && isDeepStrictEqual(input.statements, statementTargets(base.segments, reviewPresentationOptions(base)))
     && Array.isArray(context.bindings) && context.bindings.length > 0 && context.bindings.length <= maxPairs
     && new Set(context.bindings.map(row => JSON.stringify([row?.evidence_id, row?.obligation_id]))).size === context.bindings.length
     && context.bindings.every(binding => bindingValid(binding, input)) && safe(context) && bytes(base) <= maxBytes;

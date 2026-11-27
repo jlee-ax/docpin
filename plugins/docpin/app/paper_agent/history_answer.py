@@ -1,4 +1,4 @@
-"""Pure structural validation for the History v2 producer in history-answer.js."""
+"""Validate History review and citation bindings independently from optional display metadata."""
 
 from __future__ import annotations
 
@@ -6,8 +6,10 @@ import copy
 import hashlib
 import json
 import re
+from bisect import bisect_right
 
 from paper_agent.storage import validate_generation, validate_source_id
+from scripts.answer_layout import normalized_presentation_fields, valid_presentation
 from scripts.credential_boundary import contains_auth_credential
 
 MAX_ANSWER_BYTES = 64 * 1024
@@ -90,7 +92,11 @@ def validate_history_answer_record(
     the exact answer. Generation freshness and semantic approval belong to the
     host; a pruned draft's original hash cannot be recomputed from retained text.
     """
-    if not _keys(record, _RECORD_KEYS) or type(record["version"]) is not int or record["version"] != 2:
+    if not isinstance(record, dict) or type(record.get("version")) is not int:
+        raise ValueError("history_answer_record_invalid")
+    has_layout_contract = record["version"] == 3
+    if ((not has_layout_contract and (record["version"] != 2 or not _keys(record, _RECORD_KEYS)))
+            or (has_layout_contract and set(record) - {"answer_presentation"} != _RECORD_KEYS)):
         raise ValueError("history_answer_record_invalid")
     if not _hash(record["body_sha256"]) or not _hash(record["draft_sha256"]):
         raise ValueError("history_answer_hash_invalid")
@@ -159,6 +165,8 @@ def validate_history_answer_record(
     observed: set[tuple[str, str]] = set()
     rendered: list[str] = []
     texts: list[str] = []
+    utf16_ranges: list[tuple[int, int]] = []
+    utf16_cursor = 0
     factual = False
     for position, block in enumerate(blocks):
         if not _keys(block, _BLOCK_KEYS):
@@ -205,6 +213,11 @@ def validate_history_answer_record(
                 raise ValueError("history_answer_text_mismatch")
             texts.append(text)
             rendered.append(text + suffix)
+            if has_layout_contract:
+                # Existing block/citation ranges count code points. Only layout offsets use UTF-16.
+                limit = utf16_cursor + len(text.encode("utf-16-le")) // 2
+                utf16_ranges.append((utf16_cursor, limit))
+                utf16_cursor = limit + len(suffix) + 2
     if observed != mapped or (status != "scope_response" and not factual):
         raise ValueError("history_answer_reference_union_invalid")
     if answer is not None:
@@ -212,7 +225,25 @@ def validate_history_answer_record(
             raise ValueError("history_answer_reconstruction_mismatch")
         if indices == list(range(count)) and hashlib.sha256("\n\n".join(texts).encode("utf-8")).hexdigest() != record["draft_sha256"]:
             raise ValueError("history_answer_draft_mismatch")
-    return copy.deepcopy(record)
+    normalized = copy.deepcopy({key: value for key, value in record.items() if key != "answer_presentation"})
+    if has_layout_contract:
+        envelope = record.get("answer_presentation")
+        valid = valid_presentation(envelope, answer) and envelope["body_sha256"] == record["body_sha256"]
+        if valid and answer is not None:
+            # Layout never gains authority over a block's host-owned suffix or the gap between blocks.
+            layout = envelope["layout"]
+            ranges = [(item["start"], item["end"]) for item in (*layout["tables"], *layout["spans"])]
+            ranges.extend((offset, offset + 2) for offset in layout["escapes"])
+            starts = [low for low, _ in utf16_ranges]
+            for start, end in ranges:
+                index = bisect_right(starts, start) - 1
+                if index < 0 or end > utf16_ranges[index][1]:
+                    valid = False
+                    break
+        # Record v3 establishes the v2 contract, but cannot upgrade an explicit unsupported discriminator.
+        normalized["answer_presentation"] = copy.deepcopy(envelope) if valid else normalized_presentation_fields(
+            {"answer_presentation_version": 2, "answer_presentation": envelope}, None)["answer_presentation"]
+    return normalized
 
 
 def validate_history_answer_trace(value: object, answer: str | None = None) -> dict[str, object]:
@@ -249,8 +280,8 @@ def validate_history_answer_trace(value: object, answer: str | None = None) -> d
         or (status == "scope_response" and review["requested_evidence_available"])
     ):
         raise ValueError("history_answer_trace_review_invalid")
-    normalized = copy.deepcopy({key: item for key, item in value.items() if key != "citation_explanations"})
-    normalized["answer_record"] = record
+    normalized = {key: record if key == "answer_record" else copy.deepcopy(item)
+                  for key, item in value.items() if key != "citation_explanations"}
     presentation = _citation_explanations(value.get("citation_explanations"), record, answer)
     if presentation is not None:
         normalized["citation_explanations"] = presentation

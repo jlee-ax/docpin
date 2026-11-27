@@ -8,6 +8,7 @@ import {sourceEvidenceLedger, validAcceptedExternalAuthorityCertificate, private
   certifiedRequestProgramForReview, sourcePublicIdentityContext} from "./pi-agent-orchestrator.js";
 import {findPiPackageDir} from "./source-anchored/pi-sdk-loader.js";
 import {statementTargets} from "./answer-statements.js";
+import {reviewPresentationFields, reviewPresentationOptions} from "./review-presentation.js";
 import {mathNotationReadings} from "./math-presentation.js";
 import {claimSupportObligationIds} from "./evidence-obligation-graph.js";
 import {ADDITIONAL_CONTEXT_REVIEW_POLICY, reviewedAdditionalContext} from "./additional-context.js";
@@ -770,7 +771,8 @@ export function qualityInputs({question, body, parts, ledger, visuals = [], scop
   requestContext: conversationContext = null, derivationReview = false, languageReview = false, requestProgram = null,
   externalReadingContext = null, externalReadingContextBinding = null, sourceReviewMode = false,
   sourcePublicIdentity = undefined, literalSourceReview = false, declaredWorkingDependencies = null,
-  mathNotationReview = false, groundedAuthoring = false, authorSourceUses = []}) {
+  mathNotationReview = false, groundedAuthoring = false, authorSourceUses = [],
+  answerPresentationVersion, answerPresentation}) {
   assert.equal(typeof mathNotationReview, "boolean", "quality_math_notation_contract_invalid");
   assert.ok(typeof groundedAuthoring === "boolean" && (!groundedAuthoring || sourceReviewMode === 2),
     "quality_grounded_authoring_contract_invalid");
@@ -852,7 +854,9 @@ export function qualityInputs({question, body, parts, ledger, visuals = [], scop
     sourceContext.exact_sources = Object.fromEntries(Object.entries(sourceContext.exact_sources)
       .map(([id, source]) => [id, {...source, source_key: keys.get(id)}]));
   }
-  const statements = statementTargets(parts);
+  const presentation = {body, answerPresentationVersion, answerPresentation};
+  const presentationFields = reviewPresentationFields(presentation);
+  const statements = statementTargets(parts, presentation);
   const localSupport = fixedLocalSupportContext({derivationReview, citationPolicy, ledger,
     exactSources: sourceContext.exact_sources, sourceIdentity, observedEvidenceIds, visuals});
   const directExternalContext = derivationReview === true && citationPolicy && sourceContext.external_span_table?.length
@@ -863,10 +867,12 @@ export function qualityInputs({question, body, parts, ledger, visuals = [], scop
       input_receipt: sourceIdentity.input_receipt, original_closure_sha256: digest(closure)} : null;
   const languageUnitIds = languageReview ? (reviewScope.length ? reviewScope.map((_, index) => String(index)) : ["0"]) : null;
   const base = {question, exact_body: body, segments: parts, exact_statements: statements, ...requestContext,
+    ...presentationFields,
+    ...(answerPresentationVersion === 2 ? {presentation_instruction: "The exact body is unchanged. Only mapped math spans are typeset; mapped code and all unmapped delimiters are literal. A null layout means literal display, not missing answer content. Review every assertion, including unformatted mathematics, under the same semantic, mathematical, omission and source checks. A notation reading describes glyphs only; layout never grants correctness, evidence, citation or completeness."} : {}),
     ...(groundedAuthoring ? {grounded_authoring_contract: 1, author_source_uses: sourceUses,
       author_source_uses_sha256: sourceUsesHash} : {}),
     numeric_review: closedNumericReview(statements, {extended: sourceReviewMode === 2}),
-    ...(mathNotationReview ? {math_notation: mathNotationReadings({body, statements})} : {}),
+    ...(mathNotationReview ? {math_notation: mathNotationReadings({...presentation, statements})} : {}),
     ...(languageUnitIds ? {language_review: {version: 1, unit_keys: languageUnitIds}} : {}),
     ...(reviewConversation ? {request_context: reviewConversation} : {}),
     ...sourceContext, ...(citationPolicy ? {citation_policy: citationPolicy} : {}),
@@ -2824,6 +2830,14 @@ function externalReceiptInput(review, sourceContext) {
 
 export function externalReviewReceiptValid(review, sourceContext, inputSha256, components = []) {
   if (review.external_binding_review) return false;
+  if (Object.hasOwn(sourceContext, "answer_presentation_version") || Object.hasOwn(sourceContext, "answer_presentation")) {
+    try {
+      if (inputSha256 !== undefined && inputSha256 !== digest(sourceContext)) return false;
+      const options = reviewPresentationOptions(sourceContext), statements = statementTargets(sourceContext.segments, options);
+      if (!isDeepStrictEqual(statements, sourceContext.exact_statements) || Object.hasOwn(sourceContext, "math_notation")
+        && !isDeepStrictEqual(sourceContext.math_notation, mathNotationReadings({...options, statements}))) return false;
+    } catch {return false;}
+  }
   const input = externalReceiptInput(review, sourceContext);
   components = components.map(component => component.role === "math_fidelity_reviewer"
     ? effectiveMathematicalComponent(component, input, components) : component);
@@ -3999,7 +4013,8 @@ function findingScope(input, identity) {
   if (!identity || !/^[a-f0-9]{64}$/.test(identity.input_receipt || "")
     || ![identity.source_id, identity.generation].every(value =>
       typeof value === "string" && /^[A-Za-z0-9._-]{1,120}$/.test(value))) return null;
-  const {exact_body, segments, exact_statements, proposed_additional_context, numeric_review, math_notation, ...scope} = input.base;
+  const {exact_body, segments, exact_statements, proposed_additional_context, numeric_review, math_notation,
+    answer_presentation, ...scope} = input.base;
   return digest({source_id: identity.source_id, generation: identity.generation,
     input_receipt: identity.input_receipt, scope});
 }

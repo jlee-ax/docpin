@@ -24,6 +24,9 @@
 DocPin is a Codex plugin for PDF research, with a local reader, a host-side Pi
 agent runtime and persistent research storage.
 
+**Local review branch:** [0.1.33 changes and validation status](CHANGELOG.md).
+The installation guide still points to the published v0.1.21.
+
 ## Evidence execution architecture
 
 Evidence combines **structured research planning**, **derivation-aware source

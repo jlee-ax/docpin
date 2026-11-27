@@ -162,9 +162,20 @@ selected source set, active-document text, selection coordinates, or images.
    For managed History, make one initial
    `docpin_submit_history_answer` call with `node_ids` and ordered `blocks`.
    Include only the exact observed graph node ids that materially led to the
-   cited evidence. Each v2 block has `text`, `kind` (`source`, `deduction`, or
-   `boundary`) and `evidence_indices`: exact `evidence_index` values returned
-   by successful `docpin_history_evidence` fetches in this request. Fetches
+   cited evidence. Each v2 block has `evidence_indices`, `kind` (`source`,
+   `deduction`, or `boundary`), and ordered `parts`. Set the `type` and use
+   the `text` field for its content. Supply prose for `text`, literal code without
+   backticks for `inline_code`, or exact TeX without delimiters for
+   `inline_math` and `display_math`.
+   For a table, submit a single `table` part with a `header` and
+   `rows` of the same width. Each header or body cell is an array of
+   single-line `text`, `inline_code`, or `inline_math` parts. In the strict
+   schema use `null` for the table part's `text` and for non-table top-level
+   parts' `header` and `rows`. The host adds
+   table separators and serializes the parts to text for review and storage.
+   Replacement blocks in a correction use the same parts.
+   Use the exact `evidence_index` values returned by successful
+   `docpin_history_evidence` fetches in this request. Fetches
    still use literal `source_id` and `evidence_ids`. Never guess indices, use
    inventory positions, or reuse indices from another request. The host expands
    each index to its exact source, generation and Evidence id. Do not submit

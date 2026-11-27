@@ -63,6 +63,21 @@ def _validate_packet(prepared: object) -> None:
     validator(prepared["evidence_trace"], answer=prepared["answer"])
 
 
+def normalize_history_packet_presentation(prepared: object) -> dict:
+    """Copy only a body-checked v3 map into its packet; do not rewrite other receipt fields."""
+    if isinstance(prepared, dict) and isinstance(prepared.get("evidence_trace"), dict):
+        trace = prepared["evidence_trace"]
+        record = trace.get("answer_record")
+        if isinstance(record, dict) and record.get("version") == 3:
+            if set(prepared) != {"answer", "evidence_trace"} or not isinstance(prepared["answer"], str):
+                raise ValueError("history_prepared_invalid")
+            checked = validate_history_answer_trace(trace, answer=prepared["answer"])
+            return {**prepared, "evidence_trace": {**trace, "answer_record": {
+                **record, "answer_presentation": checked["answer_record"]["answer_presentation"]}}}
+    _validate_packet(prepared)
+    return prepared
+
+
 def _validate_retained(retained: object, receipts: object, review_count: int) -> None:
     _validate_packet(retained)
     normalized = normalized_history_review_receipts(receipts)
@@ -129,6 +144,9 @@ def history_journal(record: dict) -> dict:
     if "history_answer_journal" not in record:
         return {"version": 1, "binding": binding, "counts": dict.fromkeys(LIMITS, 0), "reservations": []}
     journal = record["history_answer_journal"]
+    if isinstance(journal, dict):
+        journal = {**journal, **{key: normalize_history_packet_presentation(journal[key])
+                                for key in ("prepared", "retained") if key in journal}}
     _validate_journal(journal)
     if journal["binding"] != binding:
         raise ValueError("history_journal_invalid")
@@ -138,7 +156,7 @@ def history_journal(record: dict) -> dict:
 def recoverable_history_retained(journal: dict) -> dict | None:
     """An interrupted later review cannot restore an earlier positive certificate."""
     _validate_journal(journal)
-    retained = journal.get("retained")
+    retained = normalize_history_packet_presentation(journal["retained"]) if "retained" in journal else None
     if retained is None:
         return None
     if ("prepared" in journal or retained["evidence_trace"]["delivery_status"] in ("source_extract", "navigation_summary")
@@ -181,9 +199,10 @@ def reserve_history_phase(journal: dict, phase: object, operation_id: object) ->
 
 def reserve_history_repair(journal: dict, retained: object, receipts: object, operation_id: object) -> bool:
     _validate_journal(journal)
+    retained = normalize_history_packet_presentation(retained)
     _validate_retained(retained, receipts, journal["counts"]["review"])
     if "retained" in journal:
-        if journal["retained"] != retained or journal["retained_review_receipts"] != receipts:
+        if normalize_history_packet_presentation(journal["retained"]) != retained or journal["retained_review_receipts"] != receipts:
             raise ValueError("history_retained_conflict")
     elif any(row["id"] == operation_id for row in journal["reservations"]):
         raise ValueError("history_repair_operation_conflict")

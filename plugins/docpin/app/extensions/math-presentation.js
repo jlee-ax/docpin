@@ -3,6 +3,7 @@ import vm from "node:vm";
 import {createHash} from "node:crypto";
 import { unsafeString } from "./docpin-client.js";
 import {singleDollarMathEnd} from "../assets/chat-math.js";
+import {reviewPresentationLayout} from "./review-presentation.js";
 
 const MATH_OPTIONS = Object.freeze({
   output: "htmlAndMathml",
@@ -86,6 +87,14 @@ function validMathSource(source) {
   return renderMathSource(source)?.latex ?? null;
 }
 
+// New answer authors use the same pinned renderer and trust limits as the reader.
+export function authorMathSource(source, displayMode) {
+  if (typeof source !== "string" || unsafeString(source) || source.includes("[redacted]")
+    || /[\r\t]/u.test(source) || (!displayMode && source.includes("\n"))
+    || /\\$/u.test(source.trimEnd()) || /\n\s*\n/u.test(source)) return null;
+  return renderMathSource(source, {...MATH_OPTIONS, displayMode})?.latex ?? null;
+}
+
 function needsTextBoundarySpace(result, text) {
   if (!result || !text || /\s$/u.test(result) || /^\s/u.test(text)) return false;
   if (/^[,.;:!?%)\]}…]/u.test(text)) return false;
@@ -154,13 +163,16 @@ export function renderedMathTextStatus(text) {
   return { valid: true, hasMath };
 }
 
-export function mathNotationReadings({body, statements}) {
+export function mathNotationReadings({body, statements, answerPresentationVersion, answerPresentation}) {
   if (typeof body !== "string" || !Array.isArray(statements)) {
     throw new Error("math_notation_input_invalid");
   }
   loadKatex();
+  const layout = reviewPresentationLayout({body, answerPresentationVersion, answerPresentation});
+  const mapped = layout !== undefined;
   const result = {version: 1, purpose: NOTATION_PURPOSE, body_sha256: sha256(body), renderer_sha256: cachedKatexSha256,
-    options_sha256: sha256(JSON.stringify(NOTATION_OPTIONS)), limits: {...NOTATION_LIMITS},
+    options_sha256: sha256(JSON.stringify(mapped ? {...NOTATION_OPTIONS, displayMode: "mapped_span_type"} : NOTATION_OPTIONS)),
+    limits: {...NOTATION_LIMITS},
     spans: [], rejected: [], truncated: false, truncation_reason: null};
   if (statements.length > NOTATION_LIMITS.statements) {
     return {...result, truncated: true, truncation_reason: "statement_limit"};
@@ -182,21 +194,29 @@ export function mathNotationReadings({body, statements}) {
     previousEnd = statement.end;
   }
   let count = 0;
-  for (const span of mathTextSpans(body)) {
+  const mathSpans = mapped ? (layout?.spans ?? []).filter(row => row.type !== "inline_code")
+    .map(row => ({start: row.inner_start, end: row.inner_end, outerStart: row.start, outerEnd: row.end,
+      displayMode: row.type === "display_math"})) : mathTextSpans(body);
+  for (const span of mathSpans) {
     if (count++ >= NOTATION_LIMITS.spans) {
       result.truncated = true;
       result.truncation_reason = "span_limit";
       break;
     }
     const end = span.end ?? body.length;
-    const statement = statements.find(row => row.start <= span.start && end <= row.end);
+    const statement = statements.find(row => row.start <= (span.outerStart ?? span.start) && (span.outerEnd ?? end) <= row.end);
     const binding = {statement_id: statement?.id ?? null, start_utf16: span.start, end_utf16: end};
     let reason = !statement ? "statement_binding_missing" : span.end === null ? "unclosed_delimiter" : null;
     const latex = body.slice(span.start, end);
     let presentation = null;
     if (!reason && unsafeString(latex)) reason = "private_math";
     if (!reason) {
-      const rendered = renderMathSource(latex, NOTATION_OPTIONS)?.rendered;
+      let rendered;
+      if (mapped) {
+        // The verified map bounds and screens the exact TeX. No delimiter repair or trimming.
+        try {rendered = loadKatex().renderToString(latex, {...NOTATION_OPTIONS, displayMode: span.displayMode});}
+        catch { /* Keep the negative syntax observation. */ }
+      } else rendered = renderMathSource(latex, NOTATION_OPTIONS)?.rendered;
       if (!rendered) reason = "math_invalid";
       else {
         // The pinned public renderer escapes content; omit its raw-TeX annotation, not presentation nodes.

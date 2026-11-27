@@ -163,15 +163,15 @@ export function appendEvidenceRichText(document, parent, value) {
   if (cursor < text.length) parent.append(document.createTextNode(text.slice(cursor)));
 }
 
-function renderMathToken(loadKatex, node, source, displayMode, fallbackText = source, onLoadFailure = () => {}, onRendered = () => {}) {
+function renderMathToken(loadKatex, node, source, displayMode, fallbackText = source, onLoadFailure = () => {}, onRendered = () => {}, exact = false) {
   node.textContent = fallbackText;
   node.dataset.mathOriginal = fallbackText;
   if (!source || source.length > MAX_SOURCE_CHARS || TRUST_REQUIRED_COMMAND_PATTERN.test(source)) {
     node.dataset.mathStatus = "failed";
-    return;
+    return false;
   }
   node.dataset.mathStatus = "loading";
-  loadKatex().then((katex) => {
+  return loadKatex().then((katex) => {
     try {
       const options = { ...MATH_OPTIONS, displayMode };
       let latex = source;
@@ -182,7 +182,7 @@ function renderMathToken(loadKatex, node, source, displayMode, fallbackText = so
         } catch (error) {
           // Repair only the exact unsupported star; verbatim, comments and valid macros stay intact.
           const start = error?.position;
-          if (repairs >= MAX_STAR_ESCAPE_REPAIRS || error?.rawMessage !== "Undefined control sequence: \\*"
+          if (exact || repairs >= MAX_STAR_ESCAPE_REPAIRS || error?.rawMessage !== "Undefined control sequence: \\*"
             || error?.length !== 2 || !Number.isInteger(start) || start < 0
             || latex.slice(start, start + 2) !== "\\*") throw error;
           latex = `${latex.slice(0, start)}*${latex.slice(start + 2)}`;
@@ -190,14 +190,17 @@ function renderMathToken(loadKatex, node, source, displayMode, fallbackText = so
       }
       node.dataset.mathStatus = "rendered";
       onRendered(node);
+      return true;
     } catch {
       node.textContent = fallbackText;
       node.dataset.mathStatus = "failed";
+      return false;
     }
   }, () => {
     node.textContent = fallbackText;
     node.dataset.mathStatus = "failed";
     onLoadFailure();
+    return false;
   });
 }
 
@@ -226,6 +229,9 @@ export function singleDollarMathEnd(text, start) {
   // Tight inline boundaries avoid pairing ordinary prices; code and lines stay independent.
   if (end <= start + 1 || /\s/.test(text[end - 1]) || /[0-9]/.test(text[end + 1] || "")
     || /[\r\n`]/.test(text.slice(start + 1, end))) return -1;
+  // A prose currency pair must not enclose a separately authored equation.
+  const body = text.slice(start + 1, end);
+  if (/\\[()[\]]|\$\$/.test(body)) return -1;
   return end;
 }
 
@@ -311,13 +317,14 @@ export function sourceNotationSpans(value) {
 }
 
 export function createMathTextRenderer({ document, loadKatex }) {
-  function append(parent, value, { displayBlocks = true, literalCode = false, sourceNotation = false, onRendered = () => {} } = {}) {
+  function append(parent, value, { displayBlocks = true, literalCode = false, sourceNotation = false, tableCell = false, onRendered = () => {} } = {}) {
     const text = String(value || "");
     let cursor = 0;
     let plainStart = 0;
     let mathTokens = 0;
     let mathCharacters = 0;
     const appendPlain = (value, reservedTokens = 0, reservedCharacters = 0) => {
+      if (tableCell) value = value.replaceAll("\\|", "|");
       let offset = 0;
       for (const span of sourceNotation ? sourceNotationSpans(value) : []) {
         if (mathTokens >= MAX_TOKENS_PER_MATH_TEXT - reservedTokens
@@ -396,14 +403,63 @@ function isFinalAssistantTurn(turn) {
   return turn?.role === "assistant" && turn.kind !== "pending" && turn.kind !== "error";
 }
 
-// Display-only grouping within one validated citation occurrence, never across sources.
+// Presentation only. Never feed inferred spans back into stored text, reviews or citation offsets.
+// Recognize whole, compact mathematical fields; do not search substrings of URLs, code or prose.
+function legacyFormulaSpans(text, isolatedCell = false) {
+  const spans = [];
+  const fields = /(?:\\mid[ \t]+|[^\s\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}。，；：！？])+/gu;
+  for (const field of text.matchAll(fields)) {
+    const original = field[0].replace(/[.,;:!?]+$/u, "");
+    if (original.length < 3 || original.length > 512
+      || !/^[A-Za-z0-9\p{Script=Greek}∑∏−(|]/u.test(original)
+      || !/^[A-Za-z0-9\p{Script=Greek}′∑∏∈≤≥≠≈±−·×÷=+*/_^\\(),.{}|<>\- \t]+$/u.test(original)
+      || /\/\/|(?:^|\D)\.|\.(?!\d)|==|=>|<=|>=|<<|>>|\|\||&&|--|\/\*|\*\*/.test(original)) continue;
+    if (!(/[=≤≥≠≈]/u.test(original) && /[\p{Script=Greek}∑∏∈≤≥≠≈−±′]|\\mid\b/u.test(original))
+      && !(isolatedCell && text.trim() === original
+        && /^(?:[pPqQ](?:_[a-zA-Z0-9])?\([^()|]+\|[^()|]+\)|\|[A-Za-z\p{Script=Greek}](?:_[A-Za-z0-9])?\|)$/u.test(original))) continue;
+    // Only a literal conditional bar command and named operators in call position.
+    // An identifier, URL or path is never evidence of mathematical notation.
+    if ([...original.matchAll(/\\[a-zA-Z]+|\\|[A-Za-z]{2,}/g)]
+      .some(match => match[0].startsWith("\\") ? match[0] !== "\\mid"
+        : original[match.index + match[0].length] !== "(")) continue;
+    const closers = [];
+    let balanced = true;
+    for (const character of original) {
+      if (character === "(" || character === "{") closers.push(character === "(" ? ")" : "}");
+      else if ((character === ")" || character === "}") && closers.pop() !== character) { balanced = false; break; }
+    }
+    if (!balanced || closers.length || /[=\/^_]$/.test(original)) continue;
+    spans.push({start: field.index, end: field.index + original.length,
+      original, latex: original.replaceAll("′", "'")});
+  }
+  return spans;
+}
+
+const passageKey = use => JSON.stringify([use.page_start ?? null, use.page_end ?? null, use.quote]);
+
+// Only extend the clicked passage with uses validated against this same answer and source.
+function withRelatedUses(detail, siblings) {
+  const passages = new Set(detail.uses.map(passageKey));
+  const key = u => JSON.stringify([passageKey(u), u.kind, u.assertion, u.reason]);
+  const seen = new Set(detail.uses.map(key)), uses = [...detail.uses];
+  for (const row of siblings) {
+    if (row.evidence_id !== detail.evidence_id || row.occurrence === detail.occurrence) continue;
+    for (const u of row.uses) {
+      if (!passages.has(passageKey(u)) || seen.has(key(u))) continue;
+      seen.add(key(u)); uses.push({...u, related: true});
+    }
+  }
+  return {...detail, uses};
+}
+
 export function groupCitationDetailUses(detail) {
   const groups = new Map();
   for (const use of detail.uses) {
-    const key = JSON.stringify([detail.evidence_id, use.page_start ?? null, use.page_end ?? null, use.quote]);
+    const key = JSON.stringify([passageKey(use), use.passageType]);
     let group = groups.get(key);
     if (!group) {
-      group = { quote: use.quote, page_start: use.page_start, page_end: use.page_end, roles: [] };
+      group = { quote: use.quote, page_start: use.page_start, page_end: use.page_end, roles: [],
+        ...(use.passageType ? {passageType: use.passageType} : {}) };
       groups.set(key, group);
     }
     let role = group.roles.find(item => item.kind === use.kind);
@@ -411,7 +467,10 @@ export function groupCitationDetailUses(detail) {
       role = { kind: use.kind, assertions: [] };
       group.roles.push(role);
     }
-    if (use.assertion && !role.assertions.includes(use.assertion)) role.assertions.push(use.assertion);
+    if (use.assertion && !role.assertions.includes(use.assertion)) {
+      role.assertions.push(use.assertion);
+      if (use.related) (role.elsewhere ||= []).push(use.assertion);
+    }
     if (use.reason) {
       role.reasons ||= [];
       if (!role.reasons.includes(use.reason)) role.reasons.push(use.reason);
@@ -426,10 +485,16 @@ export function groupCitationDetailUses(detail) {
 
 // Read only exact final-body/source-bound presentation. No UI inference or upgrade
 // of legacy source-only cards, and no additional model/provider calls.
-export async function historyCitationDetailUses(turn, sourceId, evidenceId, generation, occurrence, sourceText) {
+export function isRetainedHistoryTrace(trace) {
+  const retained = status => ["unreviewed", "source_extract", "navigation_summary"].includes(status);
+  return trace?.mode === "history" && (trace.retention != null || trace.semantic_review?.accepted === false
+    || retained(trace.delivery_status) || retained(trace.answer_record?.delivery_status));
+}
+
+export async function historyCitationDetailUses(turn, sourceId, evidenceId, generation, occurrence, sourceText, related = false) {
   try {
     const trace = turn?.evidenceTrace, record = trace?.answer_record, presentation = trace?.citation_explanations;
-    if (trace?.mode !== 'history' || presentation?.version !== 1 || !record
+    if (trace?.mode !== 'history' || isRetainedHistoryTrace(trace) || presentation?.version !== 1 || !record
       || !['reviewed_complete', 'reviewed_limited'].includes(record.delivery_status)
       || presentation.body_sha256 !== record.body_sha256
       || !Array.isArray(presentation.items) || presentation.items.length > 32
@@ -437,33 +502,162 @@ export async function historyCitationDetailUses(turn, sourceId, evidenceId, gene
     const hash = async value => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)))]
       .map(byte => byte.toString(16).padStart(2, '0')).join('');
     if (await hash(turn.text) !== presentation.body_sha256) return [];
-    const matches = presentation.items.filter(row => row.occurrence === occurrence);
-    const item = matches.length === 1 ? matches[0] : null;
     const bindings = record.blocks.flatMap(block => block.references.map(ref => ({block, ref})));
-    const binding = bindings[occurrence];
-    if (!item || !binding || binding.ref.source_id !== sourceId || binding.ref.evidence_id !== evidenceId
-      || item.source_id !== sourceId || item.evidence_id !== evidenceId || item.generation !== generation
-      || record.source_generations[sourceId] !== generation || await hash(sourceText) !== item.source_text_sha256
-      || !Array.isArray(item.uses) || item.uses.length > 4) return [];
-    const characters = [...turn.text], result = [];
-    for (const use of item.uses) {
-      const span = use.assertion_range;
-      if (!['direct_fact', 'derivation_premise'].includes(use.kind)
-        || !Array.isArray(span) || span.length !== 2 || !span.every(Number.isSafeInteger)
-        || span[0] < binding.block.start || span[1] < 1 || span[1] > 1200
-        || span[0] + span[1] > binding.block.end
-        || typeof use.quote !== 'string' || !use.quote.trim() || [...use.quote].length > 1600
-        || !sourceText.includes(use.quote) || typeof use.reason !== 'string' || !use.reason.trim()
-        || [...use.reason].length > 240) continue;
-      result.push({kind: use.kind, quote: use.quote, reason: use.reason,
-        assertion: characters.slice(span[0], span[0] + span[1]).join('')});
-    }
-    return result;
+    if (record.source_generations[sourceId] !== generation) return [];
+    const digest = await hash(sourceText), characters = [...turn.text];
+    const readUses = index => {
+      const matches = presentation.items.filter(row => row.occurrence === index);
+      const item = matches.length === 1 ? matches[0] : null, binding = bindings[index];
+      if (!item || !binding || binding.ref.source_id !== sourceId || binding.ref.evidence_id !== evidenceId
+        || item.source_id !== sourceId || item.evidence_id !== evidenceId || item.generation !== generation
+        || digest !== item.source_text_sha256
+        || !Array.isArray(item.uses) || item.uses.length > 4) return [];
+      const result = [];
+      for (const use of item.uses) {
+        const span = use.assertion_range;
+        if (!['direct_fact', 'derivation_premise'].includes(use.kind)
+          || !Array.isArray(span) || span.length !== 2 || !span.every(Number.isSafeInteger)
+          || span[0] < binding.block.start || span[1] < 1 || span[1] > 1200
+          || span[0] + span[1] > binding.block.end
+          || typeof use.quote !== 'string' || !use.quote.trim() || [...use.quote].length > 1600
+          || !sourceText.includes(use.quote) || typeof use.reason !== 'string' || !use.reason.trim()
+          || [...use.reason].length > 240) continue;
+        result.push({kind: use.kind, quote: use.quote, reason: use.reason,
+          assertion: characters.slice(span[0], span[0] + span[1]).join('')});
+      }
+      return result;
+    };
+    const current = readUses(occurrence);
+    if (!related || !current.length) return current;
+    return withRelatedUses({occurrence, evidence_id: evidenceId, uses: current}, presentation.items
+      .filter(row => row.occurrence !== occurrence && row.evidence_id === evidenceId && row.source_id === sourceId)
+      .map(row => ({...row, uses: readUses(row.occurrence)}))).uses;
   } catch { return []; }
 }
 
-export function createChatMathRenderer({ document, loadKatex }) {
+export function splitMarkdownTableRow(value, recoverPipes = false) {
+  let text = String(value || "").trim();
+  if (!text.includes("|")) return null;
+  if (text.startsWith("|")) text = text.slice(1);
+  if (text.endsWith("|") && !text.endsWith("\\|")) text = text.slice(0, -1);
+  // The normal, explicit Markdown parse always wins. Only retry a width mismatch,
+  // protecting literal bars inside an entire recognized expression, never a whole cell.
+  const protectedPipes = new Set();
+  if (recoverPipes) {
+    for (const span of legacyFormulaSpans(text)) {
+      for (let i = span.start; i < span.end; i++) if (text[i] === "|") protectedPipes.add(i);
+    }
+    // Also recognize a whole standalone cell in unpadded Markdown. Never join
+    // neighbors merely because a word happens to sit between two separators.
+    const atomic = /(?:^|\|)[ \t]*([pPqQ](?:_[A-Za-z0-9])?\([^()|\\\n]{1,64}\|[^()|\\\n]{1,64}\)|\|[A-Za-z\p{Script=Greek}](?:_[A-Za-z0-9])?\|)[ \t]*(?=\||$)/gu;
+    for (const match of text.matchAll(atomic)) {
+      const start = match.index + match[0].lastIndexOf(match[1]);
+      for (let i = 0; i < match[1].length; i++) if (match[1][i] === "|") protectedPipes.add(start + i);
+    }
+  }
+  const cells = [];
+  let cell = "";
+  let code = false;
+  let closedCode = false, literalTick = false;
+  let math = "";
+  for (let index = 0; index < text.length; index += 1) {
+    if (!code && !math && text[index] === "$") {
+      const end = singleDollarMathEnd(text, index);
+      if (end !== -1) {
+        cell += text.slice(index, end + 1);
+        index = end;
+        continue;
+      }
+    }
+    if (!code && !math && text.startsWith("\\(", index) && !delimiterIsEscaped(text, index)) {
+      math = "\\)";
+      cell += "\\(";
+      index += 1;
+      continue;
+    }
+    if (!code && !math && text.startsWith("\\[", index) && !delimiterIsEscaped(text, index)) {
+      math = "\\]";
+      cell += "\\[";
+      index += 1;
+      continue;
+    }
+    if (!code && !math && text.startsWith("$$", index) && !delimiterIsEscaped(text, index)) {
+      math = "$$";
+      cell += "$$";
+      index += 1;
+      continue;
+    }
+    if (math && text.startsWith(math, index) && !delimiterIsEscaped(text, index)) {
+      cell += math;
+      index += math.length - 1;
+      math = "";
+      continue;
+    }
+    const character = text[index];
+    if (!math && character === "`") {
+      // An unmatched backtick is literal Markdown text, not a fence extending through later cells.
+      if (code) { code = false; closedCode = true; }
+      else if (text.indexOf(character, index + 1) >= 0) code = true;
+      else literalTick = true;
+      cell += character;
+      continue;
+    }
+    // Existing archives escape a literal pipe by appending one backslash, even after a literal backslash.
+    if (!code && !math && character === "\\" && text[index + 1] === "|") {
+      cell += "\\|";
+      index += 1;
+      continue;
+    }
+    if (!code && !math && character === "|" && !protectedPipes.has(index)) {
+      cells.push(cell.trim());
+      cell = "";
+      continue;
+    }
+    cell += character;
+  }
+  if (math || (closedCode && literalTick)) return null;
+  cells.push(cell.trim());
+  return cells.length >= 2 ? cells : null;
+}
+
+// Match the entire saved quotation. An embedded literal sentence never authenticates its surrounding prose.
+export function classifyPdfPassages(value, record, pageTexts) {
+  const normalize = text => typeof text === "string" ? text.replace(/\s+/gu, " ").trim() : "";
+  const startsWord = /^[\p{Letter}\p{Mark}\p{Number}_]/u, endsWord = /[\p{Letter}\p{Mark}\p{Number}_]$/u;
+  const containsPassage = (text, quote) => {
+    for (let at = text.indexOf(quote); at !== -1; at = text.indexOf(quote, at + 1)) {
+      const end = at + quote.length;
+      if (!(startsWord.test(quote) && endsWord.test(text.slice(Math.max(0, at - 2), at)))
+        && !(endsWord.test(quote) && startsWord.test(text.slice(end, end + 2)))) return true;
+    }
+    return false;
+  };
+  const source = normalize(record?.text);
+  const sourcePages = record?.pages ?? [record?.page];
+  const pages = Array.isArray(sourcePages) ? sourcePages.filter(n => Number.isSafeInteger(n) && n > 0) : [];
+  const normalizedPages = new Map(pages.map(n => [n, normalize(pageTexts?.get(n))]));
+  const types = new Map();
+  return {...value, uses: value.uses.map(use => {
+    const key = passageKey(use);
+    if (types.has(key)) return {...use, passageType: types.get(key)};
+    const quote = normalize(use.quote);
+    const within = pages.filter(n => (use.page_start == null || n >= use.page_start)
+      && (use.page_end == null || n <= use.page_end));
+    const checked = within.map(n => normalizedPages.get(n));
+    const known = record?.id === value.evidence_id && quote && source && checked.some(Boolean);
+    const inSource = known && containsPassage(source, quote);
+    const inPdf = known && checked.some(text => containsPassage(text, quote));
+    const passageType = inSource && inPdf ? "pdf"
+      : known && checked.every(Boolean) && !source.includes(quote) && !checked.some(text => text.includes(quote))
+        ? "note" : "unverified";
+    types.set(key, passageType);
+    return {...use, passageType};
+  })};
+}
+
+export function createChatMathRenderer({ document, loadKatex, loadPdfPassages }) {
   const finalAnswerNodeCache = new Map();
+  const mappedNavigation = new WeakMap();
   const detailMath = createMathTextRenderer({ document, loadKatex });
   let openCitationDetail = null;
 
@@ -579,52 +773,90 @@ export function createChatMathRenderer({ document, loadKatex }) {
       };
       const renderDetail = value => {
         surface.replaceChildren();
+        const detailText = (target, text, options, body = "") => button.dataset.retainedCitation !== undefined
+          ? target.append(document.createTextNode(text)) : appendCardText(target, text, options, body);
         if (value.sourceName) {
           const name = document.createElement("p");
           name.className = "chat-citation-assertion";
           name.textContent = value.sourceName;
           surface.append(name);
         }
+        if (value.tableRows?.length) {
+          const extract = document.createElement("section");
+          const label = document.createElement("strong");
+          label.className = "chat-citation-role-title";
+          label.textContent = "Source table extract";
+          extract.append(label);
+          appendChatTable(extract, null, value.tableRows, [], (cell, text) => cell.append(document.createTextNode(text)));
+          surface.append(extract);
+        }
+        const sets = new Map();
         for (const group of groupCitationDetailUses(value)) {
-          const entry = document.createElement("div");
-          entry.className = "chat-citation-use";
-          for (const role of group.roles) {
+          const key = JSON.stringify(group.roles.map(role => JSON.stringify([role.kind,
+            [...role.assertions].sort(), [...(role.elsewhere || [])].sort(),
+            (role.explanations || []).map(e => JSON.stringify([e.assertion, e.reason])).sort()])).sort());
+          if (!sets.has(key)) sets.set(key, []);
+          sets.get(key).push(group);
+        }
+        for (const groups of sets.values()) {
+          const set = document.createElement("section");
+          set.className = "chat-citation-binding-set";
+          for (const group of groups) {
+            const entry = document.createElement("div");
+            entry.className = "chat-citation-use";
+            const type = group.passageType || (sourceUrl ? "external" : "unverified");
+            entry.dataset.passageType = type;
+            const heading = document.createElement("strong");
+            heading.className = "chat-citation-role-title";
+            heading.textContent = type === "pdf" ? "Direct source"
+              : type === "note" ? "Commentary or visual reading"
+              : type === "external" ? "External source" : "Unverified excerpt";
+            entry.append(heading);
+            if (group.page_start != null) {
+              const pages = document.createElement("span");
+              pages.className = "chat-citation-pages";
+              pages.textContent = group.page_start === group.page_end ? `p. ${group.page_start}` : `pp. ${group.page_start}-${group.page_end}`;
+              entry.append(pages);
+            }
+            if (group.quote.trim()) {
+              const passage = document.createElement(type === "pdf" || type === "external" ? "blockquote" : "div");
+              passage.className = "chat-citation-passage";
+              detailText(passage, group.quote, {literalCode: true, sourceNotation: type === "pdf", onRendered: positionMath});
+              entry.append(passage);
+            }
+            set.append(entry);
+          }
+          for (const role of groups[0].roles) {
+            if (!role.assertions.length && !role.explanations?.length) continue;
             const binding = document.createElement("div");
             binding.className = "chat-citation-role";
             const label = document.createElement("strong");
             label.className = "chat-citation-role-title";
             const title = document.createElement("span");
-            title.textContent = role.kind === "source_excerpt" ? "Source excerpt"
-              : role.kind === "derivation_premise" ? "Derivation premise" : "Direct source";
+            title.textContent = role.kind === "derivation_premise" ? "Derivation premise" : "Answer statement";
             label.append(createCitationRoleGlyph(document, role.kind), title);
             binding.append(label);
-            const explanations = role.explanations || role.assertions.map(assertion => ({assertion}));
-            for (const item of explanations) {
-              const assertion = document.createElement("p");
+            for (const text of role.assertions) {
+              const assertion = document.createElement("div");
               assertion.className = "chat-citation-assertion";
-              detailMath.append(assertion, item.assertion || '', {literalCode: true, onRendered: positionMath});
+              if (role.elsewhere?.includes(text)) {
+                const origin = document.createElement("small");
+                origin.className = "chat-citation-other-use";
+                origin.textContent = "Elsewhere in this answer";
+                binding.append(origin);
+              }
+              detailText(assertion, text, {literalCode: true, onRendered: positionMath}, value.answerText);
               binding.append(assertion);
-              if (item.reason) {
-                const reason = document.createElement('p');
+              for (const item of (role.explanations || []).filter(e => e.assertion === text)) {
+                const reason = document.createElement('div');
                 reason.className = 'chat-citation-reason';
-                detailMath.append(reason, item.reason, {literalCode: true, onRendered: positionMath});
+                detailText(reason, item.reason, {literalCode: true, onRendered: positionMath});
                 binding.append(reason);
               }
             }
-            entry.append(binding);
+            set.append(binding);
           }
-          if (group.page_start != null) {
-            const pages = document.createElement("span");
-            pages.className = "chat-citation-pages";
-            pages.textContent = group.page_start === group.page_end ? `p. ${group.page_start}` : `pp. ${group.page_start}-${group.page_end}`;
-            entry.append(pages);
-          }
-          if (group.quote.trim()) {
-            const quote = document.createElement("blockquote");
-            detailMath.append(quote, group.quote, {literalCode: true, sourceNotation: true, onRendered: positionMath});
-            entry.append(quote);
-          }
-          surface.append(entry);
+          surface.append(set);
         }
         if (value.notice) {
           const notice = document.createElement("p");
@@ -770,6 +1002,21 @@ export function createChatMathRenderer({ document, loadKatex }) {
     button.addEventListener("focus", show);
     button.addEventListener("click", show);
   }
+  function attachEvidenceDetail(button, detail, permissions) {
+    const trace = permissions.trace;
+    const url = citationSourceUrl(trace, detail.evidence_id);
+    const local = DOCUMENT_CITATION_ID_PATTERN.test(detail.evidence_id);
+    const load = async () => {
+      const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(permissions.body)));
+      if ([...bytes].map(b => b.toString(16).padStart(2, "0")).join("") !== trace.citation_details_body_sha256)
+        return {...detail, uses: [], notice: "Citation details do not match this answer."};
+      const value = {...withRelatedUses(detail, permissions.details.values()), answerText: permissions.body};
+      if (local && loadPdfPassages && trace.source_id && trace.artifact_generation)
+        return loadPdfPassages(value, trace.source_id, trace.artifact_generation).catch(() => value);
+      return value;
+    };
+    attachCitationDetail(button, detail, url, load);
+  }
   const releasedMath = new WeakSet();
   const mathScrollOwners = new WeakMap();
   const updateMathScroll = node => {
@@ -845,6 +1092,7 @@ export function createChatMathRenderer({ document, loadKatex }) {
     return {
       mathTokens: 0,
       mathCharacters: 0,
+      deferredLegacyMath: [],
       formattedTokens: 0,
       citationTokens: 0,
       // Count every raw marker, including markers inside code and math.
@@ -884,7 +1132,32 @@ export function createChatMathRenderer({ document, loadKatex }) {
     const text = String(value || "");
     let cursor = 0;
     let plainStart = 0;
+    const appendResearchText = (target, value, infer) => {
+      if (permissions.tableText && value.includes("\\|")) {
+        target.append(document.createTextNode(value.replaceAll("\\|", "|")));
+        return;
+      }
+      let offset = 0;
+      if (infer && budget.deferredLegacyMath.length < MAX_TOKENS_PER_MATH_TEXT) {
+        for (const span of legacyFormulaSpans(value, permissions.tableText)) {
+          if (budget.deferredLegacyMath.length >= MAX_TOKENS_PER_MATH_TEXT) break;
+          if (span.start > offset) target.append(document.createTextNode(value.slice(offset, span.start)));
+          const node = document.createElement("span");
+          node.textContent = span.original;
+          budget.deferredLegacyMath.push({node, span});
+          target.append(node);
+          offset = span.end;
+        }
+      }
+      if (offset < value.length) target.append(document.createTextNode(value.slice(offset)));
+    };
     const appendLiteralText = (value, target = parent) => {
+      const infer = permissions.legacyMath && !permissions.verbatimTable
+        && !/[`$]|\\[()[\]]/u.test(value);
+      if (permissions.retainedHistory) {
+        appendResearchText(target, value, infer);
+        return;
+      }
       let index = 0;
       for (const match of value.matchAll(CITATION_TOKEN_PATTERN)) {
         const occurrence = budget.citationOccurrence++;
@@ -892,21 +1165,37 @@ export function createChatMathRenderer({ document, loadKatex }) {
         const citationId = match[0].slice(1, -1);
         const authorized = permissions.authorizedIds.has(citationId);
         if (!authorized && budget.unverifiedCitationTokens >= MAX_UNVERIFIED_CITATION_TOKENS_PER_ANSWER) continue;
-        if (match.index > index) target.append(document.createTextNode(value.slice(index, match.index)));
+        if (match.index > index) appendResearchText(target, value.slice(index, match.index), infer);
         const detail = permissions.details.get(occurrence);
         const interactive = permissions.interactiveIds.has(citationId) || (authorized && Boolean(detail));
         const citation = createEvidenceReference(document, citationId, {
           interactive,
           className: "chat-citation-id",
         });
-        if (detail && interactive) attachCitationDetail(citation, detail, citationSourceUrl(permissions.trace, citationId));
+        if (detail && interactive) attachEvidenceDetail(citation, detail, permissions);
         target.append(citation);
         budget.citationTokens += 1;
         if (!authorized) budget.unverifiedCitationTokens += 1;
         index = match.index + match[0].length;
       }
-      if (index < value.length) target.append(document.createTextNode(value.slice(index)));
+      if (index < value.length) appendResearchText(target, value.slice(index), infer);
     };
+    if (permissions.verbatimTable) {
+      // An ambiguous row has no reliable cells or inline-code boundaries. Preserve
+      // its bytes, binding only the host's trailing citation suffix after a row.
+      const lines = text.split("\n");
+      for (const [i, line] of lines.entries()) {
+        if (i) parent.append(document.createTextNode("\n"));
+        const afterPipe = line.lastIndexOf("|") + 1;
+        const suffix = line.slice(afterPipe);
+        const boundSuffix = afterPipe > 0 && suffix.trim() && !suffix.replace(CITATION_TOKEN_PATTERN, "").trim();
+        const literal = boundSuffix ? line.slice(0, afterPipe) : line;
+        budget.citationOccurrence += [...literal.matchAll(CITATION_TOKEN_PATTERN)].length;
+        parent.append(document.createTextNode(literal));
+        if (boundSuffix) appendLiteralText(suffix);
+      }
+      return;
+    }
     const appendPlain = (nextIndex) => {
       if (nextIndex > plainStart) appendLiteralText(text.slice(plainStart, nextIndex));
       plainStart = nextIndex;
@@ -1007,70 +1296,6 @@ export function createChatMathRenderer({ document, loadKatex }) {
     appendPlain(text.length);
   }
 
-  function splitMarkdownTableRow(value) {
-    let text = String(value || "").trim();
-    if (!text.includes("|")) return null;
-    if (text.startsWith("|")) text = text.slice(1);
-    if (text.endsWith("|") && !text.endsWith("\\|")) text = text.slice(0, -1);
-    const cells = [];
-    let cell = "";
-    let code = false;
-    let math = "";
-    for (let index = 0; index < text.length; index += 1) {
-      if (!code && !math && text[index] === "$") {
-        const end = singleDollarMathEnd(text, index);
-        if (end !== -1) {
-          cell += text.slice(index, end + 1);
-          index = end;
-          continue;
-        }
-      }
-      if (!code && !math && text.startsWith("\\(", index)) {
-        math = "\\)";
-        cell += "\\(";
-        index += 1;
-        continue;
-      }
-      if (!code && !math && text.startsWith("\\[", index)) {
-        math = "\\]";
-        cell += "\\[";
-        index += 1;
-        continue;
-      }
-      if (!code && !math && text.startsWith("$$", index)) {
-        math = "$$";
-        cell += "$$";
-        index += 1;
-        continue;
-      }
-      if (math && text.startsWith(math, index)) {
-        cell += math;
-        index += math.length - 1;
-        math = "";
-        continue;
-      }
-      const character = text[index];
-      if (!math && character === "`") {
-        code = !code;
-        cell += character;
-        continue;
-      }
-      if (!code && !math && character === "\\" && text[index + 1] === "|") {
-        cell += "|";
-        index += 1;
-        continue;
-      }
-      if (!code && !math && character === "|") {
-        cells.push(cell.trim());
-        cell = "";
-        continue;
-      }
-      cell += character;
-    }
-    cells.push(cell.trim());
-    return cells.length >= 2 ? cells : null;
-  }
-
   function tableAlignments(value, columns) {
     const cells = splitMarkdownTableRow(value);
     if (!cells || cells.length !== columns) return null;
@@ -1085,13 +1310,13 @@ export function createChatMathRenderer({ document, loadKatex }) {
     return alignments;
   }
 
-  function markdownTableRow(value, columns) {
-    const cells = splitMarkdownTableRow(value);
+  function markdownTableRow(value, columns, recoverPipes = false) {
+    const cells = splitMarkdownTableRow(value, recoverPipes);
     if (!cells) return null;
     if (cells.length === columns) return cells;
     if (
       cells.length === columns + 1
-      && cells.at(-1).replace(CITATION_TOKEN_PATTERN, "").trim() === ""
+      && cells.at(-1).trim() !== "" && cells.at(-1).replace(CITATION_TOKEN_PATTERN, "").trim() === ""
     ) {
       cells[columns - 1] = `${cells[columns - 1]} ${cells.pop()}`.trim();
       return cells;
@@ -1100,6 +1325,87 @@ export function createChatMathRenderer({ document, loadKatex }) {
   }
 
   function appendMarkdownTable(parent, header, rows, alignments, onLoadFailure, budget, permissions) {
+    const cellPermissions = {...permissions, tableText: true};
+    return appendChatTable(parent, header, rows, alignments, (cell, value) =>
+      appendFormattedText(cell, value, onLoadFailure, budget, cellPermissions));
+  }
+
+  function appendCardText(parent, text, options, body = "") {
+    const lines = text.split("\n");
+    const plain = s => detailMath.append(parent, s, options);
+    // A reviewed selection may consist solely of rows. Take only their column labels
+    // from the uniquely matching answer table, not neighboring values or their citations.
+    if (body && lines.length <= MAX_TABLE_ROWS && lines.every(l => /^\s*\|/.test(l))) {
+      const at = body.indexOf(text), before = body.slice(0, at);
+      if (at >= 0 && body.indexOf(text, at+1) < 0 && before.endsWith("\n")
+        && before.split("\n").filter(l => l.trimStart().startsWith("```")).length % 2 === 0
+        && /^(?:[ \t]*\[(?:txt|tbl|pg|eq|sec|fig|cap|doc|ref|unk|web)-[^\]\n]+\])*[ \t]*(?:\n|$)/.test(body.slice(at+text.length))) {
+        const prior = before.trimEnd().split("\n");
+        for (let j=prior.length-1; j>0 && prior.length-j<=MAX_TABLE_ROWS; j--) {
+          if (!prior[j].includes("|")) break;
+          const header = splitMarkdownTableRow(prior[j-1]);
+          const align = header && header.length<=MAX_TABLE_COLUMNS && tableAlignments(prior[j], header.length);
+          if (!align) continue;
+          const rows = lines.map(l=>splitMarkdownTableRow(l));
+          if (before.endsWith(prior.at(-1)+"\n") && rows.every(r=>r?.length===header.length)
+            && rows.length*header.length<=MAX_TABLE_CELLS_PER_ANSWER
+            && prior.slice(j+1).every(l=>markdownTableRow(l,header.length))) {
+            appendChatTable(parent,header,rows,align,(cell,v)=>detailMath.append(cell,v,{...options,tableCell:true}));
+            const head = parent.lastElementChild.querySelector("thead");
+            head.title = "Column headings from the answer";
+            return;
+          }
+          break;
+        }
+      }
+    }
+    let start = 0, fenced = false;
+    for (let i = 0; i + 2 < lines.length; i++) {
+      if (lines[i].trimStart().startsWith("```")) { fenced = !fenced; continue; }
+      if (fenced) continue;
+      const header = splitMarkdownTableRow(lines[i]);
+      const align = header && header.length <= MAX_TABLE_COLUMNS && tableAlignments(lines[i+1], header.length);
+      if (!align) continue;
+      let j = i+2, valid = true;
+      const rows = [];
+      for (; j < lines.length && lines[j].includes("|") && lines[j].trim(); j++) {
+        let cells = markdownTableRow(lines[j], header.length);
+        // A reviewed assertion can end at a cell boundary inside the last row.
+        // Confirm the full row against the bound answer; never copy its uncited cells.
+        if (body && j === lines.length-1) {
+          const at = body.indexOf(text);
+          if (at >= 0 && body.indexOf(text, at+1) < 0) {
+            const rest = body.slice(at+text.length).split("\n",1)[0];
+            if (rest.trim() && !/^\s*\[(?:txt|tbl|pg|eq|sec|fig|cap|doc|ref|unk|web)-/.test(rest)) {
+              const prefix = splitMarkdownTableRow(lines[j]);
+              const full = markdownTableRow(lines[j]+rest, header.length);
+              if (prefix && full && prefix.length < header.length && /\|\s*$/.test(lines[j])
+                && prefix.every((v,k) => v === full[k])) cells = [...prefix, ...Array(header.length-prefix.length).fill(null)];
+              else cells = null;
+            }
+          }
+        }
+        if (!cells || rows.length >= MAX_TABLE_ROWS || header.length*(rows.length+2)>MAX_TABLE_CELLS_PER_ANSWER)
+          valid = false;
+        if (valid) rows.push(cells);
+      }
+      if (!valid || !rows.length) { i = j-1; continue; }
+      if (i>start) plain(lines.slice(start,i).join("\n")+"\n");
+      appendChatTable(parent,header,rows,align,(cell,value)=>{
+        if (value !== null) detailMath.append(cell,value,{...options,tableCell:true});
+        else {
+          cell.classList.add("chat-citation-omitted-cell");
+          cell.textContent = "…";
+          cell.setAttribute("aria-label","Outside the cited passage");
+          cell.title = "Outside the cited passage";
+        }
+      });
+      start = j; i = j-1;
+    }
+    if (start < lines.length) plain(lines.slice(start).join("\n"));
+  }
+
+  function appendChatTable(parent, header, rows, alignments, appendCell) {
     const wrapper = document.createElement("div");
     wrapper.className = "chat-table-wrap";
     wrapper.dataset.testid = "chat-table-wrap";
@@ -1108,11 +1414,11 @@ export function createChatMathRenderer({ document, loadKatex }) {
     table.dataset.testid = "chat-markdown-table";
     const head = document.createElement("thead");
     const headRow = document.createElement("tr");
-    header.forEach((value, index) => {
+    header?.forEach((value, index) => {
       const cell = document.createElement("th");
       cell.scope = "col";
       cell.className = `chat-table-align-${alignments[index]}`;
-      appendFormattedText(cell, value, onLoadFailure, budget, permissions);
+      appendCell(cell, value);
       headRow.append(cell);
     });
     const labels = [...headRow.children].map((cell) => cell.textContent.trim());
@@ -1122,19 +1428,21 @@ export function createChatMathRenderer({ document, loadKatex }) {
       const rowNode = document.createElement("tr");
       row.forEach((value, index) => {
         const cell = document.createElement("td");
-        cell.className = `chat-table-align-${alignments[index]}`;
+        cell.className = `chat-table-align-${alignments[index] || "left"}`;
         cell.dataset.label = labels[index] || `Column ${index + 1}`;
         const content = document.createElement("div");
         content.className = "chat-table-cell-content";
-        appendFormattedText(content, value, onLoadFailure, budget, permissions);
+        appendCell(content, value);
         cell.append(content);
         rowNode.append(cell);
       });
       body.append(rowNode);
     });
-    table.append(head, body);
+    if (header) table.append(head);
+    table.append(body);
     wrapper.append(table);
     parent.append(wrapper);
+    return body.lastElementChild?.lastElementChild?.firstElementChild;
   }
 
   function appendAnswerContent(parent, value, onLoadFailure, permissions) {
@@ -1167,18 +1475,27 @@ export function createChatMathRenderer({ document, loadKatex }) {
       let end = index + 2;
       while (end < lines.length && rows.length < MAX_TABLE_ROWS) {
         if (!lines[end].trim()) break;
-        const row = markdownTableRow(lines[end], header.length);
+        const row = markdownTableRow(lines[end], header.length)
+          || (permissions.legacyMath && markdownTableRow(lines[end], header.length, true));
         if (!row) break;
         rows.push(row);
         end += 1;
       }
       const cellCount = header.length * (rows.length + 1);
       if (
-        budget.tables >= MAX_TABLES_PER_ANSWER
+        !rows.length || (end < lines.length && /(?:^\s*\||[ \t]\|[ \t]|\|\s*$)/.test(lines[end]))
+        || budget.tables >= MAX_TABLES_PER_ANSWER
         || budget.tableCells + cellCount > MAX_TABLE_CELLS_PER_ANSWER
         || (end < lines.length && rows.length === MAX_TABLE_ROWS && splitMarkdownTableRow(lines[end]))
       ) {
-        index += 1;
+        if (index > plainStart) {
+          appendFormattedText(parent, lines.slice(plainStart, index).join("\n") + "\n", onLoadFailure, budget, permissions);
+        }
+        while (end < lines.length && lines[end].trim()) end += 1;
+        appendFormattedText(parent, lines.slice(index, end).join("\n"), onLoadFailure, budget,
+          {...permissions, verbatimTable: true});
+        if (end < lines.length) parent.append(document.createTextNode("\n"));
+        plainStart = index = end;
         continue;
       }
       if (index > plainStart) {
@@ -1193,6 +1510,195 @@ export function createChatMathRenderer({ document, loadKatex }) {
     if (plainStart < lines.length) {
       appendFormattedText(parent, lines.slice(plainStart).join("\n"), onLoadFailure, budget, permissions);
     }
+    // Explicit author notation always has first use of the existing render budget.
+    for (const {node, span} of budget.deferredLegacyMath) {
+      if (budget.mathTokens >= MAX_TOKENS_PER_ANSWER
+        || budget.mathCharacters + span.latex.length > MAX_CHARACTERS_PER_ANSWER) continue;
+      budget.mathTokens += 1;
+      budget.mathCharacters += span.latex.length;
+      node.className = "chat-math-inline";
+      node.dataset.mathOrigin = "legacy-text";
+      renderMathToken(loadKatex, node, span.latex, false, span.original, onLoadFailure, observeMath);
+    }
+  }
+
+  function evidenceAnchorStarts(turn, permissions) {
+    const trace = turn.evidenceTrace, anchors = trace?.citation_anchors;
+    // Host-produced navigation only. The digest here is verified against the body in renderMapped.
+    if (trace?.mode !== "evidence" || trace.answer_presentation_version !== 2
+      || (turn.chatMode != null && turn.chatMode !== "evidence")
+      || trace.semantic_review?.performed !== true || trace.semantic_review.evidence_supported !== true
+      || !anchors || Object.keys(anchors).sort().join(",") !== "body_sha256,occurrences"
+      || typeof anchors.body_sha256 !== "string" || !/^[0-9a-f]{64}$/.test(anchors.body_sha256)
+      || !Array.isArray(anchors.occurrences) || anchors.occurrences.length > 512) return new Map();
+    const starts = new Map();
+    let last = -1;
+    for (const row of anchors.occurrences) {
+      if (!row || Object.keys(row).sort().join(",") !== "evidence_id,start"
+        || !Number.isSafeInteger(row.start) || row.start <= last
+        || !permissions.interactiveIds.has(row.evidence_id)
+        || !turn.text.startsWith("[" + row.evidence_id + "]", row.start)) return new Map();
+      last = row.start;
+      starts.set(last, row.evidence_id);
+    }
+    return starts;
+  }
+
+  function showRetained(node, text, citations = []) {
+    const notice = document.createElement("p");
+    notice.className = "chat-review-notice";
+    notice.dataset.presentationNotice = "";
+    notice.setAttribute("role", "note");
+    notice.textContent = "Answer formatting could not be verified. Showing the original text.";
+    const body = document.createElement("span");
+    body.dataset.retainedBody = "";
+    let cursor = 0;
+    for (const citation of citations) {
+      body.append(document.createTextNode(text.slice(cursor, citation.start)));
+      const button = citation.make();
+      button.dataset.retainedCitation = "";
+      button.classList.remove("docpin-evidence-reference");
+      button.textContent = text.slice(citation.start, citation.end);
+      body.append(button);
+      cursor = citation.end;
+    }
+    body.append(document.createTextNode(text.slice(cursor)));
+    node.replaceChildren(notice, body);
+    node.dataset.presentationStatus = "unavailable";
+  }
+
+  async function renderMapped(node, text, supported, envelope, permissions, history, active) {
+    const invalid = () => { throw Error("answer_presentation_invalid"); };
+    if (!supported || (envelope != null && envelope.version !== 2)
+      || (envelope?.layout && Object.hasOwn(envelope.layout, "version") && envelope.layout.version !== 2)
+      || typeof text !== "string" || text.length > 65536 || /[\uD800-\uDFFF]/u.test(text)
+      || new TextEncoder().encode(text).length > 65536) invalid();
+    const hash = async value => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)))]
+      .map(b => b.toString(16).padStart(2, "0")).join("");
+    const bodyHash = await hash(text), trace = permissions.trace;
+    if ((envelope && Object.hasOwn(envelope, "body_sha256") && envelope.body_sha256 !== bodyHash)
+      || (trace.mode === "history" && trace.answer_record.body_sha256 !== bodyHash)) invalid();
+    if (!active()) return;
+    const layout = envelope?.layout;
+    let rich = false;
+    if (envelope?.body_sha256 === bodyHash && /^[0-9a-f]{64}$/.test(envelope.layout_sha256)
+      && Object.keys(envelope).sort().join(",") === "body_sha256,layout,layout_sha256,version") {
+      const {validateLayout, stableLayoutJson} = await import("./answer-layout.js");
+      rich = validateLayout(text, layout) && await hash(stableLayoutJson(layout)) === envelope.layout_sha256;
+    }
+    if (!active()) return;
+    if (!rich && !permissions.reviewedForFallback) invalid();
+    // The presentation map grants no citation rights. Only the checked History suffix or
+    // the host's body-bound Evidence occurrence can replace an otherwise literal token.
+    const citations = [];
+    const navigation = new Map();
+    if (trace.mode === "history" && !permissions.retainedHistory && permissions.historyMode) {
+      for (const [occurrence, ref] of (history?.bindings || []).entries()) {
+        const token = "[" + ref.evidence_id + "]";
+        if (permissions.authorizedIds.has(ref.evidence_id) && text.startsWith(token, ref.start)) {
+          citations.push({start: ref.start, end: ref.start + token.length,
+            make() { navigation.set(occurrence, ref.evidence_id); return history.makeCitation(ref, occurrence); }});
+        }
+      }
+    } else if (trace.mode === "evidence" && permissions.evidenceMode) {
+      for (const [occurrence, match] of [...text.matchAll(CITATION_TOKEN_PATTERN)].entries()) {
+        const id = match[0].slice(1, -1);
+        const detail = trace.citation_details_body_sha256 === bodyHash ? permissions.details.get(occurrence) : null;
+        const url = id.startsWith("web-") ? citationSourceUrl(trace, id) : "";
+        const navigable = permissions.interactiveIds.has(id) && typeof trace.source_id === "string"
+          && /^[A-Za-z0-9._-]{1,120}$/.test(trace.source_id);
+        if (detail?.evidence_id !== id && (!navigable || trace.citation_anchors?.body_sha256 !== bodyHash
+          || permissions.anchorStarts.get(match.index) !== id)) continue;
+        if (!rich && !navigable && !url) continue;
+        citations.push({start: match.index, end: match.index + match[0].length, make() {
+          const button = createEvidenceReference(document, id, {interactive: true, className: "chat-citation-id"});
+          button.dataset.citationOccurrence = String(occurrence);
+          if (detail?.evidence_id === id) attachEvidenceDetail(button, detail, permissions);
+          if (navigable) navigation.set(occurrence, id);
+          return button;
+        }});
+      }
+    }
+
+    if (!rich) {
+      if (trace.mode === "history" && citations.length) {
+        const chars = [...text];
+        for (const block of trace.answer_record.blocks) {
+          if (await hash(chars.slice(block.start, block.end).join("")) !== block.text_sha256) invalid();
+        }
+        if (!active()) return;
+      }
+      showRetained(node, text, citations);
+      mappedNavigation.set(node, navigation);
+      return;
+    }
+
+    const spans = layout.spans, escapes = layout.escapes;
+    const pendingMath = [], mathNodes = [];
+    let si = 0, ei = 0, ci = 0;
+    function appendRange(parent, start, end) {
+      let cursor = start;
+      while (cursor < end) {
+        while (citations[ci]?.start < cursor) ci++;
+        const span = spans[si], citation = citations[ci];
+        const next = Math.min(end, span?.start ?? end, escapes[ei] ?? end, citation?.start ?? end);
+        if (next < cursor) invalid();
+        if (next > cursor) parent.append(document.createTextNode(text.slice(cursor, next)));
+        if (next === end) break;
+        if (span?.start === next) {
+          if (span.end > end) invalid();
+          const code = span.type === "inline_code", display = span.type === "display_math";
+          const element = document.createElement(code ? "code" : display ? "div" : "span");
+          element.className = code ? "chat-code-inline" : display ? "chat-math-block" : "chat-math-inline";
+          const source = text.slice(span.inner_start, span.inner_end);
+          if (code) element.textContent = source;
+          else {
+            pendingMath.push(renderMathToken(loadKatex, element, source, display, text.slice(next, span.end),
+              undefined, undefined, true));
+            mathNodes.push(element);
+          }
+          parent.append(element);
+          cursor = span.end;
+          si++;
+        } else if (escapes[ei] === next) {
+          cursor = next + 1;
+          ei++;
+        } else {
+          // Do not bind a marker crossing a cell, code/math or escape boundary.
+          if (citation.end <= end && citation.end <= (span?.start ?? end)
+            && citation.end <= (escapes[ei] ?? end)) {
+            parent.append(citation.make());
+            cursor = citation.end;
+          } else cursor = next;
+          ci++;
+        }
+      }
+    }
+    const content = document.createDocumentFragment();
+    let cursor = 0;
+    for (const table of layout.tables) {
+      appendRange(content, cursor, table.start);
+      const [header, ...rows] = table.rows;
+      const lastCell = appendChatTable(content, header, rows, header.map(() => "left"),
+        (cell, range) => appendRange(cell, range.start, range.end));
+      cursor = table.end;
+      while (citations[ci]?.start < cursor) ci++;
+      // The host may append an exact, space-separated citation suffix after a table.
+      while (citations[ci]?.start === cursor + 1 && text[cursor] === " ") {
+        const citation = citations[ci];
+        if (citation.end > (spans[si]?.start ?? text.length)) break;
+        lastCell.append(document.createTextNode(" "), citation.make());
+        cursor = citation.end;
+        ci++;
+      }
+    }
+    appendRange(content, cursor, text.length);
+    if (!(await Promise.all(pendingMath)).every(Boolean)) invalid();
+    if (!active()) return;
+    node.replaceChildren(content);
+    mappedNavigation.set(node, navigation);
+    node.dataset.presentationStatus = "verified";
+    mathNodes.forEach(observeMath);
   }
 
   function prune(turns) {
@@ -1206,15 +1712,38 @@ export function createChatMathRenderer({ document, loadKatex }) {
     });
   }
 
-  function renderTurn(turn) {
+  function renderTurn(turn, mappedHistory) {
     if (!isFinalAssistantTurn(turn)) return null;
     const permissions = citationPermissions(turn);
+    permissions.body = turn.text;
+    permissions.legacyMath = ["evidence", "history"].includes(turn.evidenceTrace?.mode);
     permissions.details = citationDetails(turn, permissions);
     permissions.trace = turn.evidenceTrace;
-    const citationKey = JSON.stringify([[...permissions.authorizedIds], [...permissions.interactiveIds],
+    const trace = permissions.trace;
+    permissions.retainedHistory = isRetainedHistoryTrace(trace);
+    permissions.evidenceMode = !turn.chatMode || turn.chatMode === "evidence";
+    permissions.historyMode = !turn.chatMode || turn.chatMode === "history";
+    permissions.anchorStarts = evidenceAnchorStarts(turn, permissions);
+    const history = trace?.mode === "history";
+    const record = history ? trace.answer_record : null;
+    const reviewedStatus = ["reviewed_complete", "reviewed_limited"].includes(trace?.delivery_status);
+    permissions.reviewedForFallback = trace?.semantic_review?.performed === true
+      && trace.semantic_review.evidence_supported === true && trace.semantic_review.accepted !== false && trace.retention == null
+      && (history ? reviewedStatus && trace.semantic_review.accepted === true && record?.delivery_status === trace.delivery_status
+        : trace.finalization_observed === true && (
+          (trace.sufficiency === "sufficient" && (trace.delivery_status == null || trace.delivery_status === "reviewed_complete"))
+          || (trace.sufficiency === "insufficient" && trace.delivery_status === "reviewed_limited")));
+    const marked = permissions.legacyMath && (Object.hasOwn(trace, "answer_presentation")
+      || (!history && Object.hasOwn(trace, "citation_anchors"))
+      || (Object.hasOwn(trace, "answer_presentation_version") && trace.answer_presentation_version !== 1)
+      || (record && (Object.hasOwn(record, "answer_presentation") || ![1, 2].includes(record.version))));
+    const citationKey = JSON.stringify([permissions.legacyMath, permissions.retainedHistory, [...permissions.authorizedIds], [...permissions.interactiveIds],
       [...permissions.details], turn.evidenceTrace?.citation_details_body_sha256,
       turn.evidenceTrace?.citation_detail_quotes,
-      turn.evidenceTrace?.external_sources]);
+      turn.evidenceTrace?.external_sources, marked ? [trace.answer_presentation_version,
+        trace.answer_presentation, record, trace.citation_map, trace.citation_explanations, trace.source_id,
+        trace.artifact_generation, permissions.evidenceMode, permissions.historyMode, permissions.reviewedForFallback,
+        trace.citation_anchors?.body_sha256, [...permissions.anchorStarts]] : [trace?.source_id, trace?.artifact_generation]]);
     const cached = finalAnswerNodeCache.get(turn.id);
     if (cached?.source === turn.text && cached.citationKey === citationKey) return cached.node;
     if (openCitationDetail && cached?.node.contains(openCitationDetail.button)) openCitationDetail.close();
@@ -1222,7 +1751,21 @@ export function createChatMathRenderer({ document, loadKatex }) {
     const node = document.createElement("div");
     node.className = "chat-final-answer";
     node.dataset.testid = "chat-final-answer";
-    appendAnswerContent(node, turn.text, () => {
+    if (marked) {
+      const text = turn.text;
+      const envelope = structuredClone(history ? record?.answer_presentation : trace.answer_presentation);
+      const supported = history ? record?.version === 3
+        && (!Object.hasOwn(trace, "answer_presentation_version") || trace.answer_presentation_version === 2)
+        && (trace.answer_presentation == null || trace.answer_presentation.version === 2)
+        : trace.answer_presentation_version === 2;
+      node.dataset.presentationStatus = "pending";
+      node.textContent = text;
+      const active = () => finalAnswerNodeCache.get(turn.id)?.node === node;
+      void renderMapped(node, text, supported, envelope, permissions, mappedHistory, active).catch(() => {
+        if (!active()) return;
+        showRetained(node, text);
+      });
+    } else appendAnswerContent(node, turn.text, () => {
       const current = finalAnswerNodeCache.get(turn.id);
       if (current?.node === node) finalAnswerNodeCache.delete(turn.id);
     }, permissions);
@@ -1230,5 +1773,9 @@ export function createChatMathRenderer({ document, loadKatex }) {
     return node;
   }
 
-  return Object.freeze({ prune, renderTurn, attachCitationDetail });
+  function hasMappedOccurrence(node, id, occurrence) {
+    return Number.isSafeInteger(occurrence) && occurrence >= 0 && mappedNavigation.get(node)?.get(occurrence) === id;
+  }
+
+  return Object.freeze({ prune, renderTurn, attachCitationDetail, hasMappedOccurrence });
 }

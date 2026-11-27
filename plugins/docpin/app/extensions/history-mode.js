@@ -3,13 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { errorResult, isRecord, query, redactUnsafeString, register, requestJson, safeJson, sourceParameters, textResult as clientTextResult, unsafeString } from "./docpin-client.js";
 import { createAgentOrchestrator, ChildSubmissionError, CHILD_PROVIDER_FAILURE_CODES } from "./pi-agent-orchestrator.js";
-import {historyBlockParameters, decodeHistoryBlocks, historyEvidenceKey, prepareHistoryAnswer, historyRecordDecision, historyRevisionContract,
+import {HISTORY_AUTHOR_PRESENTATION, historyBlockParameters, decodeAuthoredHistoryBlocks, historyEvidenceKey, prepareHistoryAnswer, historyRecordDecision, historyRevisionContract,
   preserveHistoryUnchangedFindings, renderHistoryRecord, validateHistoryRecordReview} from './history-answer.js';
 import {historyNavigationSummary, originalHistoryExtract, retainedHistoryResult} from './history-retention.js';
 import {providerSamplingSchema, samplingSchema} from './answer-review-wire.js';
 import {findPiPackageDir} from './source-anchored/pi-sdk-loader.js';
 import {loadHistoryOriginals, validateHistoryOriginals} from './history-originals.js';
 import {projectHistoryCitationPresentation} from './history-citation-presentation.js';
+import {presentationBudget} from './answer-presentation.js';
 
 const MAX_ANSWER_BYTES = 64 * 1024;
 const MAX_EVIDENCE_IDS = 16;
@@ -635,7 +636,7 @@ export function registerHistoryMode(pi, options = {}) {
   }
 
   const prepareRecord = blocks => prepareHistoryAnswer(blocks, {fetchedBySource: fetchedEvidenceBySource,
-    ledger: qualifiedEvidenceLedger, generations: observedGenerationBySource});
+    ledger: qualifiedEvidenceLedger, generations: observedGenerationBySource, presentationVersion: HISTORY_AUTHOR_PRESENTATION});
 
   async function finalizeResult(result, signal) {
     await checkpoint('prepare', {prepared: {answer: result.answer, evidence_trace: result.history_trace},
@@ -761,14 +762,20 @@ export function registerHistoryMode(pi, options = {}) {
     const fetchedEvidence = availableEvidence();
     let record;
     try {
+      if ((Object.hasOwn(params, 'answer_presentation_version') && params.answer_presentation_version !== HISTORY_AUTHOR_PRESENTATION)
+        || (pendingResearchRepair && pendingResearchRepair.contract.presentationVersion !== HISTORY_AUTHOR_PRESENTATION)) {
+        throw Error('history_presentation_version_invalid');
+      }
+      if (['answer', 'citations', 'sufficiency'].some(key => Object.hasOwn(params, key))) throw Error('history_blocks_invalid');
       if (pendingResearchRepair) {
         if (Object.hasOwn(params, 'blocks')) throw Error('history_revision_edits_required');
         if (!Array.isArray(params.edits)) throw Error('history_revision_invalid');
+        const budget = presentationBudget();
         record = prepare(pendingResearchRepair.contract.assemble({edits: pendingResearchRepair.contract.select({edits: params.edits}).map(edit => ({...edit,
-          blocks: decodeHistoryBlocks(edit?.blocks, fetchedEvidence)}))}));
+          blocks: decodeAuthoredHistoryBlocks(edit?.blocks, fetchedEvidence, budget, HISTORY_AUTHOR_PRESENTATION)}))}, {authored: true}));
       } else {
         if (Object.hasOwn(params, 'edits')) throw Error('history_revision_unrequested');
-        record = prepare(recovery ? params.blocks : decodeHistoryBlocks(params.blocks, fetchedEvidence));
+        record = prepare(recovery ? params.blocks : decodeAuthoredHistoryBlocks(params.blocks, fetchedEvidence, undefined, HISTORY_AUTHOR_PRESENTATION));
       }
     }
     catch (error) { return errorResult(error.message, 'Repair the exact block or observed evidence index once; do not recreate source/id strings.',
@@ -1662,6 +1669,8 @@ export function registerHistoryMode(pi, options = {}) {
       if (missing) return missing;
       if (finalized) return errorResult("history_answer_finalized", "The History answer for this request is already finalized.");
       if (Object.hasOwn(params, 'blocks') || Object.hasOwn(params, 'edits')) return submitHistoryRecord(params, signal, ctx, report, callId);
+      if (Object.hasOwn(params, 'answer_presentation_version')) return errorResult('history_presentation_version_invalid',
+        'A versioned submission requires typed blocks or the authorized correction.');
       if (options.completionContext?.()?.request_id) {
         await reservePhase('submission', signal, callId);
         return errorResult('history_blocks_required', 'This signed request uses blocks and source-qualified references; submit that shape once.');

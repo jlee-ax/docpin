@@ -7,8 +7,10 @@ import unicodedata
 
 if __package__:
     from .credential_boundary import contains_auth_credential
+    from . import research_continuation as continuation
 else:
     from credential_boundary import contains_auth_credential
+    import research_continuation as continuation
 
 SUGGESTION_SECONDS = 120  # Includes the 60s model call, process cleanup and result delivery.
 SUGGESTION_MAX_ATTEMPTS = 2
@@ -41,7 +43,8 @@ def suggestion_status(saved: dict, now: float) -> str:
         return status
     if status == "pending" and now < saved.get("expires_at", 0):
         return "pending"
-    if status in ("pending", "failed") and suggestion_attempts(saved) < SUGGESTION_MAX_ATTEMPTS:
+    limit = 1 if saved.get("binding", {}).get("policy_version") == 2 else SUGGESTION_MAX_ATTEMPTS
+    if status in ("pending", "failed") and suggestion_attempts(saved) < limit:
         return "retrying"
     return "failed"
 
@@ -150,16 +153,21 @@ def suggestion_context(record: object) -> dict | None:
         or not isinstance(trace.get("artifact_generation"), str) or not trace["artifact_generation"]):
         return None
     reviewed = reviewed_suggestion_context(record)
-    if reviewed:
-        return {**reviewed, "basis_mode": "reviewed_answer"}
-    # No answer, reviewer comments, source findings or followup hints cross this boundary.
-    # The digest still binds results to the delivered body without disclosing it.
-    return {"question": question, "answer": "", "basis_mode": "question_only",
+    if type(record.get("research_suggestions_version")) is not int or record["research_suggestions_version"] != continuation.POLICY_VERSION:
+        return {**reviewed, "basis_mode": "reviewed_answer"} if reviewed else None
+    if not reviewed and not continuation.normalize_continuation(record.get("research_continuation"), answer, trace):
+        return None
+    return {"question": question, "answer": answer,
+            "basis_mode": "reviewed_answer" if reviewed else "unreviewed_answer",
+            "policy_version": continuation.POLICY_VERSION,
             "source_id": source_id, "generation": trace["artifact_generation"],
-            "answer_sha256": answer_digest(answer), "sufficiency": "unreviewed"}
+            "answer_sha256": answer_digest(answer),
+            "sufficiency": reviewed["sufficiency"] if reviewed else "unreviewed"}
 
 
 def suggestion_bases(context: dict) -> dict[str, str]:
+    if context.get("policy_version") == 2:
+        return continuation.answer_passages(context)
     bases = {}
     question_only = context.get("basis_mode") == "question_only"
     for field in (("question",) if question_only else ("question", "answer")):
@@ -173,6 +181,8 @@ def suggestion_bases(context: dict) -> dict[str, str]:
 
 
 def normalize_suggestions(value: object, context: dict) -> list[dict]:
+    if context.get("policy_version") == 2:
+        return continuation.normalize_items(value, context, _PRIVATE, _REASON_PRIVATE, contains_auth_credential)
     if not isinstance(value, list) or len(value) > 3:
         return []
     items, seen = [], set()
@@ -216,6 +226,8 @@ def normalize_suggestions(value: object, context: dict) -> list[dict]:
 
 
 def suggestion_prompt(context: dict) -> str:
+    if context.get("policy_version") == 2:
+        return continuation.prompt(context)
     import json
     projected = {key: value for key, value in context.items() if key not in ("question", "answer")}
     projected["passages"] = [{"id": key, "text": value} for key, value in suggestion_bases(context).items()]

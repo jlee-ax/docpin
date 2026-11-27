@@ -3,6 +3,7 @@ import {createHash} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {answerReviewWireIssue, samplingSchema} from "./answer-review-wire.js";
 import {statementTargets} from "./answer-statements.js";
+import {reviewPresentationOptions} from "./review-presentation.js";
 import {citationDecisionJudgment} from "./citation-decisions.js";
 import {privateOutputDetected, validAcceptedExternalAuthorityCertificate} from "./pi-agent-orchestrator.js";
 import {externalReviewEnabled, externalSpanTable, externalWitnessesValid,
@@ -465,7 +466,7 @@ export function fixedExternalDirectClaimWitnessed(claim, semantic, math, input, 
       || [claim.supplementary_bindings, claim.local_support_bindings, claim.rejected_statement_ids]
         .some(rows => rows !== undefined && (!Array.isArray(rows) || rows.length > 0))
       || input.base.segments.some(segment => input.base.exact_body.slice(segment.start, segment.end) !== segment.text)
-      || !isDeepStrictEqual(input.statements, statementTargets(input.base.segments))) return false;
+      || !isDeepStrictEqual(input.statements, statementTargets(input.base.segments, reviewPresentationOptions(input.base)))) return false;
     const exactPlan = fixedExternalPlan(semantic, input);
     // Compute the default inside the guard so malformed inputs still return false.
     if (plan === undefined) plan = exactPlan;

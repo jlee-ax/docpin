@@ -46,14 +46,17 @@ from urllib.parse import parse_qs, quote, unquote, urlencode, urljoin, urlparse,
 
 from paper_agent import prepare_source, status_for_source, validate_source_id
 from scripts.additional_context import normalize_additional_context
+from scripts.answer_layout import FIELDS as PRESENTATION_FIELDS, normalized_presentation_fields
 from scripts.research_suggestions import (SUGGESTION_SECONDS, SUGGESTION_RETRY_SECONDS,
     SUGGESTION_FAILURE_CODES, suggestion_attempts, suggestion_status,
     suggestion_context, normalize_suggestions, normalize_research_followup)
+from scripts.research_continuation import normalize_continuation, context_digest, wire_items
 from scripts.arxiv_search_page import arxiv_page_feed
 from scripts.live_research_progress import PHASES as RESEARCH_PROGRESS_PHASES, research_progress_text
 from scripts.pi_event_trace import normalized_reviewed_delivery, reviewer_session_completed
 from scripts.pi_evidence_trace import (
     CITATION_DETAIL_FIELDS,
+    CITATION_TRANSPORT_FIELDS,
     normalized_citation_detail_fields,
     raw_trace_is_bounded,
     reviewed_limited_answer_is_deliverable,
@@ -101,7 +104,7 @@ from paper_agent.history_coverage import CoveragePlan, CoveragePlanError, build_
 from paper_agent.history_memory import history_memories_for_nodes, memory_nodes_from_review, record_history_memory, retire_history_memory
 from paper_agent.history_answer import validate_history_answer_trace
 from paper_agent.history_retention import validate_history_retention
-from paper_agent.history_answer_journal import history_journal, reserve_history_phase
+from paper_agent.history_answer_journal import history_journal, normalize_history_packet_presentation, reserve_history_phase
 from paper_agent.history_relation_checkpoints import (
     CheckpointIdentity,
     CheckpointResult,
@@ -479,6 +482,9 @@ SAFE_TRACE_DIAGNOSTIC_CODES: Final = frozenset({
     "pi_child_capability_violation",
     "pi_child_provider_unavailable",
     "pi_child_submission_missing",
+    "author_output_unavailable",
+    "requested_support_unavailable",
+    "unsupported_requested_detail",
     "semantic_reviewer_failed",
     "source_citation_alignment_incomplete",
     "observed_evidence_fetch_warning",
@@ -4429,7 +4435,7 @@ def normalized_evidence_trace(value: JsonValue, *, answer: str | None = None) ->
     ):
         raise AppError(HTTPStatus.BAD_REQUEST, "reviewed limited delivery receipt is invalid")
     # Optional selected excerpts have their own budget and cannot evict core provenance.
-    core_value = {key: item for key, item in value.items() if key not in CITATION_DETAIL_FIELDS}
+    core_value = {key: item for key, item in value.items() if key not in CITATION_TRANSPORT_FIELDS | PRESENTATION_FIELDS}
     raw_trace_too_large = len(json.dumps(core_value, ensure_ascii=False).encode("utf-8")) > MAX_EVIDENCE_TRACE_BYTES
     semantic_review = value.get("semantic_review")
     review_keys = (
@@ -4654,16 +4660,19 @@ def normalized_evidence_trace(value: JsonValue, *, answer: str | None = None) ->
     if len(json.dumps(trace, ensure_ascii=False).encode("utf-8")) > MAX_EVIDENCE_TRACE_BYTES:
         trace = compact_evidence_trace_for_public_limit(trace, readiness_probe)
     trace.update(normalized_citation_detail_fields({**value, **trace}, answer))
+    if answer is not None:
+        trace.update(normalized_presentation_fields(value, answer))
     return trace
 
 
 def normalized_history_trace(
     value: JsonValue,
     graph: JsonObject | None = None,
+    *, answer: str | None = None,
 ) -> JsonObject:
     if isinstance(value, dict) and "retention" in value:
         try:
-            normalized = validate_history_retention(value)
+            normalized = validate_history_retention(value, answer=answer)
         except (ValueError, TypeError) as error:
             raise AppError(HTTPStatus.BAD_REQUEST, "History retained result is invalid") from error
         if isinstance(graph, dict) and normalized["graph_revision"] != graph.get("revision"):
@@ -4674,7 +4683,7 @@ def normalized_history_trace(
         return normalized
     if isinstance(value, dict) and "answer_record" in value:
         try:
-            normalized = validate_history_answer_trace(value)
+            normalized = validate_history_answer_trace(value, answer=answer)
         except (ValueError, TypeError) as error:
             raise AppError(HTTPStatus.BAD_REQUEST, "history answer record is invalid") from error
         if isinstance(graph, dict):
@@ -4970,6 +4979,8 @@ def evidence_trace_activity_events(trace: JsonObject | None) -> list[JsonObject]
         detail = "Reviewed answer delivered with limitations." if limited_delivery else public_sufficiency_text(sufficiency)
         if source_linking_incomplete_delivery(trace):
             detail = "Answer delivered; source linking is incomplete."
+        elif sufficiency == "processing_failed" and "author_output_unavailable" in trace.get("warnings", []):
+            detail = "No answer text was available for review. Only source information is shown."
         add_activity_event(events, "sufficiency_checked", "Sufficiency checked", status, detail)
     missing = trace.get("missing_evidence")
     if sufficiency == "insufficient" and isinstance(missing, list) and missing and not (
@@ -9994,7 +10005,8 @@ def chat_state_response(record: JsonObject) -> JsonObject:
             viewer_intent = None
     try:
         if chat_mode == "history":
-            evidence_trace = normalized_history_trace(chat.get("evidence_trace"))
+            evidence_trace = normalized_history_trace(chat.get("evidence_trace"),
+                answer=assistant_message if status == "complete" else None)
         else:
             evidence_trace = normalized_evidence_trace(
                 chat.get("evidence_trace"),
@@ -10420,10 +10432,18 @@ def request_claim_record_response(record: JsonObject, config: AppConfig) -> Json
         if isinstance(stored_trace, dict):
             body = text_field(safe_chat, "assistant_message") or scrub_sensitive_text(text_field(record, "result_message"))
             safe_chat["evidence_trace"] = {
-                **{key: value for key, value in stored_trace.items() if key not in CITATION_DETAIL_FIELDS},
+                **{key: value for key, value in stored_trace.items() if key not in CITATION_TRANSPORT_FIELDS | PRESENTATION_FIELDS},
+                **(normalized_presentation_fields(stored_trace, body)
+                   if explicit_chat_mode(payload) == "evidence" and record.get("status") == "processed" else {}),
                 **normalized_citation_detail_fields(stored_trace,
                     body if explicit_chat_mode(payload) == "evidence" and record.get("status") == "processed" else None),
             }
+            if (explicit_chat_mode(payload) == "history" and isinstance(stored_trace.get("answer_record"), dict)
+                    and stored_trace["answer_record"].get("version") == 3):
+                try:
+                    safe_chat["evidence_trace"] = normalized_history_trace(stored_trace, answer=body)
+                except AppError:
+                    safe_chat["evidence_trace"] = None
         output["chat"] = safe_chat
     result_message = output.get("result_message")
     if isinstance(result_message, str):
@@ -11090,6 +11110,8 @@ def current_suggestion_record(config: AppConfig, request_id: str = "") -> tuple 
         return None
     binding = {"answer_sha256": context["answer_sha256"], "source_id": context["source_id"],
                "generation": context["generation"], "research_scope_id": state.get("research_scope_id")}
+    if context.get("policy_version") == 2:
+        binding.update(policy_version=2, context_sha256=context_digest(context))
     if context.get("basis_mode") == "question_only":
         # Never accept an answer-grounded job on the question-only path, even for the same body.
         binding["question_context_sha256"] = hashlib.sha256(
@@ -11103,19 +11125,23 @@ def suggestion_state(config: AppConfig, request_id: str) -> JsonObject:
         return {"ok": True, "status": "waiting" if research_transition_pending(config) else "unavailable", "items": []}
     record, context, binding = current
     saved = record.get("research_suggestions")
-    status, items = "waiting", []
+    status, items = ("waiting" if context.get("policy_version") == 2 else "unavailable"), []
     if isinstance(saved, dict):
         if saved.get("binding") != binding:
             status = "unavailable"
         else:
             status = suggestion_status(saved, time.time())
+            if context.get("policy_version") != 2 and status == "retrying":
+                status = "failed"
             if status == "ready":
                 items = normalize_suggestions(saved.get("items"), context)
                 status = "ready" if items else "failed"
     return {"ok": True, "status": status, "request_id": record["request_id"],
             "source_id": context["source_id"], "answer_sha256": context["answer_sha256"],
+            **({"policy_version": 2, "context_sha256": binding["context_sha256"]} if context.get("policy_version") == 2 else {}),
             "items": [{"kind": item["kind"], "question": item["question"],
-                       **({"reason": item["reason"]} if "reason" in item else {})} for item in items]}
+                       **({"reason": item["reason"]} if "reason" in item else {}),
+                       **({"focus": item["focus"]} if context.get("policy_version") == 2 else {})} for item in items]}
 
 
 def update_research_suggestions(config: AppConfig, data: JsonObject) -> JsonObject:
@@ -11140,6 +11166,9 @@ def update_research_suggestions(config: AppConfig, data: JsonObject) -> JsonObje
     saved = record.get("research_suggestions")
     now = time.time()
     if action == "claim":
+        # Old completed/pending jobs are not migrated or automatically regenerated.
+        if context.get("policy_version") != 2:
+            return {"ok": True, "job": None}
         attempts, last_error = 0, None
         if saved is not None:
             if (not isinstance(saved, dict) or saved.get("binding") != binding
@@ -11162,7 +11191,8 @@ def update_research_suggestions(config: AppConfig, data: JsonObject) -> JsonObje
             saved = {**saved, "status": "failed", "last_error": "invalid_output",
                      "retry_at": now + SUGGESTION_RETRY_SECONDS, "items": []}
         else:
-            saved = {**saved, "status": "ready" if items else "empty", "items": items}
+            saved = {**saved, "status": "ready" if items else "empty",
+                     "items": wire_items(items, context) if context.get("policy_version") == 2 else items}
     elif action == "fail":
         saved = {**saved, "status": "failed", "last_error": data["failure_code"],
                  "retry_at": now + SUGGESTION_RETRY_SECONDS, "items": []}
@@ -12585,6 +12615,9 @@ class ViewerHandler(BaseHTTPRequestHandler):
         if path == "/assets/docpin-mascot.png":
             self.send_file(ROOT / "assets" / "docpin-mascot.png", "image/png")
             return
+        if path == "/assets/answer-layout.js":
+            self.send_file(ROOT / "assets" / "answer-layout.js", "application/javascript; charset=utf-8")
+            return
         if path == "/assets/chat-math.js":
             self.send_file(ROOT / "assets" / "chat-math.js", "application/javascript; charset=utf-8")
             return
@@ -12602,7 +12635,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
             state = read_state(self.config)
             if state.get("source_type") != "pdf":
                 raise AppError(HTTPStatus.NOT_FOUND, "active source is not a PDF")
-            self.send_pdf(source_file_path(self.config, state))
+            self.send_pdf(source_file_path(self.config, state), state.get("source_id"))
             return
         if path == "/api/document":
             state = read_state(self.config)
@@ -13265,10 +13298,12 @@ class ViewerHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def send_pdf(self, path: Path) -> None:
+    def send_pdf(self, path: Path, source_id: str | None = None) -> None:
         self.send_response(HTTPStatus.OK)
         self.send_security_headers(private=True)
         self.send_header("Content-Type", "application/pdf")
+        if isinstance(source_id, str) and re.fullmatch(r"[A-Za-z0-9._-]{1,120}", source_id):
+            self.send_header("X-DocPin-Source-Id", source_id)
         self.send_header("Content-Length", str(path.stat().st_size))
         self.end_headers()
         with path.open("rb") as file:
@@ -16082,6 +16117,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
             "chat": initial_chat_state(self.config, payload, delivery_mode, "pending" if thread_active else "queued"),
             "payload": payload,
         }
+        if explicit_chat_mode(payload) == "evidence":
+            record["research_suggestions_version"] = 2
         if settings_snapshot is not None:
             record["agent_settings_snapshot"] = settings_snapshot
         if retry_of is not None:
@@ -16357,8 +16394,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
                         raise ValueError("history_prepared_invalid")
                     if scrub_sensitive_text(prepared["answer"]) != prepared["answer"]:
                         raise ValueError("history_prepared_private")
-                    validator = validate_history_retention if isinstance(prepared['evidence_trace'], dict) and 'retention' in prepared['evidence_trace'] else validate_history_answer_trace
-                    validator(prepared["evidence_trace"], answer=prepared["answer"])
+                    prepared = normalize_history_packet_presentation(prepared)
                     if "prepared" in journal and journal["prepared"] != prepared:
                         raise ValueError("history_prepared_conflict")
                     candidate = {**journal, "prepared": prepared}
@@ -16438,7 +16474,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
 
     def receive_request_result(self) -> None:
         data = self.read_json_body()
-        allowed_keys = {"request_id", "claim_id", "status", "message", "evidence_trace", "knowledge_patch", "viewer_intent", "additional_context", "research_followup"}
+        allowed_keys = {"request_id", "claim_id", "status", "message", "evidence_trace", "knowledge_patch", "viewer_intent", "additional_context", "research_followup", "research_continuation"}
         required_keys = {"request_id", "claim_id", "status", "message"}
         if not required_keys.issubset(data) or set(data) - allowed_keys:
             raise AppError(HTTPStatus.BAD_REQUEST, "request result shape is invalid")
@@ -16493,6 +16529,27 @@ class ViewerHandler(BaseHTTPRequestHandler):
                     and current_record.get("result_message") == safe_message
                     and current_record.get("result_viewer_intent") == viewer_intent
                 ):
+                    saved_chat = current_record.get("chat")
+                    saved_trace = saved_chat.get("evidence_trace") if isinstance(saved_chat, dict) else None
+                    saved_trace = saved_trace if isinstance(saved_trace, dict) else {}
+                    incoming = raw_evidence_trace if isinstance(raw_evidence_trace, dict) else {}
+                    mode = explicit_chat_mode(current_record.get("payload") or {})
+                    if mode == "evidence" and (PRESENTATION_FIELDS.intersection(saved_trace) or PRESENTATION_FIELDS.intersection(incoming)):
+                        if normalized_presentation_fields(saved_trace, safe_message) != normalized_presentation_fields(incoming, safe_message):
+                            raise AppError(HTTPStatus.CONFLICT, "Terminal answer presentation differs from the stored result")
+                        if normalized_citation_detail_fields(saved_trace, safe_message) != normalized_citation_detail_fields(incoming, safe_message):
+                            raise AppError(HTTPStatus.CONFLICT, "Terminal citations differ from the stored result")
+                    records = [t.get("answer_record") for t in (saved_trace, incoming)]
+                    if mode == "history" and any(isinstance(rec, dict) and rec.get("version") == 3 for rec in records):
+                        if not all(isinstance(rec, dict) and rec.get("version") == 3 for rec in records):
+                            raise AppError(HTTPStatus.CONFLICT, "Terminal History record version differs")
+                        try:
+                            checked = validate_history_answer_trace(incoming, answer=safe_message)
+                            stored = validate_history_answer_trace(saved_trace, answer=safe_message)
+                        except (ValueError, TypeError) as error:
+                            raise AppError(HTTPStatus.CONFLICT, "Terminal History record is invalid") from error
+                        if checked != stored:
+                            raise AppError(HTTPStatus.CONFLICT, "Terminal History record differs from stored result")
                     marker = current_record.get("history_outbox")
                     if isinstance(marker, dict) and marker.get("status") == "pending":
                         schedule_history_outbox(request_id)
@@ -16568,6 +16625,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
                     else normalized_history_trace(
                         raw_evidence_trace,
                         history_graph,
+                        answer=safe_message if result_status == "processed" else None,
                     )
                 )
             else:
@@ -16590,7 +16648,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
                     except ValueError as error:
                         raise AppError(HTTPStatus.CONFLICT, "History prepared receipt is invalid") from error
                     delivered_trace = {key: value for key, value in evidence_trace.items() if key != "runtime_metrics"}
-                    if prepared != {"answer": safe_message, "evidence_trace": delivered_trace}:
+                    delivered = normalize_history_packet_presentation({"answer": safe_message, "evidence_trace": delivered_trace})
+                    if prepared != delivered:
                         raise AppError(HTTPStatus.CONFLICT, "History result does not match its prepared receipt")
                 answer_record = evidence_trace.get("answer_record")
                 if isinstance(answer_record, dict):
@@ -16820,6 +16879,10 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 followup = normalize_research_followup(data.get("research_followup"), safe_message, evidence_trace) if evidence_mode else None
                 if followup:
                     fields["research_followup"] = followup
+                continuation = normalize_continuation(data.get("research_continuation"), safe_message, evidence_trace) if (
+                    evidence_mode and current_record.get("research_suggestions_version") == 2) else None
+                if continuation:
+                    fields["research_continuation"] = continuation
                 if evidence_mode and claimed_artifact_generation:
                     fields["artifact_generation"] = claimed_artifact_generation
                 if history_memory_updated is True and paper_record is not None:

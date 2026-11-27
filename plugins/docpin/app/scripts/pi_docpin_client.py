@@ -170,6 +170,7 @@ def post_request_result(
     viewer_intent: dict[str, object] | None = None,
     additional_context: dict[str, object] | None = None,
     research_followup: dict[str, object] | None = None,
+    research_continuation: dict[str, object] | None = None,
 ) -> dict[str, object]:
     body: dict[str, object] = {"request_id": request_id, "claim_id": claim_id, "status": status, "message": message}
     if evidence_trace is not None:
@@ -182,6 +183,8 @@ def post_request_result(
         body["additional_context"] = additional_context
     if research_followup is not None:
         body["research_followup"] = research_followup
+    if research_continuation is not None:
+        body["research_continuation"] = research_continuation
     return post_json(base_url, "/api/request-result", body, token)
 
 

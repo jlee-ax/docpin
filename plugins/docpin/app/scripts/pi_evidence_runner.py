@@ -26,6 +26,7 @@ from urllib.parse import urlsplit
 
 from credential_boundary import contains_auth_credential
 from additional_context import normalize_additional_context
+from answer_layout import FIELDS as PRESENTATION_FIELDS, valid_presentation
 from live_research_progress import PRIVATE as PRIVATE_PROGRESS, research_progress_text
 from pi_docpin_harness import pi_process_group_exists, release_tracked_pi_process, start_tracked_pi_process, stop_pi_process
 from pi_docpin_harness import start_tracked_pi_process as _start_verifier_process
@@ -33,6 +34,7 @@ from pi_errors import PiCompanionError, PiExecutionError
 from math_review_transport import validate_math_partition, _assemble as _math_partition_assemble
 from pi_evidence_input import MAX_INPUT_BYTES, validated_source_public_identity
 from research_suggestions import normalize_research_followup
+from research_continuation import normalize_continuation
 from pi_evidence_trace import (
     answer_citations_match_trace,
     raw_trace_is_bounded,
@@ -780,9 +782,9 @@ def _completed_review(events: object, role: str, generation: int) -> bool:
     return _last_completed_review_pair(events, role, generation) is not None
 
 
-def _render_bound_citations(text: str, claims: object, ledger: dict[str, object], *, _parts: list | None = None) -> str:
+def _render_bound_citations(text: str, claims: object, ledger: dict[str, object], *, _parts: list | None = None, v2: bool = False) -> str:
     # Repeat the JS citation-only transform to bind public bytes to the audited body.
-    parts = _parts
+    parts = _projection_ranges(text) if v2 and _parts is None else _parts
     if parts is None:
         parts = []
         start = 0
@@ -804,10 +806,10 @@ def _render_bound_citations(text: str, claims: object, ledger: dict[str, object]
                 or any(not isinstance(item, str) or item not in ledger for item in ids)):
             raise _error("Evidence audit claim has unbound or negative support.")
         _start, end, part = parts[claim["segment_id"]]
-        heading = rf"{_ECMA_SPACE}*#{{1,6}}{_ECMA_SPACE}[^\n]+{_ECMA_SPACE}*" if _parts is not None else r"\s*#{1,6}\s[^\n]+\s*"
+        heading = rf"{_ECMA_SPACE}*#{{1,6}}{_ECMA_SPACE}[^\n]+{_ECMA_SPACE}*" if v2 or _parts is not None else r"\s*#{1,6}\s[^\n]+\s*"
         if not re.fullmatch(heading, part):
             existing = set(citation.findall(part))
-            suffix = " ".join(f"[{item}]" for item in ids if item not in existing)
+            suffix = " ".join(f"[{item}]" for item in ids if v2 or item not in existing)
             if suffix:
                 answer = answer[:end] + " " + suffix + answer[end:]
     return answer
@@ -1003,7 +1005,8 @@ def _validate_reviewed_job(job: dict[str, object], payload: dict[str, object]) -
     for key in ("request_fulfilled", "requested_evidence_available", "evidence_supported", "scope_proportionate", "explanation_complete"):
         if type(view.get(key)) is not bool or semantic.get(key) is not view[key]:
             raise _error("Evidence public review flags differ from the private audit.")
-    if _render_bound_citations(body["text"], reviewed.get("claims"), job.get("ledger", {})) != payload["message"]:
+    if _render_bound_citations(body["text"], reviewed.get("claims"), job.get("ledger", {}),
+                               v2=job.get("answer_presentation_version") == 2) != payload["message"]:
         raise _binding_error("Evidence public body differs from its audited citation rendering.")
     closure = job.get("closure")
     closed = isinstance(closure, dict) and isinstance(closure.get("audit"), dict) and closure["audit"].get("accepted") is True
@@ -1034,6 +1037,17 @@ def _validate_reviewed_job(job: dict[str, object], payload: dict[str, object]) -
 
 def _with_research_followup(job: dict[str, object], payload: dict[str, object]) -> dict[str, object]:
     try:
+        # This runs only after the existing prepared-result/source validation.
+        retained = job.get("retained_public_body") or {}
+        if (payload.get("status") == "processed" and job.get("quality") == "answer_unreviewed"
+            and not job.get("source_integrity_lost") and isinstance(retained, dict)
+            and retained.get("origin") in ("stored_draft", "sdk_initial", "sdk_fresh_recovery")
+            and retained.get("sha256") == _hash_body(payload["message"])):
+            marker = normalize_continuation({"version": 1, "origin": "authored",
+                "answer_sha256": retained["sha256"], "source_id": job["source_id"],
+                "generation": job["generation"]}, payload["message"], payload.get("evidence_trace"))
+            if marker:
+                payload = {**payload, "research_continuation": marker}
         return _project_research_followup(job, payload)
     except Exception:
         # Optional navigation cannot revoke a durably validated answer or its replay.
@@ -1057,7 +1071,8 @@ def _project_research_followup(job: dict[str, object], payload: dict[str, object
     if (body["sha256"] != _hash_body(body["text"]) or audit["answer_sha256"] != body["sha256"]
             or audit["ledger_sha256"] != job["frozen_sha256"]
             or _hash_json(audit["value"]) != trace["delivery_receipt"]["audit_receipt"]
-            or _render_bound_citations(body["text"], audit["value"].get("claims"), job["ledger"]) != payload["message"]):
+            or _render_bound_citations(body["text"], audit["value"].get("claims"), job["ledger"],
+                                       v2=job.get("answer_presentation_version") == 2) != payload["message"]):
         return payload
     value, items, covered = audit["value"], [], set()
     units = (job.get("plan") or {}).get("units", [])
@@ -3345,6 +3360,8 @@ try {
     assert.deepEqual([...source.observedVisualIds].sort(), [...packet.visuals].sort());
   }
   source.literalSourceReview = job.source_literal_contract === 1;
+  if (job.answer_presentation_version === 2)
+    Object.assign(source, answerRuntime.evidenceBodyReviewContext(job, body.text, audit));
   source.mathNotationReview = job.math_notation_contract === 1;
   if (source.literalSourceReview) {
     assert.equal(typeof answerRuntime.publicWorkingDependencies, "function");
@@ -3380,6 +3397,8 @@ try {
   for (const key of ["citationPolicy", "localSupport", "derivationCandidates", "supplementaryCandidates"])
     assert.ok(!input[key]);
   assert.equal(input.input_sha256, audit.input_sha256);
+  if (job.answer_presentation_version === 2)
+    answerRuntime.verifyPreparedReviewPresentation(job, body, audit, input);
   assert.equal(input.answer_sha256, body.sha256);
   assert.deepEqual(mathematical.statement_ids, input.statements.map(row => row.id));
   assert.ok(validRetentionContext(semantic.value.retention_context, input.segmentIds));
@@ -4642,7 +4661,8 @@ def _validate_terminal_projection(job: dict[str, object], payload: dict[str, obj
         raise _binding_error("Evidence terminal projection is not the exact maximal closed whole-paragraph subset.")
     projected = body["text"] if source_whole_positive else "\n\n".join(parts[index] for index in retained)
     rendering_claims = [{**claims[index], "segment_id": offset} for offset, index in enumerate(retained)]
-    rendered = _render_bound_citations(projected, rendering_claims, ledger, _parts=_projection_ranges(projected))
+    rendered = _render_bound_citations(projected, rendering_claims, ledger, _parts=_projection_ranges(projected),
+                                       v2=job.get("answer_presentation_version") == 2)
     if (projection["projected_body_sha256"] != _hash_body(projected)
             or projection["rendered_answer_sha256"] != _hash_body(rendered) or payload["message"] != rendered
             or "rendered_answer" in job and job["rendered_answer"] != rendered
@@ -4742,6 +4762,8 @@ try {
         raise _binding_error("Evidence reviewed content retention must use the latest original body and audit.")
     body, audit, components = _reviewed_pair(job, projection["parent_body_index"], projection["parent_audit_index"],
                                            allow_negative=True)
+    if job.get("answer_presentation_version") == 2:
+        _validate_source_review_input(job, body, audit, components)
     parts = _projection_ranges(body["text"])
     claims = _projection_claims(audit["value"], len(parts), job["ledger"])
     semantic = components["semantic_reviewer"]["value"]
@@ -4778,7 +4800,8 @@ try {
     if any(not set(citation.findall(part[2])).issubset(claim["evidence_ids"])
            for part, claim in zip(parts, rendering_claims)):
         raise _binding_error("Evidence retained body contains a citation outside its strict original paragraph approval.")
-    rendered = _render_bound_citations(body["text"], rendering_claims, job["ledger"], _parts=parts)
+    rendered = _render_bound_citations(body["text"], rendering_claims, job["ledger"], _parts=parts,
+                                       v2=job.get("answer_presentation_version") == 2)
     source_trace = source_payload["evidence_trace"]
     cited = list(dict.fromkeys(citation.findall(rendered)))
     if (receipt["rendered_answer_sha256"] != _hash_body(rendered)
@@ -4806,6 +4829,15 @@ try {
     trace.pop("citation_detail_quotes", None)
     trace.update(rebind_projected_citation_details(source_trace, source_payload["message"], rendered,
         _projection_parts(source_payload["message"]), _projection_parts(rendered), retained))
+    if job.get("answer_presentation_version") == 2:
+        # The verifier above independently reconstructed both this layout and
+        # exact citation occurrences for the full retained body. Never reuse
+        # the narrower projection's envelope for a different message.
+        trace.pop("citation_anchors", None)
+        for key in PRESENTATION_FIELDS:
+            trace.pop(key, None)
+            if key in payload["evidence_trace"]:
+                trace[key] = payload["evidence_trace"][key]
     expected = {**source_payload, "status": "processed", "message": rendered, "evidence_trace": trace}
     if _encoded(payload) != _encoded(expected):
         raise _binding_error("Evidence retained public payload differs from its exact unreviewed trace downgrade.")
@@ -5118,7 +5150,11 @@ def _validate_bounded_answer(job: dict, spec: dict) -> None:
             if "proposal" in fresh and _hash_json(fresh["proposal"]) != fresh.get("proposal_sha256"):
                 raise _binding_error("Evidence bounded monotone proposal digest changed.")
         for field in (("assembly",) if monotone else ("proposal", "assembly")):
-            if field in fresh and (not isinstance(fresh[field], dict) or set(fresh[field]) != {"text", "sha256"}
+            fields = {"text", "sha256"}
+            if (monotone and field == "assembly" and job.get("answer_presentation_version") == 2
+                    and isinstance(fresh.get(field), dict) and "answer_presentation" in fresh[field]):
+                fields.add("answer_presentation")
+            if field in fresh and (not isinstance(fresh[field], dict) or set(fresh[field]) != fields
                     or not isinstance(fresh[field]["text"], str) or len(fresh[field]["text"].encode("utf-8")) > MAX_BODY_BYTES
                     or fresh[field]["sha256"] != _hash_body(fresh[field]["text"])):
                 raise _binding_error("Evidence bounded content recovery changed its saved public bytes.")
@@ -5153,11 +5189,15 @@ def _validate_bounded_answer(job: dict, spec: dict) -> None:
 
 
 def _validate_bounded_answer_transition(previous: dict | None, job: dict) -> None:
+    if previous is None and job.get("grounded_authoring_contract") == 1 and job.get("answer_presentation_version") != 2:
+        raise _binding_error("Evidence new grounded jobs require the current author presentation contract.")
     if not _bounded_answer_binding(job)[0] or previous is None:
         return
     before, after = previous.get("bounded_recovery"), job.get("bounded_recovery")
     if _bounded_answer_binding(previous) != _bounded_answer_binding(job):
         raise _binding_error("Evidence bounded answer changed its frozen contract.")
+    if previous.get("answer_presentation_version") != job.get("answer_presentation_version"):
+        raise _binding_error("Evidence answer presentation changed across a checkpoint.")
     for field in ("bodies", "audits", "calls", "review_issues"):
         old, new = previous.get(field, []), job.get(field, [])
         if not isinstance(old, list) or not isinstance(new, list) or new[:len(old)] != old:
@@ -5272,6 +5312,61 @@ def _validate_bounded_answer_transition(previous: dict | None, job: dict) -> Non
             raise _binding_error("Evidence bounded recovery rewrote or reopened its saved recovery state.")
 
 
+def _validate_checkpoint_presentation(job: dict) -> None:
+    version = job.get("answer_presentation_version")
+    if "answer_presentation_version" in job and (type(version) is not int or version not in (1, 2)
+            or job.get("grounded_authoring_contract") != 1):
+        raise _binding_error("Evidence checkpoint has an unknown presentation contract.")
+    bodies = job.get("bodies", [])
+    fresh = job.get("fresh_recovery")
+    assembly = fresh.get("assembly") if isinstance(fresh, dict) else None
+    if not isinstance(bodies, list) or any(not isinstance(body, dict) for body in bodies):
+        raise _binding_error("Evidence saved bodies must be records.")
+    for record in [*bodies, assembly]:
+        if isinstance(record, dict) and "answer_presentation" in record and (
+                version != 2 or not isinstance(record.get("text"), str)
+                or not valid_presentation(record["answer_presentation"], record["text"])):
+            raise _binding_error("Evidence layout does not match its exact saved body.")
+    if isinstance(assembly, dict) and isinstance(fresh, dict) and fresh.get("mode") == "monotone" and version == 2:
+        for body in bodies:
+            if isinstance(body, dict) and body.get("phase") == "fresh_recovery" and (
+                    body.get("text") != assembly.get("text") or body.get("answer_presentation") != assembly.get("answer_presentation")):
+                raise _binding_error("Evidence correction lost its assembled body or layout.")
+    for audit in job.get("audits", []):
+        if not isinstance(audit, dict):
+            continue
+        index = audit.get("presentation_body_index")
+        if version == 2 and (type(index) is not int or not 0 <= index < len(bodies)
+                or bodies[index].get("sha256") != audit.get("answer_sha256")):
+            raise _binding_error("Evidence review lost its exact presentation record.")
+        if version != 2 and "presentation_body_index" in audit:
+            raise _binding_error("Evidence legacy review cannot acquire a presentation record.")
+    payload = job.get("prepared_payload")
+    retained = job.get("reviewed_content_retention")
+    index = job.get("retained_presentation_body_index")
+    if "retained_presentation_body_index" in job and (version != 2 or type(index) is not int
+            or not 0 <= index < len(bodies) or not isinstance(job.get("retained_public_body"), dict)
+            or bodies[index].get("sha256") != job["retained_public_body"].get("sha256")):
+        raise _binding_error("Evidence retained public draft lost its exact presentation record.")
+    for packet in (payload, retained.get("source_payload") if isinstance(retained, dict) else None):
+        trace = packet.get("evidence_trace") if isinstance(packet, dict) else None
+        if not isinstance(trace, dict):
+            continue
+        if (version == 2 and (type(trace.get("answer_presentation_version")) is not int
+                or trace["answer_presentation_version"] != 2 or "answer_presentation" in trace
+                and not valid_presentation(trace["answer_presentation"], packet.get("message")))
+                or version != 2 and (PRESENTATION_FIELDS.intersection(trace) or "citation_anchors" in trace)
+                or "citation_anchors" in trace and not (isinstance(trace.get("semantic_review"), dict)
+                    and trace["semantic_review"].get("performed") is True)):
+            raise _binding_error("Evidence delivery changed its presentation version or body seal.")
+        if (version == 2 and retained is None and isinstance(trace.get("semantic_review"), dict)
+                and trace["semantic_review"].get("performed") is False):
+            expected = bodies[index] if index is not None else {}
+            if ("citation_details" in trace or trace.get("answer_presentation") != expected.get("answer_presentation")
+                    or expected and expected.get("text") != packet.get("message")):
+                raise _binding_error("Evidence unreviewed draft acquired unbound presentation or citation rights.")
+
+
 def _validate_job(job: object, spec: dict[str, object], token: str | None) -> dict[str, object]:
     identity = spec["identity"]
     bound = {"request_id": identity["request_id"], "claim_id": identity["claim_id"],
@@ -5290,6 +5385,7 @@ def _validate_job(job: object, spec: dict[str, object], token: str | None) -> di
         raise _binding_error("Evidence bounded answer contract differs from its signed runtime snapshot.")
     if _grounded_authoring_binding(job) != _grounded_authoring_binding(runtime):
         raise _binding_error("Evidence grounded authoring differs from its signed runtime snapshot.")
+    _validate_checkpoint_presentation(job)
     _validate_bounded_answer(job, spec)
     if _source_literal_binding(job) != _source_literal_binding(runtime):
         raise _binding_error("Evidence literal source contract differs from its signed runtime snapshot.")

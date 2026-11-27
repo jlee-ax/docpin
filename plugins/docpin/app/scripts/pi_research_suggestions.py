@@ -12,6 +12,7 @@ from pi_docpin_harness import run_pi_print
 from pi_errors import PiExecutionError
 from pi_runtime import ROOT, pi_cmd
 from research_suggestions import normalize_suggestions, suggestion_prompt
+from research_continuation import wire_items
 
 
 def run_suggestion_job(args, job: dict, token: str | None, stop: threading.Event) -> None:
@@ -72,7 +73,8 @@ def run_suggestion_job(args, job: dict, token: str | None, stop: threading.Event
         return
     failure = cancellation or failure
     result = {"action": "fail", **identity, "failure_code": failure} if failure else {
-        "action": "complete", **identity, "items": items}
+        "action": "complete", **identity, "items": wire_items(items, job["context"])
+        if job["context"].get("policy_version") == 2 else items}
     # Re-send the same result after a transport failure, never regenerate here.
     for attempt in range(3):
         try:

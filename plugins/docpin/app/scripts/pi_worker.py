@@ -16,6 +16,7 @@ from urllib.parse import quote, urlsplit
 
 from additional_context import context_references, normalize_additional_context
 from research_suggestions import normalize_research_followup
+from research_continuation import normalize_continuation
 
 from pi_docpin_client import MAX_RESULT_MESSAGE_BYTES, NO_REDIRECT_OPENER, claim_once, claim_spine_once, get_json, post_json, post_request_heartbeat, post_request_progress, post_request_result, post_spine_failure, post_spine_heartbeat
 from pi_docpin_harness import bounded_prior_user_context, evidence_prompt_from_claim, history_prompt_from_claim, history_reference_context, research_context_prompt, run_pi_print
@@ -479,6 +480,7 @@ def post_terminal_result(
     viewer_intent: dict[str, object] | None = None,
     additional_context: dict[str, object] | None = None,
     research_followup: dict[str, object] | None = None,
+    research_continuation: dict[str, object] | None = None,
 ) -> None:
     payload: dict[str, object] = {
         "request_id": request_id,
@@ -497,6 +499,9 @@ def post_terminal_result(
     followup = normalize_research_followup(research_followup, answer, evidence_trace) if status == "processed" else None
     if followup:
         payload["research_followup"] = followup
+    continuation = normalize_continuation(research_continuation, answer, evidence_trace) if status == "processed" else None
+    if continuation:
+        payload["research_continuation"] = continuation
     write_terminal_outbox(payload)
     outcome = deliver_terminal_payload(base_url, payload, token)
     if outcome != "accepted":
@@ -585,7 +590,7 @@ def read_terminal_outbox() -> dict[str, object] | None:
         payload = json.loads(encoded.decode("utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as error:
         raise TerminalResultDeliveryError() from error
-    allowed = {"request_id", "claim_id", "status", "message", "evidence_trace", "knowledge_patch", "viewer_intent", "additional_context", "research_followup"}
+    allowed = {"request_id", "claim_id", "status", "message", "evidence_trace", "knowledge_patch", "viewer_intent", "additional_context", "research_followup", "research_continuation"}
     if (
         len(encoded) > MAX_TERMINAL_OUTBOX_BYTES
         or not isinstance(payload, dict)
@@ -721,7 +726,7 @@ def history_delivery_failure_payload(payload: dict[str, object], error: Exceptio
     if (not isinstance(problem, dict) or set(problem) != {"ok", "error"} or problem["ok"] is not False
             or problem["error"] != expected[error.status_code] or payload.get("status") != "processed"
             or not isinstance(trace, dict) or trace.get("mode") != "history"
-            or not isinstance(trace.get("answer_record"), dict) or trace["answer_record"].get("version") != 2):
+            or not isinstance(trace.get("answer_record"), dict) or trace["answer_record"].get("version") not in (2, 3)):
         return None
     from paper_agent.history_answer import validate_history_answer_trace
     try:
@@ -748,6 +753,8 @@ def deliver_terminal_payload(base_url: str, payload: dict[str, object], token: s
                 **({"additional_context": context} if (context := normalize_additional_context(payload.get("additional_context"), str(payload["message"]))) else {}),
                 **({"research_followup": followup} if payload["status"] == "processed" and (followup := normalize_research_followup(
                     payload.get("research_followup"), str(payload["message"]), payload.get("evidence_trace"))) else {}),
+                **({"research_continuation": marker} if payload["status"] == "processed" and (marker := normalize_continuation(
+                    payload.get("research_continuation"), str(payload["message"]), payload.get("evidence_trace"))) else {}),
             )
             return terminal_receipt_outcome(payload, receipt)
         except (DocPinTransportError, TerminalResultDeliveryError) as error:
@@ -1120,6 +1127,8 @@ def run_claim(
         **({"additional_context": additional_context} if status == "processed" and additional_context else {}),
         **({"research_followup": host_evidence_result["research_followup"]}
            if status == "processed" and host_evidence_result and host_evidence_result.get("research_followup") else {}),
+        **({"research_continuation": host_evidence_result["research_continuation"]}
+           if status == "processed" and host_evidence_result and host_evidence_result.get("research_continuation") else {}),
     )
     if evidence_checkpoint is not None and host_evidence_result is not None:
         try:

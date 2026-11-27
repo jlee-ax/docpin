@@ -12,7 +12,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "plugins/docpin"
-VERSION = "0.1.21"
+VERSION = "0.1.33"
 SECRET = re.compile(
     rb"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----|\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{24,}|"
     rb'''(?i:(?:access_token|refresh_token|api_key|client_secret|app_token)["']?\s*[:=]\s*["'][^"'\s]{20,}["'])''')

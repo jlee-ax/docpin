@@ -6262,6 +6262,18 @@
       box-shadow: inset 0 -2px 0 var(--blue);
     }
 
+    button.chat-citation-id[data-retained-citation] {
+      display: inline;
+      margin: 0;
+      padding: 0;
+      color: var(--blue-dark);
+      background: transparent;
+      font: inherit;
+      vertical-align: baseline;
+      overflow-wrap: anywhere;
+      text-decoration: underline;
+    }
+
     .chat-citation-detail {
       --citation-entry-y: -4px;
       position: fixed;
@@ -6330,6 +6342,15 @@
     }
 
     .chat-citation-use + .chat-citation-use { margin-top: 12px; }
+    .chat-citation-binding-set + .chat-citation-binding-set { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+    .chat-citation-binding-set > .chat-citation-role { margin-top: 10px; }
+    .chat-citation-other-use, .chat-citation-omitted-cell { color: var(--muted); }
+    .chat-citation-other-use { display: block; margin-top: 8px; }
+    .chat-citation-detail .chat-table-wrap { container-type: normal; }
+    .chat-citation-detail .chat-table { table-layout: auto; }
+    .chat-citation-detail .chat-table :is(th, td) { padding: 4px 7px; width: auto; }
+    .chat-citation-passage { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .chat-citation-passage + .chat-citation-role { margin-top: 10px; }
     .chat-citation-role + .chat-citation-role { margin-top: 10px; }
     .chat-citation-role-title {
       display: flex;
@@ -8377,7 +8398,7 @@
   <div id="button-tooltip" class="button-tooltip" role="tooltip" data-open="false" hidden></div>
 
   <script type="module" nonce="__CSP_NONCE__">
-    import { appendEvidenceRichText, createChatMathRenderer, createEvidenceReference, createMathTextRenderer, historyCitationDetailUses } from "/assets/chat-math.js";
+    import { appendEvidenceRichText, classifyPdfPassages, createChatMathRenderer, createEvidenceReference, createMathTextRenderer, historyCitationDetailUses, isRetainedHistoryTrace } from "/assets/chat-math.js";
     import { copyAnswerToClipboard } from "/assets/chat-copy.js";
     import { createHistoryPriorities } from "/assets/history-priorities.js";
     import * as pdfjsLib from "/vendor/pdfjs/pdf.min.mjs";
@@ -8609,6 +8630,7 @@
     let currentSource = null;
     let currentDocument = { pages: [], text: "", text_truncated: false };
     let pdfDocument = null;
+    const citationPdfSource = new WeakMap();
     let pdfRenderReady = false;
     let chatModeTransition = 0;
     let renderedPages = new Map();
@@ -8639,6 +8661,8 @@
     let chatTurns = [];
     let chatCopyFeedbackState = null;
     let chatRevisionDraft = null;
+    let researchSuggestionSelection = null;
+    let researchSuggestionChoosing = false;
     let revisionSubmitting = false;
     const citationReads = new Map();
     let historyOpenQueue = Promise.resolve();
@@ -9535,6 +9559,7 @@
     }
 
     function verifiedExternalSources(trace) {
+      if (isRetainedHistoryTrace(trace)) return [];
       const values = Array.isArray(trace?.external_sources) ? trace.external_sources : [];
       const citationIds = new Set(Array.isArray(trace?.external_citation_ids) ? trace.external_citation_ids : []);
       return values.slice(0, 3).flatMap((source) => {
@@ -10121,14 +10146,14 @@
       return katexLoadPromise;
     }
 
-    const chatMathRenderer = createChatMathRenderer({ document, loadKatex });
+    const chatMathRenderer = createChatMathRenderer({ document, loadKatex, loadPdfPassages: loadCitationPdfPassages });
     const historyMathRenderer = createChatMathRenderer({ document, loadKatex });
     const historyCitationNodes = new WeakMap();
     const abstractMathRenderer = createMathTextRenderer({ document, loadKatex });
 
     function historyCitationBindings(turn) {
       const trace = turn?.evidenceTrace, record = trace?.answer_record;
-      if (trace?.mode !== "history" || record?.version !== 2
+      if (trace?.mode !== "history" || isRetainedHistoryTrace(trace) || ![2, 3].includes(record?.version)
         || !Array.isArray(record.blocks) || !record.blocks.length || record.blocks.length > 64
         || !Array.isArray(trace.citation_map) || trace.citation_map.length > 8
         || !Array.isArray(trace.citation_ids) || !record.source_generations
@@ -10150,33 +10175,48 @@
       if (trace.citation_ids.length !== ids.size || trace.citation_ids.some((id, index) => id !== [...ids][index])
         || Object.keys(record.source_generations).length !== sources.size) return [];
       const bindings = [], observed = new Set();
-      let cursor = 0;
+      let cursor = 0, utf16Cursor = 0;
       // The server validates hashes; reconstruct the exact body before binding rendered occurrences.
       for (const [index, block] of record.blocks.entries()) {
         if (block?.start !== cursor || !Number.isSafeInteger(block.end) || block.end <= cursor
           || block.end > characters.length || !Array.isArray(block.references) || block.references.length > 128
-          || /\[(?:doc|pg|sec|txt|tbl|fig|cap|eq|ref|unk)-[0-9]{4,8}-[0-9a-f]{8}\]/i
-            .test(characters.slice(cursor, block.end).join(""))) return [];
+          || (record.version === 2 && /\[(?:doc|pg|sec|txt|tbl|fig|cap|eq|ref|unk)-[0-9]{4,8}-[0-9a-f]{8}\]/i
+            .test(characters.slice(cursor, block.end).join("")))) return [];
+        utf16Cursor += characters.slice(cursor, block.end).join("").length;
         const seen = new Set(), markers = [];
         for (const ref of block.references) {
           const key = JSON.stringify([ref?.source_id, ref?.evidence_id]);
           if (!mapped.has(key) || seen.has(key)) return [];
           seen.add(key); observed.add(key);
-          bindings.push({source_id: ref.source_id, evidence_id: ref.evidence_id});
+          bindings.push({source_id: ref.source_id, evidence_id: ref.evidence_id, start: utf16Cursor + 1});
+          utf16Cursor += ref.evidence_id.length + 3;
           markers.push(`[${ref.evidence_id}]`);
         }
         const suffix = (markers.length ? ` ${markers.join(" ")}` : "") + (index < record.blocks.length - 1 ? "\n\n" : "");
         if (characters.slice(block.end, block.end + suffix.length).join("") !== suffix) return [];
         cursor = block.end + suffix.length;
+        if (index < record.blocks.length - 1) utf16Cursor += 2;
       }
       return cursor === characters.length && observed.size === mapped.size ? bindings : [];
     }
 
     function renderChatAnswer(turn) {
       if (turn?.evidenceTrace?.mode !== "history") return chatMathRenderer.renderTurn(turn);
-      const node = historyMathRenderer.renderTurn(turn);
-      if (!node) return node;
       const trace = turn.evidenceTrace;
+      const makeCitation = (ref, index) => {
+        const citation = createEvidenceReference(document, ref.evidence_id, {interactive: true, className: "chat-citation-id"});
+        citation.dataset.citationOccurrence = String(index);
+        citation.dataset.citationSourceId = ref.source_id;
+        citation.dataset.tooltip += ` · ${ref.source_id}`;
+        citation.setAttribute("aria-label", `${citation.getAttribute("aria-label")}, ${ref.source_id}`);
+        const generation = trace.answer_record?.source_generations?.[ref.source_id] || "";
+        attachHistoryCitationDetail(citation, ref.source_id, ref.evidence_id, generation, index, turn);
+        return citation;
+      };
+      const node = historyMathRenderer.renderTurn(turn, trace.answer_record?.version === 3
+        ? {bindings: historyCitationBindings(turn), makeCitation} : undefined);
+      if (!node) return node;
+      if (node.dataset.presentationStatus) return node;
       const bindingKey = JSON.stringify([trace.answer_record, trace.citation_map, trace.citation_ids, trace.citation_explanations]);
       if (historyCitationNodes.get(node) === bindingKey) return node;
       const markers = [...node.querySelectorAll(".chat-citation-id[data-citation-id]")];
@@ -10188,16 +10228,8 @@
         && markers.every((marker, index) => marker.dataset.citationId === bindings[index].evidence_id);
       markers.forEach((marker, index) => {
         const ref = matched && bindings[index].source_id ? bindings[index] : null;
-        const citation = createEvidenceReference(document, marker.dataset.citationId,
-          {interactive: Boolean(ref), className: "chat-citation-id"});
-        if (ref) {
-          citation.dataset.citationOccurrence = String(index);
-          citation.dataset.citationSourceId = ref.source_id;
-          citation.dataset.tooltip += ` · ${ref.source_id}`;
-          citation.setAttribute("aria-label", `${citation.getAttribute("aria-label")}, ${ref.source_id}`);
-          const generation = trace.answer_record?.source_generations?.[ref.source_id] || "";
-          attachHistoryCitationDetail(citation, ref.source_id, ref.evidence_id, generation, index, turn);
-        }
+        const citation = ref ? makeCitation(ref, index) : createEvidenceReference(document, marker.dataset.citationId,
+          {className: "chat-citation-id"});
         marker.replaceWith(citation);
       });
       historyCitationNodes.set(node, bindingKey);
@@ -10210,22 +10242,31 @@
         const {detail, agent} = await readCitationEvidence(sourceId, evidenceId, generation);
         const pages = (detail.pages || [detail.page]).filter(page => Number.isInteger(page) && page > 0 && page <= 10000);
         const quote = String(detail.text || detail.preview || "");
-        const uses = await historyCitationDetailUses(turn, sourceId, evidenceId, generation, occurrence, quote);
+        const uses = await historyCitationDetailUses(turn, sourceId, evidenceId, generation, occurrence, quote, true);
         // Fetched text supplies a preview, never a newly inferred claim-role approval.
-        return {evidence_id: evidenceId, sourceName: agent.source_name || sourceId,
+        const value = {evidence_id: evidenceId, sourceName: agent.source_name || sourceId,
+          ...(uses.length ? {answerText: turn.text} : {}),
           ...(!quote.trim() ? {notice: "Text transcription is unavailable. See the highlighted region in the PDF."} : {}),
           uses: (uses.length ? uses : [{kind: "source_excerpt", quote: [...quote].slice(0, 8000).join("")}])
             .map(use => ({...use, ...(pages.length ? {page_start: Math.min(...pages), page_end: Math.max(...pages)} : {})}))};
+        return loadCitationPdfPassages(value, sourceId, generation, {detail, agent});
       });
     }
 
     function resolveEvidenceCitation(turn, citationId, occurrence) {
       const trace = turn?.evidenceTrace;
-      if (!Array.isArray(trace?.citation_ids) || !trace.citation_ids.includes(citationId)) return "";
-      if (trace.mode === "evidence") return trace.source_id || "";
+      if (isRetainedHistoryTrace(trace) || !Array.isArray(trace?.citation_ids) || !trace.citation_ids.includes(citationId)) return "";
+      if (trace.mode === "evidence") {
+        if ((Object.hasOwn(trace, "citation_anchors") || Object.hasOwn(trace, "answer_presentation")
+          || (Object.hasOwn(trace, "answer_presentation_version") && trace.answer_presentation_version !== 1))
+          && !chatMathRenderer.hasMappedOccurrence(renderChatAnswer(turn), citationId, occurrence)) return "";
+        return trace.source_id || "";
+      }
       if (trace.mode !== "history") return "";
       if (trace.answer_record) {
         if (!Number.isSafeInteger(occurrence) || occurrence < 0) return "";
+        if (trace.answer_record.version === 3
+          && !historyMathRenderer.hasMappedOccurrence(renderChatAnswer(turn), citationId, occurrence)) return "";
         const ref = historyCitationBindings(turn)[occurrence];
         return ref?.evidence_id === citationId ? ref.source_id : "";
       }
@@ -10305,6 +10346,34 @@
     async function citationLocationForEvidence(sourceId, citationId, turnId, generation = "") {
       const {detail} = await readCitationEvidence(sourceId, citationId, generation);
       return citationLocationFromDetail(sourceId, citationId, turnId, detail);
+    }
+
+    async function loadCitationPdfPassages(value, sourceId, generation, fetched = null) {
+      const doc = pdfDocument;
+      const sameDocument = () => doc && doc === pdfDocument && !arxivPreviewState.active
+        && currentSource?.source_id === sourceId && citationPdfSource.get(doc) === sourceId;
+      if (!sourceId || !generation || (!sameDocument() && !fetched && !value.evidence_id.startsWith("tbl-"))) return value;
+      const {detail, agent} = fetched || await readCitationEvidence(sourceId, value.evidence_id, generation);
+      if (agent.source_id !== sourceId || agent.artifact_generation !== generation || detail.id !== value.evidence_id) return value;
+      const rows = detail.rows;
+      if (value.evidence_id.startsWith("tbl-") && detail.kind === "table" && Array.isArray(rows) && rows.length && rows.length <= 60
+        && rows.every(row => Array.isArray(row) && row.length && row.length <= 32 && row.every(c => typeof c === "string"))
+        && rows.reduce((n,row) => n+row.length,0) <= 512 && JSON.stringify(rows).length <= 65536)
+        value = {...value, tableRows: rows};
+      if (!sameDocument()) return value;
+      const pages = [...new Set(detail.pages ?? [detail.page])].filter(p => Number.isSafeInteger(p)
+        && p >= 1 && p <= doc.numPages && value.uses.some(u =>
+          (u.page_start == null || p >= u.page_start) && (u.page_end == null || p <= u.page_end)));
+      const texts = new Map();
+      for (const p of pages.slice(0, 4)) {
+        try {
+          const page = await doc.getPage(p);
+          const content = await page.getTextContent({disableNormalization: true});
+          texts.set(p, content.items.filter(item => typeof item.str === "string")
+            .map(item => item.str + (item.hasEOL ? "\n" : "")).join(""));
+        } catch { /* An unreadable page cannot confirm a quotation. */ }
+      }
+      return sameDocument() ? classifyPdfPassages(value, detail, texts) : value;
     }
 
     async function citationLocationAfterPreparation(sourceId, citationId, turnId, isCurrent = () => true) {
@@ -10419,11 +10488,14 @@
       return true;
     }
 
-    async function activateCitation(citationId, turnId, occurrence) {
+    async function activateCitation(citationId, turnId, occurrence, activitySource = false) {
       const turn = chatTurns.find((item) => item.id === turnId)
         || chatTurns.flatMap(item => [item.previousAnswer, item.versionView]).find(item => item?.id === turnId);
       const trace = turn?.evidenceTrace;
-      const sourceId = resolveEvidenceCitation(turn, citationId, occurrence);
+      // Activity lists reviewed source IDs; unlike a button in the answer body it has no text occurrence.
+      const sourceId = activitySource && trace?.mode === "evidence"
+        && turn.activityEvents?.some(event => event.kind === "citations" && event.status === "complete")
+        ? trace.source_id : resolveEvidenceCitation(turn, citationId, occurrence);
       if (!turn
         || !["evidence", "history"].includes(trace?.mode)
         || !Array.isArray(trace?.citation_ids)
@@ -10436,10 +10508,12 @@
       const activationToken = ++citationActivationToken;
       const activationModeTransition = chatModeTransition;
       try {
+        const generation = trace.mode === "evidence" && trace.answer_presentation_version === 2
+          ? trace.artifact_generation || "" : trace.answer_record?.source_generations?.[sourceId] || "";
         const location = trace.mode === "history" || currentSource?.source_id !== sourceId
           ? await openHistorySource(sourceId, { evidenceId: citationId, turnId, activationToken,
-              generation: trace.answer_record?.source_generations?.[sourceId] || "" })
-          : await citationLocationForEvidence(sourceId, citationId, turnId);
+              generation })
+          : await citationLocationForEvidence(sourceId, citationId, turnId, generation);
         if (activationToken !== citationActivationToken) return;
         if (!location) {
           setStatus("Referenced location is unavailable.", "warning");
@@ -10517,9 +10591,29 @@
         && turn.requestId === chatTurns.findLast(item => item.role === "user" && item.requestId)?.requestId;
     }
 
-    function chooseResearchSuggestion(turnId, question, confirmed = false) {
+    async function currentResearchSuggestion(turn, question, proposal) {
+      const sourceId = currentSource?.source_id, answer = turn.text;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10000);
+      let result;
+      try {
+        result = await apiJson(`/api/research-suggestions?request_id=${encodeURIComponent(turn.requestId)}`, {signal: controller.signal});
+      } finally { clearTimeout(timeout); }
+      if (!chatTurns.includes(turn) || turn.text !== answer || turn.kind || turn.versionView
+        || currentSource?.source_id !== sourceId || sourceId !== proposal.source_id || chatMode !== "evidence"
+        || isOpeningSource || chatRevisionDraft || revisionSubmitting
+        || turn.requestId !== chatTurns.findLast(item => item.role === "user" && item.requestId)?.requestId
+        || result.status !== "ready" || result.request_id !== turn.requestId || result.source_id !== sourceId
+        || result.answer_sha256 !== proposal.answer_sha256 || result.context_sha256 !== proposal.context_sha256
+        || result.policy_version !== proposal.policy_version || !result.items?.some(item => item.question === question)) {
+        throw new Error("This suggestion has changed. Refresh the answer before using it.");
+      }
+      return result;
+    }
+
+    async function chooseResearchSuggestion(turnId, question, confirmed = false) {
       const turn = chatTurns.find(item => item.id === turnId);
-      if (!researchSuggestionEligible(turn) || turn.researchSuggestions?.source_id !== currentSource?.source_id
+      if (researchSuggestionChoosing || !researchSuggestionEligible(turn) || turn.researchSuggestions?.source_id !== currentSource?.source_id
         || !turn.researchSuggestions.items.some(item => item.question === question)) return;
       const draft = turn.suggestionDraft;
       if (hasTypedTask() && !(confirmed && draft?.question === question
@@ -10530,15 +10624,22 @@
         chatMessages.querySelector(`[data-turn-id="${CSS.escape(turnId)}"] .chat-research-replace button`)?.focus({preventScroll: true});
         return;
       }
-      turn.suggestionDraft = null;
-      chatInput.value = question;
-      taskInput.value = "";
-      const top = chatMessages.scrollTop;
-      renderChatTurns(); chatMessages.scrollTop = top;
-      syncChatComposerState();
-      chatInput.focus({preventScroll: true});
-      chatInput.setSelectionRange(question.length, question.length);
-      submitInlineRequest().catch(error => setStatus(error.message, "error"));
+      researchSuggestionChoosing = true;
+      const input = chatInput.value, task = taskInput.value;
+      try {
+        const proposal = await currentResearchSuggestion(turn, question, turn.researchSuggestions);
+        if (!researchSuggestionEligible(turn) || chatInput.value !== input || taskInput.value !== task) return;
+        turn.suggestionDraft = null;
+        chatInput.value = question;
+        taskInput.value = "";
+        researchSuggestionSelection = {turnId, question, proposal};
+        const top = chatMessages.scrollTop;
+        renderChatTurns(); chatMessages.scrollTop = top;
+        syncChatComposerState();
+        chatInput.focus({preventScroll: true});
+        chatInput.setSelectionRange(question.length, question.length);
+      } catch (error) { setStatus(error.message, "error"); }
+      finally { researchSuggestionChoosing = false; }
     }
 
     function renderResearchSuggestions(parent, turn) {
@@ -10564,7 +10665,7 @@
         const row = document.createElement("li"), button = document.createElement("button");
         button.type = "button"; button.className = "chat-research-suggestion";
         const kind = document.createElement("span"); kind.className = "chat-research-suggestion-kind";
-        kind.textContent = ({gap: "Clarify", deepen: "Explore", compare: "Compare", external: "Sources"})[item.kind] || "Explore";
+        kind.textContent = ({gap: "Clarify", deepen: "Explore", compare: "Compare", external: "Sources", verify: "Verify"})[item.kind] || "Explore";
         const question = document.createElement("span"); question.className = "chat-research-suggestion-question";
         question.textContent = item.question;
         button.append(kind, question);
@@ -10574,8 +10675,8 @@
           button.append(reason);
         }
         button.dataset.pending = String(turn.suggestionDraft?.question === item.question);
-        button.dataset.tooltip = "Send this research question";
-        button.setAttribute("aria-label", `Send research question: ${item.question}`
+        button.dataset.tooltip = "Use this research question";
+        button.setAttribute("aria-label", `Use research question: ${item.question}`
           + (typeof item.reason === "string" && item.reason ? `. ${item.reason}` : ""));
         button.addEventListener("click", () => chooseResearchSuggestion(turn.id, item.question));
         row.append(button); list.append(row);
@@ -10583,12 +10684,12 @@
       section.append(title, list);
       if (turn.suggestionDraft) {
         const commands = document.createElement("div"); commands.className = "chat-research-replace";
-        const prompt = document.createElement("span"); prompt.textContent = "Replace your draft and send?";
+        const prompt = document.createElement("span"); prompt.textContent = "Replace your draft?";
         commands.append(prompt);
-        for (const label of ["Replace and send", "Cancel"]) {
+        for (const label of ["Replace draft", "Cancel"]) {
           const button = document.createElement("button"); button.type = "button"; button.textContent = label;
           button.addEventListener("click", () => {
-            if (label === "Replace and send") chooseResearchSuggestion(turn.id, turn.suggestionDraft.question, true);
+            if (label === "Replace draft") chooseResearchSuggestion(turn.id, turn.suggestionDraft.question, true);
             else {
               turn.suggestionDraft = null;
               const top = chatMessages.scrollTop; renderChatTurns(); chatMessages.scrollTop = top;
@@ -10637,7 +10738,7 @@
             || chatTurns.findLast(item => item.role === "user" && item.requestId)?.requestId !== requestId) return;
           if (["ready", "failed"].includes(result.status) && result.request_id === requestId && result.source_id === sourceId
             && result.answer_sha256 === digest && Array.isArray(result.items) && result.items.length <= 3
-            && result.items.every(item => typeof item.question === "string" && item.question.length <= 480)) {
+            && result.items.every(item => typeof item.question === "string" && Array.from(item.question).length <= 480)) {
             turn.researchSuggestions = result;
             turn.suggestionAnswer = answer;
             const top = chatMessages.scrollTop;
@@ -19050,11 +19151,13 @@
       renderedPages = new Map();
       pdfTextScan = Promise.resolve();
       let bytes;
+      let responseSourceId = "";
       if (isPreview) {
         bytes = previewBytes.slice(0);
       } else {
         const response = await apiFetch(`/api/paper?t=${Date.now()}`);
         if (!response.ok) throw new Error("Could not open PDF.");
+        responseSourceId = response.headers.get("X-DocPin-Source-Id");
         bytes = await response.arrayBuffer();
       }
       if (token !== renderToken) return;
@@ -19076,6 +19179,7 @@
       }
       if (token !== renderToken) return;
       pdfDocument = loadedPdfDocument;
+      if (sourceId && responseSourceId === sourceId) citationPdfSource.set(pdfDocument, sourceId);
       if (loadedPdfDocument.numPages > 10000) throw new Error("This PDF exceeds the supported limit of 10,000 pages.");
       renderedPdfSourceId = sourceId;
       documentSurface.replaceChildren();
@@ -19937,6 +20041,14 @@
       syncChatComposerState();
       let assistantTurnId = "";
       try {
+        if (researchSuggestionSelection && taskText() === researchSuggestionSelection.question) {
+          const selected = researchSuggestionSelection;
+          const turn = chatTurns.find(item => item.id === selected.turnId);
+          if (!turn) throw new Error("The answer for this suggestion is no longer available.");
+          await currentResearchSuggestion(turn, selected.question, selected.proposal);
+          if (taskText() !== selected.question) throw new Error("Your draft changed before it was sent.");
+        }
+        researchSuggestionSelection = null;
         const historyRequest = chatMode === "history";
         if (!historyRequest && chatMode === "quick" && pdfPageWindow) {
           const sourceId = currentSource?.source_id;
@@ -20783,7 +20895,8 @@
       if (button.dataset.citationKind === "web") return;
       const owner = button.closest(".chat-previous-answer") || button.closest(".chat-turn");
       const turnId = owner?.dataset.answerTurnId || owner?.dataset.turnId || "";
-      activateCitation(button.dataset.citationId, turnId, Number(button.dataset.citationOccurrence)).catch(() => {
+      activateCitation(button.dataset.citationId, turnId, Number(button.dataset.citationOccurrence),
+        Boolean(button.closest(".chat-activity-citations"))).catch(() => {
         setStatus("Referenced location is unavailable.", "warning");
       });
     });
@@ -20797,7 +20910,11 @@
       if (chatInput.value.trim()) taskInput.value = chatInput.value.trim();
       submitInlineRequest().catch((error) => setStatus(error.message, "error"));
     });
-    chatInput.addEventListener("input", syncChatComposerState);
+    chatInput.addEventListener("input", () => {
+      researchSuggestionSelection = null;
+      syncChatComposerState();
+    });
+    taskInput.addEventListener("input", () => { researchSuggestionSelection = null; });
     taskInput.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" || event.isComposing) return;
       event.preventDefault();

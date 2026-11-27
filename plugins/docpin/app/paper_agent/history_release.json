@@ -7,14 +7,14 @@
     "mode": "production-scale",
     "nodes": 20000
   },
-  "gate_receipt_sha256": "be34f137cee11c0154a55722e03ca6f97a7034b9dabfef0a4f1c21ff62a3eb12",
+  "gate_receipt_sha256": "c3d9065d666590a7b29f48a7c8101bb70518c88eb818b9bce316314af72c3fae",
   "modes": {
     "canonical_authority": "sqlite",
     "history_answer_navigation": "sqlite_full_reassembly",
     "relation_transport": "sqlite_exact",
     "ui_projection": "sqlite_projection"
   },
-  "runtime_snapshot_sha256": "f4b56079cfe4eee3b77581b88a6eec56b8e7514e40470419d6efac90cc641383",
+  "runtime_snapshot_sha256": "e299d6f0537d7aa77b1bba8032d2799603699d08ec2260adb5ab8f271f9fed33",
   "schema": 1,
   "status": "approved"
 }

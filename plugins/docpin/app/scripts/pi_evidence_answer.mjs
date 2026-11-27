@@ -53,7 +53,12 @@ import {sourceReadingProbeTask, normalizeReadingProposal, readingDiscoveryQuery,
 import {evidenceAuthoringGuidance, evidenceAuthoringManifest} from "../extensions/evidence-authoring-guidance.js";
 import {groundedSourceCatalog, groundedCatalogIndex, groundedAnswerSchema, serializeGroundedAnswer,
   GROUNDED_AUTHORING_INSTRUCTION, groundedReviewContext, carryGroundedUses, bindGroundedUses,
-  groundedRepairSourcesSchema} from "../extensions/grounded-authoring.js";
+  groundedRepairSourcesSchema, presentedGroundedSchema, serializePresentedGroundedAnswer,
+  presentedRepairWire, bindPresentedRepair, projectGroundedLayout,
+  projectRepairLayout} from "../extensions/grounded-authoring.js";
+import {verifyLayout} from "../extensions/answer-layout.js";
+import {reviewPresentationOptions, reviewRangeIntact} from "../extensions/review-presentation.js";
+import {AUTHOR_PRESENTATION, checkPresentedAssembly} from "../extensions/answer-presentation.js";
 import {citationDetailsTrace, rebindProjectedCitationDetails} from "../extensions/citation-presentation.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -97,6 +102,47 @@ export function evidenceAuthoringState(saved) {
   const expected = evidenceAuthoringManifest();
   if (saved) assert.deepEqual(saved.authoring_guidance, expected, "checkpoint_authoring_guidance_mismatch");
   return structuredClone(expected);
+}
+export function answerPresentationVersion(grounded, saved) {
+  const version = saved ? saved.answer_presentation_version : grounded ? 2 : undefined;
+  assert.ok(version === undefined || grounded && [1, 2].includes(version), "checkpoint_answer_presentation_invalid");
+  return version;
+}
+
+function groundedTerminalCandidate(terminal, snapshot) {
+  const text = terminal.publicText(), receipt = snapshot.latest_assistant;
+  if (snapshot.classification !== "terminal_text" || snapshot.will_retry === true
+    || receipt?.stopReason !== "stop" || !receipt.content_valid || receipt.tool_calls
+    || typeof text !== "string" || !text.trim() || Buffer.byteLength(text, "utf8") > ANSWER_BYTES
+    || receipt.public_text_sha256 !== hash(text) || privateOutputDetected(text)
+    || /[\r\u0080-\u009f\uD800-\uDFFF]/u.test(text) || citationIds(text.toLowerCase()).length) return null;
+  // A serialized tool/trace envelope is not an alternative public answer protocol.
+  if (/"(?:blocks|patches|source_uses|source_ref|evidence_trace|citation_ids|citation_anchors|answer_presentation(?:_version)?)"\s*:/i.test(text))
+    return null;
+  return text;
+}
+
+function safeRejectedGroundedArgs(args, catalog) {
+  // Reject rights/version/private-data conflicts even if native schema validation ran first.
+  try {
+    const bytes = JSON.stringify(args);
+    return args && typeof args === "object" && Buffer.byteLength(bytes) <= 2 * ANSWER_BYTES
+      && Object.keys(args).every(key => key === "blocks" || key === "answer_presentation_version")
+      && (!Object.hasOwn(args, "answer_presentation_version") || args.answer_presentation_version === 2)
+      && !privateOutputDetected(args) && !citationIds(bytes.toLowerCase()).length
+      && Array.isArray(args.blocks) && args.blocks.length <= 96 && args.blocks.every(block =>
+        block && Object.keys(block).every(key => ["parts", "text", "sources"].includes(key))
+        && (!Object.hasOwn(block, "sources") || Array.isArray(block.sources) && block.sources.length <= 12
+          && block.sources.every(s => s && Object.keys(s).length === 2 && Number.isSafeInteger(s.source_ref)
+            && Object.hasOwn(catalog, s.source_ref) && ["direct_fact", "derivation_premise"].includes(s.use))));
+  } catch {return false;}
+}
+
+function groundedFormatError(event) {
+  const text = event.result?.content?.find(item => item?.type === "text")?.text;
+  return event.isError === true && typeof text === "string" && (
+    text.startsWith('Validation failed for tool "docpin_submit_grounded_answer":\n')
+    || /^(?:grounded_answer_body_invalid|answer_presentation_(?:parts_invalid|text_invalid|math_invalid|table_invalid|layout_invalid|too_large|(?:code|math|table)_limit))$/.test(text));
 }
 function authoringInstruction(job, role) {
   if (!Object.hasOwn(job, "authoring_guidance")) return "";
@@ -184,11 +230,20 @@ export function validateExternalPermissionRecheck(job, requests) {
   return true;
 }
 
+export function evidenceBodyReviewContext(job, body, audit) {
+  if (job.answer_presentation_version !== 2) return groundedReviewContext(job, body);
+  const index = audit ? audit.presentation_body_index : job.bodies.findLastIndex(row => row.text === body && row.sha256 === hash(body));
+  const record = Number.isSafeInteger(index) && index >= 0 ? job.bodies[index] : null;
+  assert.ok(record && record.text === body && record.sha256 === hash(body) || index === -1,
+    "grounded_review_record_invalid");
+  return groundedReviewContext(job, body, record);
+}
+
 export function mathematicalReviewSource(job, body, audit) {
   const ledger = job.ledger, authority = job.accepted_external_authority
     || job.external_authority_records?.filter(row => row.audit.acceptable === true).map(row => row.audit) || [];
   return {question: job.question, body, parts: segments(body), ledger, visuals: job.visuals || [],
-    ...groundedReviewContext(job, body),
+    ...evidenceBodyReviewContext(job, body, audit),
     scopePlan: job.plan?.units || [], authority, sourceReviewMode: job.source_review_contract ?? false,
     literalSourceReview: job.source_literal_contract === 1,
     mathNotationReview: job.math_notation_contract === 1,
@@ -280,7 +335,7 @@ export function compositionSourceContext({question, scopePlan, ledger, visuals =
   sourceIdentity = null, observedEvidenceIds = [], observedVisualIds = [], planningUnavailable = false, requestContext = null,
   requestProgram = null, externalReadingContext = null, externalReadingContextBinding = null, sourceReviewMode = false,
   sourceReadingProbe = null, sourcePublicIdentity = undefined, literalSourceReview = false,
-  requestLanguageContract = undefined, groundedAuthoring = false}) {
+  requestLanguageContract = undefined, groundedAuthoring = false, answerPresentationVersion = undefined}) {
   const policy = acceptedCitationPolicy(closure, scopePlan, ledger,
     {sourceIdentity, observedEvidenceIds, observedVisualIds, visuals, authority});
   const local = supplementaryLocalContext({closure, scopePlan, ledger, visuals, sourceIdentity, observedEvidenceIds});
@@ -325,6 +380,10 @@ export function compositionSourceContext({question, scopePlan, ledger, visuals =
   if (groundedAuthoring) {
     context.grounded_source_catalog = groundedCatalogIndex(groundedSourceCatalog(context));
     context.grounded_authoring_instruction = GROUNDED_AUTHORING_INSTRUCTION;
+    if ([1, 2].includes(answerPresentationVersion)) {
+      context.answer_presentation_version = answerPresentationVersion;
+      context.grounded_authoring_instruction += " " + AUTHOR_PRESENTATION;
+    }
   }
   return context;
 }
@@ -1358,7 +1417,8 @@ function answerRecoveryState(answer, audit, {sourceExcerpt = false, blockingRevi
     || audit.claims.every(supported) && (audit.evidence_supported === false || blockingReview)));
   return {needsAnswer, needsCorrection: needsAnswer || audit?.revision_required === true};
 }
-function exactEditSyntax(part, target) {
+function exactEditSyntax(part, target, presentation) {
+  if (presentation?.answerPresentationVersion === 2) return reviewRangeIntact(target.start, target.end, presentation);
   let syntax = part.text;
   for (const range of statementProtectedRanges(part.text).reverse())
     syntax = syntax.slice(0, range.start) + " ".repeat(range.end - range.start) + syntax.slice(range.end);
@@ -1453,7 +1513,11 @@ export function monotoneRecoveryPlan(answer, audit, receipt, components = [], so
     || receipt?.value !== audit || receipt.answer_sha256 !== hash(answer)
     || !/^[a-f0-9]{64}$/.test(receipt.input_sha256 || "")) return null;
   let parts, statements;
-  try {parts = segments(answer); statements = statementTargets(parts);} catch {return null;}
+  const presentation = reviewContext?.answer_presentation_version === 2 && reviewContext.exact_body === answer
+    ? reviewPresentationOptions(reviewContext) : {};
+  const mapped = presentation.answerPresentationVersion === 2;
+  if (sourceContext.answer_presentation_version === 2 && !mapped) return null;
+  try {parts = segments(answer); statements = statementTargets(parts, presentation);} catch {return null;}
   const bound = components.filter(item => item?.answer_sha256 === receipt.answer_sha256
     && item.input_sha256 === receipt.input_sha256);
   const accepted = bound.findLast(item => item.role === "semantic_reviewer" && !item.rejected);
@@ -1534,7 +1598,7 @@ export function monotoneRecoveryPlan(answer, audit, receipt, components = [], so
   let immutablePositiveIds = positives.filter(id => !negatives.has(id) && !languageEdits.has(id));
   if (!immutablePositiveIds.length && !(languageEdits.size && positives.some(id => !negatives.has(id)))) return null;
   const edits = statements.filter(item => negatives.has(item.id) || languageEdits.has(item.id));
-  if (edits.some(item => !exactEditSyntax(parts[item.segment_id], item))) return null;
+  if (edits.some(item => !exactEditSyntax(parts[item.segment_id], item, presentation))) return null;
   const targets = edits.map(item => ({target_id: item.id, kind: "replace", segment_id: item.segment_id,
     ...(languageEdits.has(item.id) ? {presentation_defects: ["requested_prose_language_mismatch"]} : {}),
     start: item.start + item.text.length - item.text.trimStart().length,
@@ -1587,7 +1651,7 @@ export function monotoneRecoveryPlan(answer, audit, receipt, components = [], so
   }
   for (const ids of groups) {
     const start = parts[ids[0]].start, end = parts[ids.at(-1)].end, text = answer.slice(start, end);
-    if (!balancedRepairText(text)) return null;
+    if (!mapped && !balancedRepairText(text)) return null;
     targets.push({target_id: `derivation:${ids[0]}-${ids.at(-1)}`, kind: "replace_derivation",
       segment_id: ids[0], segment_ids: ids, start, end, text,
       obligation_ids: [...new Set(ids.flatMap(id => [...regionSegments.get(id).obligation_ids]))],
@@ -1657,7 +1721,8 @@ export function monotoneRecoveryPlan(answer, audit, receipt, components = [], so
       && !addGap(item.id, row, item.depends_on || [], row.issue || item.description)) return null;
   }
   targets.push(...insertions.values());
-  if (!targets.length || targets.length > 96 || !balancedRepairText(answer)) return null;
+  if (!targets.length || targets.length > 96 || (mapped ? targets.some(target =>
+    !reviewRangeIntact(target.start, target.end, presentation)) : !balancedRepairText(answer))) return null;
   const parameters = {type: "object", additionalProperties: false, properties: {patches: {type: "array",
     minItems: targets.length, maxItems: targets.length, items: {type: "object", additionalProperties: false,
       properties: {target_id: {type: "string", enum: targets.map(item => item.target_id)},
@@ -1676,7 +1741,7 @@ export function monotoneRecoveryPlan(answer, audit, receipt, components = [], so
         const target = targets.find(target => target.target_id === item.target_id);
         assert.ok(target && Object.keys(item).length === 2 && typeof item.replacement === "string"
           && item.replacement.trim() && item.replacement.length <= 10000
-          && !citationIds(item.replacement).length && balancedRepairText(item.replacement)
+          && !citationIds(item.replacement).length && (mapped || balancedRepairText(item.replacement))
           && (target.kind !== "replace" || !/\n\s*\n/.test(item.replacement)), "monotone_patch_binding_invalid");
         return {...target, replacement: preserveReviewedPositive ? item.replacement : item.replacement.trim()};
       });
@@ -1689,7 +1754,7 @@ export function monotoneRecoveryPlan(answer, audit, receipt, components = [], so
       }
       assert.ok((preserveReviewedPositive || result !== answer) && Buffer.byteLength(result, "utf8") <= ANSWER_BYTES,
         "monotone_assembly_bound_invalid");
-      statementTargets(segments(result));
+      if (mapped) segments(result); else statementTargets(segments(result));
       return result;
     }};
   return plan;
@@ -1762,7 +1827,10 @@ function monotoneRecoveryRequest(plan, sourceContext, findings, guidance = "") {
   const correctionLanguage = sourceContext.request_language_contract === 1 ? REQUEST_LANGUAGE_INSTRUCTION : CORRECTION_LANGUAGE;
   const literalWire = correctionLiteralWire(plan.parameters);
   const grounded = Boolean(sourceContext.grounded_source_catalog);
-  const wire = grounded ? {...literalWire,
+  const version = sourceContext.answer_presentation_version;
+  const wire = grounded && [1, 2].includes(version) ? {...presentedRepairWire(plan, version),
+    instruction: AUTHOR_PRESENTATION + " For each authorized target, select its proposed sources from grounded_source_catalog. Return the complete replacement in parts; do not copy or edit other passages. The host validates exact target scope; independent review still decides support."}
+    : grounded ? {...literalWire,
     parameters: {...literalWire.parameters,
       properties: {...literalWire.parameters.properties, source_uses: groundedRepairSourcesSchema},
       required: [...literalWire.parameters.required, "source_uses"]},
@@ -1778,6 +1846,9 @@ function monotoneRecoveryRequest(plan, sourceContext, findings, guidance = "") {
 
 export async function runMonotoneRecovery({job, plan, sourceContext, runner, ctx, thinkingLevel,
   signal, checkpoint, guard, priorReviewFindings = null}) {
+  assert.ok(sourceContext.answer_presentation_version !== 2 && job.answer_presentation_version !== 2
+    || job.answer_presentation_version === 2 && sourceContext.answer_presentation_version === 2
+      && job.grounded_authoring_contract === 1, "grounded_presentation_version_invalid");
   const findings = job.fresh_recovery?.mode === "monotone" ? job.fresh_recovery.prior_review_findings : priorReviewFindings;
   const {wire, systemPrompt, prompt, request_sha256} = monotoneRecoveryRequest(plan, sourceContext, findings,
     authoringInstruction(job, "corrector"));
@@ -1802,11 +1873,22 @@ export async function runMonotoneRecovery({job, plan, sourceContext, runner, ctx
     assert.ok(["proposal", "assembled", "reviewed"].includes(state.status), "monotone_checkpoint_state_invalid");
     assert.equal(state.proposal_sha256, hash(JSON.stringify(state.proposal)), "monotone_proposal_integrity_invalid");
     let text;
-    try {text = plan.assemble(wire.decode(wire.encode(state.proposal)));}
+    // The checkpoint stores canonical replacements, not transient author-wire parts.
+    try {
+      text = plan.assemble([1, 2].includes(sourceContext.answer_presentation_version)
+        ? state.proposal : wire.decode(wire.encode(state.proposal)));
+      if (sourceContext.answer_presentation_version === 1) checkPresentedAssembly(text);
+    }
     catch {throw new Error("monotone_proposal_integrity_invalid");}
     if (state.assembly) {
       assert.equal(state.assembly.text, text, "monotone_assembly_integrity_invalid");
       assert.equal(state.assembly.sha256, hash(text), "monotone_assembly_integrity_invalid");
+      if (Object.hasOwn(state.assembly, "answer_presentation"))
+        assert.ok(sourceContext.answer_presentation_version === 2 && verifyLayout(text, state.assembly.answer_presentation),
+          "monotone_assembly_integrity_invalid");
+      if (sourceContext.answer_presentation_version === 2 && state.status === "proposal") {
+        state.status = "assembled"; checkpoint();
+      }
     } else {
       state.assembly = {text, sha256: hash(text)}; state.status = "assembled"; checkpoint();
     }
@@ -1829,15 +1911,28 @@ export async function runMonotoneRecovery({job, plan, sourceContext, runner, ctx
         signal?.throwIfAborted();
         assert.equal(hash(JSON.stringify(sourceContext)), binding.source_sha256, "monotone_source_binding_invalid");
         let proposal;
+        const mapped = new Map();
         let assembled;
-        try {proposal = wire.decode(encoded); assembled = plan.assemble(proposal);} catch {return "monotone_patch_binding_invalid";}
+        try {
+          proposal = wire.decode(encoded, mapped); assembled = plan.assemble(proposal);
+          if (sourceContext.answer_presentation_version === 1) checkPresentedAssembly(assembled);
+        } catch {return "monotone_patch_binding_invalid";}
         if (state.proposal) return "monotone_proposal_already_recorded";
         if (job.grounded_authoring_contract === 1) {
           const parent = job.bodies.findLast(row => row.sha256 === plan.binding.base_sha256);
-          const introduced = bindGroundedUses(assembled, encoded.source_uses, groundedSourceCatalog(sourceContext));
-          state.author_source_uses = [...carryGroundedUses(parent, assembled).filter(row =>
-            !introduced.some(item => item.start < row.end && item.end > row.start)), ...introduced]
-            .sort((a, b) => a.start - b.start).slice(0, 96);
+          if ([1, 2].includes(sourceContext.answer_presentation_version))
+            state.author_source_uses = bindPresentedRepair(assembled, parent, plan.targets, proposal, encoded,
+              groundedSourceCatalog(sourceContext), sourceContext.answer_presentation_version);
+          else {
+            const introduced = bindGroundedUses(assembled, encoded.source_uses, groundedSourceCatalog(sourceContext));
+            state.author_source_uses = [...carryGroundedUses(parent, assembled).filter(row =>
+              !introduced.some(item => item.start < row.end && item.end > row.start)), ...introduced]
+              .sort((a, b) => a.start - b.start).slice(0, 96);
+          }
+          if (sourceContext.answer_presentation_version === 2) {
+            const seal = projectRepairLayout(assembled, parent, plan.targets, mapped);
+            state.assembly = {text: assembled, sha256: hash(assembled), ...(seal ? {answer_presentation: seal} : {})};
+          }
         }
         state.proposal = proposal; state.proposal_sha256 = hash(JSON.stringify(proposal));
         state.status = "proposal"; checkpoint();
@@ -2805,7 +2900,7 @@ export function observedAcceptedExternalIds(job, ledger, authorities) {
   }).map(authority => authority.source_id);
 }
 
-export function renderReviewedCitations(answer, audit) {
+export function renderReviewedCitations(answer, audit, appended = null) {
   const parts = segments(answer);
   assert.equal(audit.claims.length, parts.length);
   let output = answer;
@@ -2814,10 +2909,66 @@ export function renderReviewedCitations(answer, audit) {
     assert.ok(citationIds(part.text).every(id => claim.evidence_ids.includes(id)), "draft_citation_outside_reviewed_segment");
     if (/^\s*#{1,6}\s[^\n]+\s*$/.test(part.text)) continue;
     const existing = new Set([...part.text.matchAll(/\[((?:doc|pg|sec|txt|eq|fig|tbl|cap|ref|unk)-\d{4,8}-[0-9a-f]{8}|web-[0-9a-f]{12})\]/g)].map(x => x[1]));
-    const suffix = claim.evidence_ids.filter(id => !existing.has(id)).map(id => `[${id}]`).join(" ");
-    if (suffix) output = output.slice(0, part.end) + ` ${suffix}` + output.slice(part.end);
+    const ids = appended ? claim.evidence_ids : claim.evidence_ids.filter(id => !existing.has(id));
+    const suffix = ids.map(id => `[${id}]`).join(" ");
+    if (suffix) {
+      output = output.slice(0, part.end) + ` ${suffix}` + output.slice(part.end);
+      appended?.push({segment: part.id, relative: part.text.length, ids});
+    }
   }
   return output;
+}
+
+// The renderer gets only the host's exact authored coordinates. A citation
+// occurrence also needs independently reviewed passage details and an actual
+// host insertion at that offset; an id found elsewhere in the prose is inert.
+export function presentEvidenceDelivery(trace, record, answer, ranges, insertions, whole = false) {
+  trace.answer_presentation_version = 2;
+  delete trace.answer_presentation;
+  delete trace.citation_anchors;
+  const ops = [], authorized = new Map();
+  let size = 0, cursor = 0;
+  const copy = (from, to) => {
+    if (from === to) return;
+    if (ops.at(-1)?.to === from) ops.at(-1).to = to;
+    else ops.push({from, to});
+    size += to - from;
+  };
+  const literal = text => {ops.push({text}); size += text.length;};
+  for (const [index, range] of ranges.entries()) {
+    if (whole) copy(cursor, range.start);
+    else if (index) literal("\n\n");
+    cursor = range.start;
+    for (const insertion of insertions.filter(row => row.segment === index).sort((a, b) => a.relative - b.relative)) {
+      const pos = range.start + insertion.relative;
+      copy(cursor, pos); cursor = pos;
+      for (const id of insertion.ids) {
+        literal(" "); authorized.set(size, id); literal("[" + id + "]");
+      }
+    }
+    copy(cursor, range.end); cursor = range.end;
+  }
+  if (whole) copy(cursor, record.text.length);
+  const exact = size === answer.length && ops.map(op => op.text ?? record.text.slice(op.from, op.to)).join("") === answer;
+  if (exact) {
+    const seal = projectGroundedLayout(record, answer, ops);
+    if (seal) trace.answer_presentation = seal;
+    if (trace.semantic_review?.performed === true && trace.semantic_review.evidence_supported === true) {
+      const local = new Set(trace.citation_ids || []);
+      const occurrences = [...authorized].filter(([start, id]) => local.has(id)
+        && answer.startsWith("[" + id + "]", start)).slice(0, 512).map(([start, evidence_id]) => ({start, evidence_id}));
+      if (occurrences.length) trace.citation_anchors = {body_sha256: hash(answer), occurrences};
+    }
+  }
+  if (Array.isArray(trace.citation_details)) {
+    const matches = [...answer.matchAll(/\[((?:doc|pg|sec|txt|eq|fig|tbl|cap|ref|unk)-\d{4,8}-[0-9a-f]{8}|web-[0-9a-f]{12})\]/g)];
+    trace.citation_details = trace.citation_details.filter(row => {
+      const hit = matches[row.occurrence];
+      return exact && hit && row.evidence_id === hit[1] && authorized.get(hit.index) === hit[1];
+    });
+    if (!trace.citation_details.length) for (const key of ["citation_details", "citation_details_body_sha256", "citation_detail_quotes"])
+      delete trace[key];
+  }
 }
 
 export function additionalContextPacket(job) {
@@ -2902,8 +3053,21 @@ export function reconcileNativeReviewCarrier(matches, role) {
   return matches.at(-1);
 }
 
+function reviewMatchesBody(job, body, audit) {
+  if (!body || !audit) return false;
+  if (job.answer_presentation_version !== 2) return true;
+  const index = audit.presentation_body_index;
+  if (!Number.isSafeInteger(index) || index < 0 || index >= job.bodies.length) return false;
+  const position = job.bodies.indexOf(body);
+  return position >= 0 ? index === position : isDeepStrictEqual(body, job.bodies[index]);
+}
+
 function reviewedSourcePair(job, ledger, selectedBody, last, reviewSource) {
-  reviewSource = {...reviewSource, ...groundedReviewContext(job, selectedBody.text)};
+  if (!reviewMatchesBody(job, selectedBody, last)) return null;
+  reviewSource = {...reviewSource, ...evidenceBodyReviewContext(job, selectedBody.text, last)};
+  if (job.answer_presentation_version === 2)
+    assert.equal(reviewSource.answerPresentation?.layout_sha256, selectedBody.answer_presentation?.layout_sha256,
+      "grounded_review_record_invalid");
   assert.equal(JSON.stringify(last.request_binding), JSON.stringify(programBinding(job)),
     "terminal_projection_request_binding_invalid");
   assert.equal(job.frozen_sha256, last.ledger_sha256, "terminal_projection_frozen_binding_invalid");
@@ -3243,7 +3407,7 @@ function terminalProjectionParts(job, ledger, selectedBody, last, reviewSource) 
   if (!pair) return null;
   const {parts, ids, reviewed, components, semantic, mathematical, mathematicalView,
     mathematicalValue, input, derivedAdmission, exactDependencyContract} = pair;
-  const statements = statementTargets(parts), blocked = new Set();
+  const statements = input.statements, blocked = new Set();
   const relink = job.citation_relink;
   const relinkBase = relink?.status === "reviewed" && relink.answer_sha256 === selectedBody.sha256
     && relink.generation === last.generation && last.generation > relink.base_generation
@@ -3387,7 +3551,8 @@ export function validateTerminalProjection(job) {
   assert.deepEqual(expected, job.prepared_payload, "terminal_projection_payload_invalid");
 }
 
-function boundedDeletionText(text, statements, removed, sectionCuts = new Set()) {
+function boundedDeletionText(text, statements, removed, sectionCuts = new Set(), presentation = {}) {
+  const mapped = presentation.answerPresentationVersion === 2;
   const parts = segments(text);
   const headingLevel = part => /^\s*(#{1,6})\s[^\n]+\s*$/.exec(part.text)?.[1].length || 0;
   for (const part of [...parts].reverse()) {
@@ -3405,10 +3570,10 @@ function boundedDeletionText(text, statements, removed, sectionCuts = new Set())
     const end = sectionCuts.has(row.id) && gap.includes("\n") && !gap.trim() ? next.start : row.end;
     return {id: row.id, start: row.start, end, sha256: hash(text.slice(row.start, end))};
   });
-  if (!cuts.length || cuts.length === statements.length || !balancedRepairText(text)
+  if (!cuts.length || cuts.length === statements.length || !mapped && !balancedRepairText(text)
     || Buffer.from(text, "utf8").toString("utf8") !== text
-    || [...text.matchAll(/`+/g)].some(match => ![1, 3].includes(match[0].length))) return null;
-  const protectedRanges = statementProtectedRanges(text);
+    || !mapped && [...text.matchAll(/`+/g)].some(match => ![1, 3].includes(match[0].length))) return null;
+  const protectedRanges = statementProtectedRanges(text, presentation);
   const crosses = range => cuts.some(cut => range.start < cut.end && cut.start < range.end
     && !(cut.start <= range.start && range.end <= cut.end));
   if (cuts.some((cut, index) => {
@@ -3423,9 +3588,9 @@ function boundedDeletionText(text, statements, removed, sectionCuts = new Set())
   for (const range of [...protectedRanges].reverse())
     syntax = syntax.slice(0, range.start) + " ".repeat(range.end - range.start) + syntax.slice(range.end);
   // Ambiguous Markdown remains unsupported; complete nested emphasis may be removed intact.
-  if (/(?<!\\)[`~<>|\[\]]/.test(syntax) || /\\+[*_`]|\*{4,}|_{4,}/.test(syntax)) return null;
+  if (!mapped && (/(?<!\\)[`~<>|\[\]]/.test(syntax) || /\\+[*_`]|\*{4,}|_{4,}/.test(syntax))) return null;
   const emphasis = [];
-  for (const match of syntax.matchAll(/(?<!\\)(\*{1,3}|_{1,3})/g)) {
+  for (const match of mapped ? [] : syntax.matchAll(/(?<!\\)(\*{1,3}|_{1,3})/g)) {
     const marker = match[0], previous = emphasis.at(-1);
     if (previous?.marker === marker) {
       emphasis.pop();
@@ -3439,9 +3604,9 @@ function boundedDeletionText(text, statements, removed, sectionCuts = new Set())
   let result = text;
   for (const cut of [...cuts].reverse()) result = result.slice(0, cut.start) + result.slice(cut.end);
   if (!result.trim() || result === text || Buffer.byteLength(result) > ANSWER_BYTES
-    || !balancedRepairText(result) || privateOutputDetected(result)
+    || !mapped && !balancedRepairText(result) || privateOutputDetected(result)
     || segments(result).every(part => /^\s*#{1,6}\s[^\n]+\s*$/.test(part.text))) return null;
-  statementTargets(segments(result));
+  if (!mapped) statementTargets(segments(result));
   return {cuts, text: result};
 }
 
@@ -3570,7 +3735,7 @@ export function boundedTerminalDeletionCandidate(job) {
     const kept = new Set(retentionClosure(eligible, pair.semantic.value.retention_context,
       pair.mathematical.value.retention_context, pair.ids));
     for (const statement of statements) if (!kept.has(statement.segment_id)) removed.add(statement.id);
-    const deletion = boundedDeletionText(body.text, statements, removed, sectionCuts);
+    const deletion = boundedDeletionText(body.text, statements, removed, sectionCuts, reviewPresentationOptions(pair.input.base));
     if (!deletion || !pair.semantic.value.claims.some(claim => claim.support_type === "content"
       && statements.some(row => row.segment_id === claim.segment_id && !removed.has(row.id)))) return null;
     return {version: 1, binding: programBinding(job), parent_body_index: bodyIndex,
@@ -3641,7 +3806,7 @@ export function reviewedContentRetentionDelivery(job, ledger, {completeOnly = fa
   const body = job.bodies[bodyIndex], audit = job.audits[auditIndex];
   const projectionStage = job.fresh_recovery?.negative_projection;
   if (body?.sha256 === projectionStage?.candidate?.sha256 && projectionStage.status !== "reviewed") return null;
-  if (!body || !audit || audit.answer_sha256 !== body.sha256 || isSourceExcerpt(job, body)) return null;
+  if (!reviewMatchesBody(job, body, audit) || audit.answer_sha256 !== body.sha256 || isSourceExcerpt(job, body)) return null;
   const paired = ["semantic_reviewer", "math_fidelity_reviewer"].map(role => {
     const session = audit.component_sessions?.find(session => session.role === role);
     const matches = (job.quality_components || []).filter(component => !component.rejected
@@ -3735,7 +3900,8 @@ export function reviewedContentRetentionDelivery(job, ledger, {completeOnly = fa
     assert.ok(claim, "content_retention_claim_missing");
     return {...claim, evidence_ids: retained.has(part.id) ? claim.evidence_ids : []};
   });
-  const answer = renderReviewedCitations(body.text, {claims});
+  const appended = job.answer_presentation_version === 2 ? [] : null;
+  const answer = renderReviewedCitations(body.text, {claims}, appended);
   if (Buffer.byteLength(answer) > ANSWER_BYTES) return null;
   const trace = structuredClone(sourcePayload.evidence_trace);
   const explanationIncomplete = job.bounded_answer_contract === 1
@@ -3759,6 +3925,8 @@ export function reviewedContentRetentionDelivery(job, ledger, {completeOnly = fa
   delete trace.citation_detail_quotes;
   Object.assign(trace, rebindProjectedCitationDetails(sourcePayload.evidence_trace,
     sourcePayload.message, answer, segments(sourcePayload.message), segments(answer), projection.retained_segment_ids));
+  if (job.answer_presentation_version === 2)
+    presentEvidenceDelivery(trace, body, answer, parts, appended, true);
   const receipt = {version: 1, binding: programBinding(candidate), source_payload: sourcePayload,
     source_projection: projection, unverified_segment_ids: unverified, body_sha256: body.sha256,
     rendered_answer_sha256: hash(answer)};
@@ -3833,6 +4001,7 @@ function monotoneStatementBase(job, ledger) {
     || !basePair.reviewed.claims.every(row => ["supported", "conditional"].includes(row.verdict))) return null;
   const sourceContext = completeCompositionContext(job, compositionSourceContext({
     ...mathematicalReviewSource(job, body.text, boundAudits[0]),
+    answerPresentationVersion: job.answer_presentation_version,
     sourceReadingProbe: job.source_reading_contract === 1 ? job.source_reading_probe : null}));
   if (hash(JSON.stringify(sourceContext)) !== binding.source_sha256) return null;
   const plan = monotoneRecoveryPlan(body.text, boundAudits[0].value, boundAudits[0], job.quality_components,
@@ -4007,6 +4176,15 @@ export function reviewedStatementContentDelivery(job, ledger) {
   Object.assign(trace, citationDetailsTrace(payload.message, segments(payload.message),
     exactPassageCitationDetails(pair.reviewed, input, candidate.quality_components || []),
     ledger, retainedSegmentIds));
+  if (job.answer_presentation_version === 2) {
+    const all = segments(body.text), ranges = retainedSegmentIds === null ? all : all.filter(row => retainedSegmentIds.includes(row.id));
+    const inserted = retained.bindings.map(row => {
+      const segment = ranges.findIndex(range => row.start >= range.start && row.end <= range.end);
+      const tail = body.text.slice(row.start, row.end).match(/\s*$/)[0].length;
+      return {segment, relative: row.end - ranges[segment].start - tail, ids: row.source_ids};
+    });
+    presentEvidenceDelivery(trace, body, payload.message, ranges, inserted, ranges.length === all.length);
+  }
   trace.claim_evidence_count = 0; trace.request_fulfillment_count = 0; trace.scope_audit_count = 0;
   trace.reviewer_sessions = []; trace.missing_evidence = []; trace.request_failure_code = "none";
   retainedReadActivity(candidate, trace, retained.source_ids);
@@ -4102,7 +4280,8 @@ export function reviewedInitialProofDelivery(job, ledger) {
         || job.external_transaction?.additional_external_support_required === true && recovery.status !== "exhausted")) return null;
   const requested = new Set(job.plan.units.flatMap(unit => (unit.derivations || []).map(row => row.id)));
   const math = reviewed.independent_math;
-  const rejected = new Set(statementTargets(segments(body.text)).filter(row => math?.claims?.[row.id]?.faithful === false
+  const rejected = new Set(statementTargets(segments(body.text), {body: body.text, ...evidenceBodyReviewContext(job, body.text, audit)})
+    .filter(row => math?.claims?.[row.id]?.faithful === false
     && math.claims[row.id].negative_basis === "contradicted").map(row => row.segment_id));
   // Missing available reasoning still deserves the existing recovery; a localized rejected claim need not erase a valid proof.
   if ([...requested].some(id => {
@@ -4125,6 +4304,7 @@ export function reviewedInitialProofDelivery(job, ledger) {
 export function sourceReviewedDelivery(job, ledger) {
   if (![1, 2].includes(job.source_review_contract)) return null;
   const body = job.bodies?.at(-1), audit = job.audits?.at(-1), reviewed = audit?.value;
+  if (!reviewMatchesBody(job, body, audit)) return null;
   const initialLimit = sourceReviewedInitialLimit(job, body, audit);
   const availabilityLimited = job.source_review_contract === 2 && reviewed?.quality === "useful_limited"
     && reviewed.revision_required === false && reviewed.requested_evidence_available === false
@@ -4209,7 +4389,8 @@ function assertFallbackNegativeSeparation(job, bodyIndex, audit, retainedText) {
     if (retainedText !== undefined && later.sha256 === body.sha256) continue;
     assert.ok(later.sha256 !== body.sha256, "reviewed_pair_fallback_inherited_negative");
     if (laterIndex < bodyIndex) continue;
-    const parts = segments(later.text), statements = statementTargets(parts), spans = [];
+    const parts = segments(later.text), statements = statementTargets(parts, {body: later.text,
+      ...groundedReviewContext(job, later.text, later)}), spans = [];
     const addSpan = span => {
       if (retainedText !== undefined) assert.ok(span?.text.trim(), "reviewed_pair_fallback_negative_origin_unknown");
       if (span) spans.push(span);
@@ -4313,6 +4494,8 @@ function reviewedPairFallbackReceipt(job, bodyIndex, auditIndex) {
 function deliverReviewed(job, ledger, terminal = false) {
   assert.ok(!job.source_integrity_lost, "source_result_binding_invalid");
   const selectedBody = job.bodies[job.delivery_body_index ?? job.bodies.length - 1];
+  const last = job.audits[job.delivery_audit_index ?? job.audits.length - 1];
+  if (!reviewMatchesBody(job, selectedBody, last)) return null;
   if (selectedBody.sha256 === job.bounded_terminal_deletion?.candidate?.sha256
     && validateBoundedTerminalDeletion(job).status !== "reviewed") return null;
   const projectionStage = job.fresh_recovery?.negative_projection;
@@ -4324,7 +4507,7 @@ function deliverReviewed(job, ledger, terminal = false) {
   const originalBody = selectedBody.text;
   assert.equal(selectedBody.sha256, hash(originalBody), "stored_body_binding_mismatch");
   if (!terminal) assert.ok(!answerHasBlockingReview(job, originalBody), "answer_has_negative_review");
-  const last = job.audits[job.delivery_audit_index ?? job.audits.length - 1], reviewed = last.value;
+  const reviewed = last.value;
   const fallback = job.reviewed_pair_fallback;
   if (fallback) {
     assert.ok(!terminal, "reviewed_pair_fallback_projection_invalid");
@@ -4377,7 +4560,7 @@ function deliverReviewed(job, ledger, terminal = false) {
     authority: job.accepted_external_authority || job.external_authority_records?.filter(x => x.audit.acceptable === true).map(x => x.audit) || []};
   const reviewSource = {question: job.question,
     body: originalBody, parts: segments(originalBody), ledger, visuals: job.visuals || [], scopePlan: job.plan?.units || [],
-    ...groundedReviewContext(job, originalBody),
+    ...evidenceBodyReviewContext(job, originalBody, last),
     authority: job.accepted_external_authority || job.external_authority_records?.filter(x => x.audit.acceptable === true).map(x => x.audit) || [],
     sourceReviewMode: job.source_review_contract ?? false,
     closure: job.closure, ...visualContext, derivationReview: true,
@@ -4426,12 +4609,16 @@ function deliverReviewed(job, ledger, terminal = false) {
     ? reviewedSupplementaryCitationPolicy(
     reviewSource, last, job.quality_components || [])
     : acceptedCitationPolicy(job.closure, job.plan?.units || [], ledger, visualContext);
-  if (reviewed.external_binding_review || reviewed.independent_math?.fixed_external_bindings) assert.ok(externalReviewReceiptValid(reviewed,
-    reviewInput.base, last.input_sha256, job.quality_components || []),
-  "reviewed_external_binding_receipt_invalid");
+  if ((reviewed.external_binding_review || reviewed.independent_math?.fixed_external_bindings)
+    && !externalReviewReceiptValid(reviewed, reviewInput.base, last.input_sha256, job.quality_components || [])) {
+    // An older projection is optional. It cannot borrow a later passage receipt.
+    if (terminal && job.answer_presentation_version === 2 && job.bounded_recovery?.kind === "content"
+      && job.delivery_body_index < job.bodies.length - 1) return null;
+    assert.fail("reviewed_external_binding_receipt_invalid");
+  }
   assert.ok(deliveryClaims.every(claim => claimCitationBindingValid(claim, policy)), "reviewed_citation_binding_invalid");
   assert.ok(deliveryClaims.every(claim => directLocalClaimWitnessed(claim, policy,
-    statementTargets(segments(originalBody)), reviewed.independent_math)), "reviewed_direct_local_witness_missing");
+    reviewInput.statements, reviewed.independent_math)), "reviewed_direct_local_witness_missing");
   const deliveryBody = projection?.body || originalBody;
   const view = fallback ? {...reviewed, ...fallback.view, quality: "useful_limited"}
     : projection ? {...reviewed, quality: "useful_limited", request_fulfilled: false,
@@ -4439,7 +4626,8 @@ function deliverReviewed(job, ledger, terminal = false) {
     explanation_complete: false, revision_required: true,
     claims: projection.claims.map(claim => ({...claim,
       segment_id: projection.retained.findIndex(part => part.id === claim.segment_id)}))} : reviewed;
-  const answer = renderReviewedCitations(deliveryBody, view);
+  const appended = job.answer_presentation_version === 2 ? [] : null;
+  const answer = renderReviewedCitations(deliveryBody, view, appended);
   assert.ok(Buffer.byteLength(answer) <= ANSWER_BYTES);
   const cited = citationIds(answer); assert.ok(cited.every(id => Object.hasOwn(ledger, id)));
   if (reviewInput.base.managed_source_review) assert.ok(cited.every(id =>
@@ -4501,6 +4689,9 @@ function deliverReviewed(job, ledger, terminal = false) {
     request_failure_code: supportMissing ? "unsupported_requested_detail" : "none",
     warnings: qualityNotes,
     missing_evidence: supportMissing ? ["unsupported_requested_detail"] : []};
+  if (job.answer_presentation_version === 2)
+    presentEvidenceDelivery(trace, selectedBody, answer, projection?.retained || segments(originalBody),
+      appended, originalBody === deliveryBody);
   if (!complete) {
     assert.equal(view.evidence_supported, true);
     if (projection) job.terminal_projection = {version: projection.localAware ? 2 : 1, binding: programBinding(job),
@@ -4550,7 +4741,8 @@ function retainedReviewedDelivery(job, ledger, visuals, {readyOnly = false} = {}
   const ledgerHash = hash(JSON.stringify({ledger, visuals}));
   for (let index = job.audits.length - 1; index >= 0; index--) {
     const prior = job.audits[index];
-    const bodyIndex = job.bodies.findIndex(body => body.sha256 === prior.answer_sha256);
+    const bodyIndex = job.answer_presentation_version === 2 ? prior.presentation_body_index
+      : job.bodies.findIndex(body => body.sha256 === prior.answer_sha256);
     if (bodyIndex < 0 || prior.ledger_sha256 !== ledgerHash
       || isSourceExcerpt(job, job.bodies[bodyIndex])
       || answerHasBlockingReview(job, job.bodies[bodyIndex].text)
@@ -4563,6 +4755,7 @@ function retainedReviewedDelivery(job, ledger, visuals, {readyOnly = false} = {}
       if (!readyOnly && job.fresh_recovery?.mode === "blind" && bodyIndex < job.bodies.length - 1)
         candidate.reviewed_pair_fallback = reviewedPairFallbackReceipt(candidate, bodyIndex, index);
       const payload = reviewedDelivery(candidate, ledger);
+      if (!payload) continue;
       Object.assign(job, candidate, {recovered_prior_pair: {body_sha256: prior.answer_sha256,
         audit_index: index, original_error: readyOnly ? "checkpoint_resume" : job.error}});
       return payload;
@@ -4574,7 +4767,8 @@ function retainedReviewedDelivery(job, ledger, visuals, {readyOnly = false} = {}
   if (!readyOnly && job.bounded_answer_contract === 1) {
     for (let index = job.audits.length - 1; index >= 0; index--) {
       const prior = job.audits[index];
-      const bodyIndex = job.bodies.findIndex(body => body.sha256 === prior.answer_sha256);
+      const bodyIndex = job.answer_presentation_version === 2 ? prior.presentation_body_index
+        : job.bodies.findIndex(body => body.sha256 === prior.answer_sha256);
       if (bodyIndex < 0 || prior.ledger_sha256 !== ledgerHash
         || isSourceExcerpt(job, job.bodies[bodyIndex])) continue;
       const candidate = {...job, visuals, delivery_body_index: bodyIndex, delivery_audit_index: index};
@@ -4592,7 +4786,7 @@ function retainedReviewedDelivery(job, ledger, visuals, {readyOnly = false} = {}
   return null;
 }
 
-async function sourceBoundary(job, ledger, api) {
+async function sourceBoundary(job, ledger, api, warning = "semantic_reviewer_failed") {
   assert.ok(!job.source_integrity_lost, "source_result_binding_invalid");
   const requireSource = result => {
     if (result?.paper_agent?.source_id !== job.source_id
@@ -4604,7 +4798,8 @@ async function sourceBoundary(job, ledger, api) {
   };
   const status = await api(`/api/paper-agent/status?source_id=${encodeURIComponent(job.source_id)}`);
   requireSource(status);
-  if (!readablePaperEntries(ledger).length) {
+  // An excerpt may use observed originals; it must not extend a frozen ledger.
+  if (!job.frozen_sha256 && !readablePaperEntries(ledger).length) {
     const inventory = await api(`/api/paper-agent/inventory?source_id=${encodeURIComponent(job.source_id)}&scope=page&page=1&limit=24`);
     requireSource(inventory);
     const ids = inventory.navigation.items.filter(item => ["text", "equation", "table", "figure", "caption"].includes(item.kind))
@@ -4627,9 +4822,9 @@ async function sourceBoundary(job, ledger, api) {
   const paper = readablePaperEntries(ledger);
   const web = paper.length ? Object.entries(ledger).filter(([id]) => authority.some(item => item.source_id === id)).slice(0, 1) : [];
   const boundaryLedger = Object.fromEntries([...paper, ...web]);
-  const message = "검토 미완료 자료 발췌입니다. 질문에 대한 해설 완료나 검토 승인을 의미하지 않습니다.\n\n" + (paper.length
-    ? sourceExcerptBody(boundaryLedger, web.map(([id]) => id))
-    : `문서 준비 정보: ${status.paper_agent.source_name || "PDF"}, ${status.paper_agent.page_count}페이지. 문서 본문 해설은 아직 검토되지 않았습니다.`);
+  const message = paper.length
+    ? "검토 미완료 자료 발췌입니다. 질문에 대한 해설 완료나 검토 승인을 의미하지 않습니다.\n\n" + sourceExcerptBody(boundaryLedger, web.map(([id]) => id))
+    : `검토된 답변이 없습니다. 이번 요청에서 표시할 원문 본문을 확보하지 못했습니다.\n\n문서 준비 정보: ${status.paper_agent.source_name || "PDF"}, ${status.paper_agent.page_count}페이지.`;
   const trace = {mode: "evidence", source_id: job.source_id, artifact_generation: job.generation,
     ...observedExternalTrace(job, [], authority),
     selected_evidence_ids: selectedEvidenceForTrace(observedSourceIds(job).filter(id => Object.hasOwn(ledger, id))), citation_ids: [],
@@ -4640,7 +4835,7 @@ async function sourceBoundary(job, ledger, api) {
       evidence_supported: false, scope_proportionate: false, explanation_complete: false},
     claim_evidence_verified: false, request_fulfillment_verified: false, scope_audit_verified: false,
     sufficiency: "processing_failed", finalization_observed: true,
-    warnings: ["semantic_reviewer_failed"]};
+    warnings: [warning]};
   const payload = {request_id: job.request_id, claim_id: job.claim_id, status: "processed", message, evidence_trace: trace};
   job.source_boundary_sha256 = hash(JSON.stringify(boundaryLedger));
   job.rendered_answer = message; job.complete = false; job.quality = "source_boundary_unreviewed";
@@ -4653,7 +4848,8 @@ export function retainedPublicAnswer(job) {
   const deletion = validateBoundedTerminalDeletion(job);
   const recoveryJob = deletion && deletion.status !== "reviewed"
     ? {...job, bodies: job.bodies.filter(row => row.sha256 !== deletion.candidate.sha256)} : job;
-  let candidate = recoverPublicAnswer(recoveryJob, {validateBlindState: value => (state = blindReconstructionState(value))});
+  let candidate = recoverPublicAnswer([1, 2].includes(job.answer_presentation_version) ? {...recoveryJob, public_emissions: []} : recoveryJob,
+    {validateBlindState: value => (state = blindReconstructionState(value))});
   // Managed atomic prose may survive unreviewed; this grants no citation or History authority.
   if (state && JSON.parse(state.proposal.text).schema_version === 4) {
     const body = job.bodies.findLast(row => row.origin === "blind_construction" && row.phase === "fresh_recovery"
@@ -4669,10 +4865,80 @@ export function retainedPublicAnswer(job) {
   }
   if (!candidate) return null;
   const payload = unreviewedDelivery(job, candidate);
+  if (job.answer_presentation_version === 2) {
+    const record = job.bodies?.findLast(row => row.sha256 === candidate.sha256 && row.text === payload.message
+      && row.phase === candidate.phase);
+    traceExactPresentation(payload.evidence_trace, record, payload.message);
+    if (record) job.retained_presentation_body_index = job.bodies.indexOf(record);
+  }
   retainedReadActivity(job, payload.evidence_trace);
   job.retained_public_body = {sha256: candidate.sha256, origin: candidate.origin};
   job.rendered_answer = payload.message; job.complete = false; job.quality = "answer_unreviewed";
   return payload;
+}
+
+function traceExactPresentation(trace, record, text) {
+  trace.answer_presentation_version = 2;
+  if (record && record.text === text && verifyLayout(text, record.answer_presentation))
+    trace.answer_presentation = structuredClone(record.answer_presentation);
+}
+
+// Called by the Python receiver's existing offline native-review verifier. Use
+// its independently rebuilt review input and the exact retained record, not a
+// layout or citation claim from the public payload.
+export function verifyPreparedReviewPresentation(job, body, audit, input) {
+  const payload = job.prepared_payload, retention = job.reviewed_content_retention;
+  if (!payload || job.answer_presentation_version !== 2 || retention?.version === 2
+    || !retention && payload.evidence_trace?.semantic_review?.performed !== true) return;
+  const projection = job.terminal_projection || retention?.source_projection;
+  const bi = projection?.parent_body_index ?? job.delivery_body_index ?? job.bodies.length - 1;
+  const ai = projection?.parent_audit_index ?? job.delivery_audit_index ?? job.audits.length - 1;
+  if (job.audits[ai]?.generation !== audit.generation || job.bodies[bi]?.sha256 !== body.sha256) return;
+  assert.equal(audit.presentation_body_index, bi, "grounded_review_record_invalid");
+  assert.deepEqual(body, job.bodies[bi], "grounded_review_record_invalid");
+  const all = segments(body.text), kept = projection?.retained_segment_ids;
+  const ranges = !kept || retention ? all : kept.map(id => all[id]);
+  const reviewed = audit.value;
+  const claims = ranges.map((part, index) => {
+    const claim = reviewed.claims.find(row => row.segment_id === part.id);
+    return {...claim, segment_id: index, evidence_ids: retention && !kept.includes(part.id) ? [] : claim.evidence_ids};
+  });
+  const joined = ranges.map(row => row.text).join("\n\n");
+  const whole = !projection || !!retention || projection.projected_body_sha256 === body.sha256;
+  const text = whole ? body.text : joined, appended = [];
+  const answer = renderReviewedCitations(text, {claims}, appended);
+  assert.equal(answer, payload.message);
+  const expected = retention
+    ? rebindProjectedCitationDetails(retention.source_payload.evidence_trace, retention.source_payload.message,
+      answer, segments(retention.source_payload.message), segments(answer), kept)
+    : citationDetailsTrace(answer, segments(answer), exactPassageCitationDetails(reviewed, input, job.quality_components || []),
+      job.ledger, kept);
+  Object.assign(expected, {citation_ids: payload.evidence_trace.citation_ids,
+    semantic_review: {performed: !retention, evidence_supported: !retention}});
+  presentEvidenceDelivery(expected, body, answer, ranges, appended, whole);
+  for (const key of ["answer_presentation_version", "answer_presentation", "citation_anchors", "citation_details_body_sha256",
+    "citation_details", "citation_detail_quotes"]) assert.deepEqual(payload.evidence_trace[key], expected[key],
+    "prepared_presentation_projection_invalid");
+}
+
+export function capturedPresentation(job, value, origin, pending) {
+  if (job.answer_presentation_version !== 2) return {};
+  const parent = job.bodies.at(-1);
+  let seal;
+  if (origin === "supported_subset" && parent) {
+    const stage = job.bounded_terminal_deletion;
+    if (stage?.parent_body_sha256 === parent.sha256 && stage.candidate?.text === value) {
+      let cursor = 0;
+      const ops = stage.cuts.map(cut => {
+        const op = {from: cursor, to: cut.start}; cursor = cut.end; return op;
+      });
+      ops.push({from: cursor, to: parent.text.length});
+      seal = projectGroundedLayout(parent, value, ops);
+    }
+  } else if (job.fresh_recovery?.mode === "monotone"
+    && job.fresh_recovery.assembly?.text === value) seal = job.fresh_recovery.assembly.answer_presentation;
+  else if (origin === "author" && pending?.text === value) seal = pending.answer_presentation;
+  return seal && verifyLayout(value, seal) ? {answer_presentation: structuredClone(seal)} : {};
 }
 
 function retainedReadActivity(job, trace, cited = []) {
@@ -4696,7 +4962,11 @@ export function resumableAuthorBody(job, sources) {
   const deletion = validateBoundedTerminalDeletion(job);
   if (deletion) return job.bodies[deletion.parent_body_index + 1] || job.bodies[deletion.parent_body_index];
   if (pendingMonotoneRecovery(job)) {
-    const base = job.bodies?.findLast(item => item.sha256 === job.fresh_recovery.binding.base_sha256);
+    const binding = job.fresh_recovery.binding;
+    const prior = job.answer_presentation_version === 2 && job.audits?.findLast(row => row.answer_sha256 === binding.base_sha256
+      && row.input_sha256 === binding.review_input_sha256 && hash(JSON.stringify(row.value)) === binding.audit_sha256);
+    const base = job.answer_presentation_version === 2 ? job.bodies[prior?.presentation_body_index]
+      : job.bodies?.findLast(item => item.sha256 === binding.base_sha256);
     assert.ok(base && base.sha256 === hash(base.text), "monotone_base_integrity_invalid");
     return base;
   }
@@ -4723,6 +4993,7 @@ export function resumableAuthorBody(job, sources) {
       && item.text === reconstruction.assembly.text);
     return stored || {...reconstruction.assembly, phase: "local_revision", origin: "revision"};
   }
+  if ([1, 2].includes(job.answer_presentation_version)) return prior || null;
   let recovered = recoverPublicAnswer(job);
   const freshText = (job.public_emissions || []).filter(item => item?.phase === "fresh_recovery"
     && typeof item.text === "string").map(item => item.text).join("\n\n");
@@ -4797,7 +5068,10 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
       headers: {"Content-Type": "application/json", ...(clientState.token ? {Authorization: `Bearer ${clientState.token}`} : {}),
         ...(route.startsWith("/api/paper-agent/") ? foregroundClaimHeaders(foregroundClaim) : {})},
       ...(body ? {body: JSON.stringify(body)} : {}), signal: signal(30000)});
-    const value = await response.json(); await owned();
+    let value;
+    try {value = await response.json();}
+    catch (error) {if (!response.ok) error.status = response.status; throw error;}
+    await owned();
     if (!response.ok || value.ok === false) {
       const error = new Error(value.error || "app_api_failed"); error.status = response.status; throw error;
     }
@@ -4821,9 +5095,11 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
       && spec.runtime.source_literal_contract === 1, "bounded_answer_contract_invalid");
   const languageVersion = requestLanguageVersion(spec.resume_checkpoint);
   const authoringState = evidenceAuthoringState(spec.resume_checkpoint);
+  const presentationVersion = answerPresentationVersion(spec.runtime.grounded_authoring_contract === 1, spec.resume_checkpoint);
   const system = authorSystem(languageVersion);
   const correctionLanguage = languageVersion === 1 ? REQUEST_LANGUAGE_INSTRUCTION : CORRECTION_LANGUAGE;
   const job = {request_id: requestId, source_id: sourceId, question, model: settings.model,
+    ...(presentationVersion ? {answer_presentation_version: presentationVersion} : {}),
     ...(authoringState ? {authoring_guidance: authoringState} : {}),
     ...(languageVersion === 1 ? {request_language_contract: 1} : {}),
     ...(Object.hasOwn(spec, "source_public_identity")
@@ -4859,8 +5135,18 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
   };
   const currentSource = async () => {
     await owned(); assert.ok(!job.source_integrity_lost);
-    const current = await api(`/api/paper-agent/status?source_id=${encodeURIComponent(sourceId)}`);
-    boundSourceResult(current); assert.equal(current.paper_agent.status, "ready", "source_not_ready");
+    assert.ok(!job.claim_lost && !job.binding_lost, "checkpoint_authority_revoked");
+    try {
+      const current = await api(`/api/paper-agent/status?source_id=${encodeURIComponent(sourceId)}`);
+      boundSourceResult(current); assert.equal(current.paper_agent.status, "ready", "source_not_ready");
+    } catch (error) {
+      if (presentationVersion === 2) {
+        if ([400, 409].includes(error.status) && error.message === "paper_agent_foreground_claim_invalid") job.claim_lost = true;
+        if (error.status === 409 && error.message === "source_mismatch") job.source_integrity_lost = true;
+        if (job.claim_lost || job.source_integrity_lost) checkpoint();
+      }
+      throw error;
+    }
   };
   const checkpoint = () => {
     assert.deepEqual(job.authoring_guidance ?? null, authoringState, "checkpoint_authoring_guidance_mismatch");
@@ -4871,6 +5157,7 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
   };
   const finish = async payload => {
     await owned(); await currentSource();
+    if (presentationVersion === 2) payload.evidence_trace.answer_presentation_version = 2;
     job.prepared_payload = payload; job.ended = new Date().toISOString();
     validateBoundedTerminalDeletion(job);
     checkpoint();
@@ -4915,6 +5202,8 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
       model: settings.model, package: spec.runtime.package, code_sha256: spec.runtime.code_revision}))
       assert.equal(saved[key], value, "checkpoint_identity_mismatch");
     Object.assign(job, saved);
+    if (presentationVersion === 2) assert.ok(!job.source_integrity_lost && !job.claim_lost && !job.binding_lost,
+      "checkpoint_authority_revoked");
     Object.assign(ledger, saved.ledger || {}); visuals.push(...(saved.visuals || []));
     Object.assign(job, {ledger, visuals});
     // A retained semantic receipt is authority-bound even when delivery was prepared.
@@ -4929,6 +5218,18 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
     for (const page of saved.navigation?.visual_pages || []) pages.set(page, true);
     for (const key of saved.navigation?.spine_keys || []) spineKeys.add(key);
     if (saved.prepared_payload) {
+      if (presentationVersion === 2) {
+        const {message, evidence_trace: trace} = saved.prepared_payload;
+        assert.equal(trace.answer_presentation_version, 2, "prepared_presentation_version_mismatch");
+        assert.ok(!Object.hasOwn(trace, "answer_presentation") || verifyLayout(message, trace.answer_presentation),
+          "prepared_presentation_binding_invalid");
+        if (!saved.terminal_projection && !saved.reviewed_content_retention && trace.semantic_review?.performed === true) {
+          const body = job.bodies[job.delivery_body_index ?? job.bodies.length - 1];
+          const audit = job.audits[job.delivery_audit_index ?? job.audits.length - 1];
+          verifyPreparedReviewPresentation(job, body, audit,
+            qualityInputs({...mathematicalReviewSource(job, body.text, audit), languageReview: true}));
+        }
+      }
       if (saved.reviewed_content_retention) {
         assert.ok(!saved.terminal_projection && !saved.reviewed_pair_fallback,
           "content_retention_checkpoint_invalid");
@@ -5548,11 +5849,30 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
     };
     const prompt = async text => {
       const terminal = new ProviderAuthorTerminal();
+      const groundedAttempts = new Map();
+      let unsafeGroundedAttempt = false, literalCandidate = null;
       const unsubscribe = author.subscribe(event => {
+        if (presentationVersion === 2 && phase !== "research") {
+          if (event.type === "message_end" && event.message?.role === "assistant" && Array.isArray(event.message.content))
+            for (const block of event.message.content) if (block?.type === "toolCall" && block.name === "docpin_submit_grounded_answer") {
+              if (!block.id || groundedAttempts.has(block.id) || groundedAttempts.size >= 64
+                || !safeRejectedGroundedArgs(block.arguments, groundedCatalog)) unsafeGroundedAttempt = true;
+              else groundedAttempts.set(block.id, "proposed");
+            }
+          if (event.toolName === "docpin_submit_grounded_answer" && ["tool_execution_start", "tool_execution_end"].includes(event.type)) {
+            const prior = groundedAttempts.get(event.toolCallId);
+            if (event.type === "tool_execution_start" && prior === "proposed"
+              && safeRejectedGroundedArgs(event.args, groundedCatalog)) groundedAttempts.set(event.toolCallId, "started");
+            else if (event.type === "tool_execution_end" && prior === "started" && groundedFormatError(event))
+              groundedAttempts.set(event.toolCallId, "format_rejected");
+            else unsafeGroundedAttempt = true;
+          }
+        }
         terminal.observe(event);
         const value = terminal.publicText();
         if (value) {
           if (groundedSubmissions.has(author)) return;
+          if (presentationVersion && phase !== "research") return;
           if (phase === "fresh_recovery" && job.fresh_recovery?.mode === "blind") return;
           job.public_emissions ??= [];
           const previous = job.public_emissions.findIndex(item => item.phase === phase);
@@ -5590,6 +5910,39 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
         }
         job.author_terminals ??= []; job.author_terminals.push({phase, ...snapshot});
         if (phase !== "research" && snapshot.classification === "completed_empty") job.real_provider_empty_observed = true;
+        if (presentationVersion === 2 && (phase === "initial" && !job.fresh_recovery
+          || phase === "fresh_recovery" && job.fresh_recovery?.mode === "full" && job.fresh_recovery.status === "dispatched")
+          && !promptError && !unsafeGroundedAttempt && [...groundedAttempts.values()].every(s => s === "format_rejected")
+          && !groundedSubmissions.has(author) && suppliedAuthors.has(author)) {
+          literalCandidate = groundedTerminalCandidate(terminal, snapshot);
+          if (literalCandidate !== null) {
+            try {
+              if (job.frozen_sha256 !== frozenHash || hash(JSON.stringify({ledger, visuals})) !== frozenHash
+                || job.calls.at(-1)?.stage !== phase || job.composition_source_sha256 !== hash(JSON.stringify(sourceContext))) {
+                job.binding_lost = true;
+                throw new Error("checkpoint_ledger_changed");
+              }
+              // Journal the settled bytes and receipt before the first async guard. This is not delivery.
+              pendingGrounded = {text: literalCandidate, sha256: hash(literalCandidate), source_uses: []};
+              pendingContext = null;
+              capture(literalCandidate);
+              try {await currentSource();}
+              catch (error) {
+                const transient = [500, 502, 503, 504].includes(error.status)
+                  || error.status === undefined && (error.name === "TypeError" && error.message === "fetch failed"
+                    || error instanceof DOMException && error.name === "TimeoutError");
+                if (!transient || cancellation.signal.aborted || job.claim_lost || job.source_integrity_lost
+                  || job.binding_lost || error.name === "AbortError"
+                  || ["source_mismatch", "source_result_binding_invalid", "paper_agent_foreground_claim_invalid"].includes(error.message))
+                  throw error;
+                // Retry only this idempotent authorization read, never composition.
+                await currentSource();
+              }
+            } catch (cause) {
+              throw new Error("grounded_terminal_checkpoint_unverified", {cause});
+            }
+          }
+        }
         checkpoint();
       }
       if (phase === "fresh_recovery" && job.fresh_recovery?.mode === "blind") {
@@ -5600,6 +5953,7 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
         await owned(); await currentSource();
         return groundedSubmissions.get(author).text;
       }
+      if (presentationVersion && phase !== "research") return literalCandidate ?? "";
       const value = terminal.publicText();
       if (promptError) {
         if (!value || phase === "research") throw promptError;
@@ -6070,6 +6424,7 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
     const sourceIdentity = {source_id: job.source_id, generation: job.generation, input_receipt: job.input_receipt};
     const sourceContext = compositionSourceContext({question, scopePlan, ledger, visuals,
       groundedAuthoring: job.grounded_authoring_contract === 1,
+      answerPresentationVersion: presentationVersion,
       requestLanguageContract: job.request_language_contract,
       sourceReadingProbe: job.source_reading_contract === 1 ? job.source_reading_probe : null,
       sourceReviewMode: job.source_review_contract ?? false,
@@ -6126,13 +6481,14 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
     if (job.grounded_authoring_contract === 1) compositionTools.push(pi.defineTool({
       name: "docpin_submit_grounded_answer", label: "Source-linked explanation",
       description: "Submit prose and its exact selected source passages together. This is an unreviewed answer; independent review still decides support. Submission ends authorship.",
-      parameters: groundedAnswerSchema,
+      parameters: presentationVersion ? presentedGroundedSchema : groundedAnswerSchema,
       execute: async (_call, value) => {
         await owned(); await currentSource();
         assert.ok(suppliedAuthors.has(author), "composition_packet_required");
         assert.equal(hash(JSON.stringify({ledger, visuals})), frozenHash);
         if (groundedSubmissions.has(author)) return {content: [{type: "text", text: "The explanation is already retained."}], details: {submitted: true}};
-        const submitted = serializeGroundedAnswer(value, groundedCatalog, ANSWER_BYTES);
+        const submitted = presentationVersion ? serializePresentedGroundedAnswer(value, groundedCatalog, ANSWER_BYTES, presentationVersion)
+          : serializeGroundedAnswer(value, groundedCatalog, ANSWER_BYTES);
         pendingGrounded = submitted;
         groundedSubmissions.set(author, submitted);
         capture(submitted.text);
@@ -6187,7 +6543,9 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
       return JSON.stringify({...extra.segments ? context : {question, request_context: context.request_context,
         ...(context.request_language_contract === 1 ? {request_language_contract: 1,
           request_language_instruction: context.request_language_instruction} : {})}, ...extra,
-        ...(job.grounded_authoring_contract === 1 ? {grounded_authoring_instruction: GROUNDED_AUTHORING_INSTRUCTION} : {})});
+        ...(job.grounded_authoring_contract === 1 ? {grounded_authoring_instruction: sourceContext.grounded_authoring_instruction
+          + (presentationVersion === 2 && (phase === "initial" || job.fresh_recovery?.mode === "full")
+            ? " After reading the packet, finish by calling docpin_submit_grounded_answer with the complete explanation in its blocks. Do not print the tool arguments as chat text." : "")} : {})});
     };
     phase = "initial";
     const compositionPrompt = composePrompt({
@@ -6214,6 +6572,7 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
         return body;
       }
       catch (error) {
+        if (error.message === "grounded_terminal_checkpoint_unverified") throw error;
         await owned(); await currentSource();
         job.author_completion_issues ??= [];
         job.author_completion_issues.push({phase, retained_terminal_text: false,
@@ -6223,17 +6582,21 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
     };
     const capture = (value, origin = "author", parent = null) => {
       const prior = job.bodies.at(-1);
-      if (prior?.text === value && prior.phase === phase) return;
-      if (prior?.text === value) origin = prior.origin;
+      // Two completed empty dispatches share a digest, but are distinct attempts.
+      const secondEmpty = value === "" && phase === "initial" && origin === "author"
+        && job.bodies.length === 1 && job.author_emission_recovery?.status === "dispatched";
+      if (prior?.text === value && prior.phase === phase && !secondEmpty) return;
+      if (prior?.text === value && (presentationVersion !== 2 || origin !== "revision")) origin = prior.origin;
       if (origin === "supported_subset" && prior && isSourceExcerpt(job, prior)) origin = "source_excerpt";
       const proposal = origin === "supported_subset" && job.bounded_terminal_deletion ? null
         : ["revision", "supported_subset", "blind_construction"].includes(origin) ? prior?.additional_context : pendingContext;
       job.bodies.push({text: value, phase, origin, sha256: hash(value),
+        ...capturedPresentation(job, value, origin, pendingGrounded),
         ...(job.grounded_authoring_contract === 1 ? {source_uses:
           job.fresh_recovery?.assembly?.sha256 === hash(value) && job.fresh_recovery.author_source_uses
             ? structuredClone(job.fresh_recovery.author_source_uses)
             : pendingGrounded?.sha256 === hash(value) ? structuredClone(pendingGrounded.source_uses)
-              : carryGroundedUses(prior, value)} : {}),
+              : carryGroundedUses(prior, value, presentationVersion)} : {}),
         ...(origin !== "source_excerpt" && proposal ? {additional_context: structuredClone(proposal)} : {}),
         ...(parent ? {parent_sha256: hash(parent)} : {})}); checkpoint();
     };
@@ -6245,7 +6608,10 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
       }
     }
     let answer = resumedBody?.text ?? await compose(compositionPrompt);
-    if (!job.bodies.length) capture(answer);
+    if (!job.bodies.length) {
+      if (job.bounded_answer_contract === 1 && !answer.trim()) answer = "";
+      capture(answer);
+    }
     if (job.bounded_answer_contract === 1 && !answer.trim() && !job.fresh_recovery) {
       let emission = job.author_emission_recovery;
       if (!emission) {
@@ -6260,11 +6626,12 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
         emission.status = "dispatched"; checkpoint();
         author.dispose(); phase = "initial"; author = await openAuthor(compositionTools);
         answer = await compose(compositionPrompt);
+        if (!answer.trim()) answer = "";
         capture(answer);
         emission.emitted_sha256 = hash(answer);
         emission.status = answer.trim() ? "complete" : "failed"; checkpoint();
-      } else if (emission.status === "dispatched") {
-        // An interrupted provider dispatch is spent; it cannot reopen on restart.
+      } else if (emission.status === "dispatched" && job.bodies.length === 1) {
+        // No second body was persisted before interruption. Never redispatch.
         emission.status = "failed"; checkpoint();
       }
     }
@@ -6275,8 +6642,17 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
         job.author_emission_recovery.status = emitted.text.trim() ? "complete" : "failed"; checkpoint();
       }
     }
-    const reviewSource = body => ({question, body, parts: segments(body), ledger, visuals, scopePlan,
-      ...groundedReviewContext(job, body),
+    if (!answer.trim() && job.author_emission_recovery?.status === "failed"
+      && !job.bounded_recovery && !job.fresh_recovery && !job.audits.length
+      && job.bodies.every(row => row.phase === "initial" && !row.text.trim())) {
+      // Both writing slots are spent. A source excerpt is not a reviewed answer.
+      await owned(); await currentSource();
+      assert.equal(hash(JSON.stringify({ledger, visuals})), frozenHash, "checkpoint_ledger_changed");
+      return await finish(retainedPublicAnswer(job)
+        || await sourceBoundary(job, ledger, api, "author_output_unavailable"));
+    }
+    const reviewSource = (body, priorAudit) => ({question, body, parts: segments(body), ledger, visuals, scopePlan,
+      ...evidenceBodyReviewContext(job, body, priorAudit),
       sourceReviewMode: job.source_review_contract ?? false,
       literalSourceReview: job.source_literal_contract === 1,
       mathNotationReview: job.math_notation_contract === 1,
@@ -6289,8 +6665,10 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
       proposedAdditionalContext: bodyAdditionalContext(job,
         job.bodies.findLast(item => item.text === body && item.sha256 === hash(body))),
       ...readingOptions});
+    let alreadyDispatched = null;
     const reviewRunner = async spec => {
       cancellation.signal.throwIfAborted();
+      if (alreadyDispatched?.has(spec.role)) throw new Error("reserved_reviewer_already_dispatched");
       const scoped = AbortSignal.any([cancellation.signal, spec.signal || cancellation.signal, AbortSignal.timeout(480000)]);
       scoped.throwIfAborted();
       try {
@@ -6316,6 +6694,18 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
         && row.answer_sha256 === hash(body)
         && row.input_sha256 === qualityInputs({...reviewSource(body), languageReview: true}).input_sha256
         && row.generation === (job.review_attempt_count || 0));
+    const currentReviewReceipt = body => {
+      if (!body.trim() || !job.audits.length) return null;
+      const bodyHash = hash(body);
+      const index = job.bodies.findLastIndex(item => item.text === body && item.sha256 === bodyHash);
+      const inputHash = qualityInputs({...reviewSource(body), languageReview: true}).input_sha256;
+      const relink = job.citation_relink;
+      return job.audits.findLast(row => row.answer_sha256 === bodyHash && row.input_sha256 === inputHash
+        && (presentationVersion !== 2 || row.presentation_body_index === index)
+        && row.ledger_sha256 === frozenHash && isDeepStrictEqual(row.request_binding, programBinding(job))
+        && (!["reserved", "dispatched"].includes(relink?.status) || !relink.generation || row.generation === relink.generation)
+        && (job.bounded_terminal_deletion?.candidate.sha256 !== bodyHash || row.generation === 3));
+    };
     const auditOnce = async body => {
       const deletion = validateBoundedTerminalDeletion(job);
       const deletionReview = deletion?.candidate.sha256 === hash(body) ? deletion : null;
@@ -6341,7 +6731,13 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
       const projectionGeneration = projection?.candidate.sha256 === hash(body) ? projection.generation : null;
       if (projectionGeneration && projection.status === "reserved") projection.status = "reviewing";
       const protocolRetry = job.bounded_answer_contract === 1 && pendingProtocolRetry(body);
+      // A corrected presentation is a distinct submission even if the author emitted identical text.
+      const slot = job.bounded_recovery;
+      const correctionGeneration = presentationVersion === 2 && slot?.kind === "content"
+        && slot.status === "dispatched" && job.bodies.at(-1)?.phase === "fresh_recovery"
+        && job.bodies.at(-1).text === body ? (slot.base_review_generation ?? 1) + 1 : null;
       const requiredGeneration = (deletionReview ? 3 : null) ?? (protocolRetry ? protocolRetry.generation + 1 : null)
+        ?? correctionGeneration
         ?? (job.bounded_answer_contract === 1 && job.bounded_recovery?.kind === "review" ? 2 : null)
         ?? relink?.generation ?? projectionGeneration
         ?? (reconstruction?.assembly?.sha256 === hash(body) && reconstruction.final_review_generation
@@ -6382,6 +6778,8 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
           componentProgress(component);
         }}));
       job.audits.push({value: result.submission, generation: result.generation,
+        ...(presentationVersion === 2 ? {presentation_body_index: job.bodies.findLastIndex(row =>
+          row.text === body && row.sha256 === hash(body))} : {}),
         request_binding: programBinding(job),
         answer_sha256: hash(body), ledger_sha256: hash(JSON.stringify({ledger, visuals})),
         ...(proposedAdditionalContext.length ? {proposed_additional_context: structuredClone(proposedAdditionalContext),
@@ -6442,14 +6840,7 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
     const assess = async body => {
       if (!body.trim()) return null;
       if (job.bounded_answer_contract === 1) {
-        const relinkGeneration = ["reserved", "dispatched"].includes(job.citation_relink?.status)
-          ? job.citation_relink.generation : null;
-        const inputHash = qualityInputs({...reviewSource(body), languageReview: true}).input_sha256;
-        const receipt = job.audits.findLast(row => row.answer_sha256 === hash(body)
-          && row.input_sha256 === inputHash && row.ledger_sha256 === frozenHash
-          && (!relinkGeneration || row.generation === relinkGeneration)
-          && (job.bounded_terminal_deletion?.candidate.sha256 !== hash(body) || row.generation === 3)
-          && isDeepStrictEqual(row.request_binding, programBinding(job)));
+        const receipt = currentReviewReceipt(body);
         if (receipt) return receipt.value;
       }
       try {return await audit(body);}
@@ -6480,11 +6871,7 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
     // The base audit scopes edits only. The assembled body always receives its own fresh review.
     const recoveringReview = job.fresh_recovery?.mode === "review_only"
       || !job.fresh_recovery && Boolean(invalidLocalReview(job, answer));
-    let reviewed = job.bounded_answer_contract === 1 ? job.audits.findLast(item =>
-      item.answer_sha256 === hash(answer)
-      && item.input_sha256 === qualityInputs({...reviewSource(answer), languageReview: true}).input_sha256
-      && item.ledger_sha256 === frozenHash
-      && isDeepStrictEqual(item.request_binding, programBinding(job)))?.value
+    let reviewed = job.bounded_answer_contract === 1 ? currentReviewReceipt(answer)?.value
         || (!job.review_attempt_count || pendingProtocolRetry(answer) ? await assess(answer) : null)
       : [2, 3].includes(reconstructionState?.version) ? job.audits.findLast(item =>
       item.answer_sha256 === hash(answer) && item.input_sha256 === qualityInputs({...reviewSource(answer), languageReview: true}).input_sha256
@@ -6503,6 +6890,7 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
       if (!answer.trim()) return null;
       const findings = reviewFindingGuidance({ctx, thinkingLevel: settings.modes.evidence.review,
         question, body: answer, parts: segments(answer), ledger, visuals, scopePlan,
+        ...(job.answer_presentation_version === 2 ? evidenceBodyReviewContext(job, answer) : {}),
         authority: extension.acceptedAuthorityAudits(), closure: job.closure,
         observedEvidenceIds: observedPaperIds, observedVisualIds, sourceIdentity, derivationReview: true,
         sourceReviewMode: job.source_review_contract ?? false,
@@ -6601,7 +6989,8 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
       if (resumeRepair || scopedRepair || !recoveryState().needsAnswer && freshRecoveryKind(answer, reviewed) === "monotone") {
         const receipt = resumeRepair ? priorRepairAudit : job.audits.findLast(item =>
           item.answer_sha256 === hash(answer) && item.value === reviewed);
-        const reviewContext = qualityInputs({...reviewSource(answer), languageReview: true}).base;
+        const reviewContext = qualityInputs({...reviewSource(answer, resumeRepair ? priorRepairAudit : undefined),
+          languageReview: true}).base;
         const repair = scopedRepair || monotoneRecoveryPlan(answer, reviewed, receipt, job.quality_components, sourceContext,
           {reviewContext, preserveReviewedPositive: job.source_review_contract === 2});
         if (!repair) {
@@ -6728,9 +7117,19 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
         // Restore a persisted scoped proposal without repeating its author call.
         if (slot.kind === "content" && pendingMonotoneRecovery(job)) await recoverAuthor();
         else if (slot.kind === "content" && answer.trim()
-          && job.bodies.at(-1)?.phase === "fresh_recovery" && !reviewed
-          && (job.review_attempt_count || 0) < (job.review_transport_recovery_used ? 3 : 2))
-          reviewed = await assess(answer);
+          && job.bodies.at(-1)?.phase === "fresh_recovery" && !reviewed) {
+          const attempt = job.review_attempt_count || 0;
+          const lastAuthor = job.calls.findLastIndex(row => row.stage === "fresh_recovery");
+          if (presentationVersion === 2 && attempt === (slot.base_review_generation ?? 1) + 1
+            && lastAuthor >= 0 && !job.review_issues?.some(row => row.generation === attempt)) {
+            // Finish the reserved generation. An uncertain provider dispatch is spent;
+            // validated receipts can still be assembled, and an unstarted role can run.
+            alreadyDispatched = new Set(job.calls.slice(lastAuthor + 1).map(row => row.stage));
+            try {reviewed = await assess(answer);}
+            catch (error) {if (error.message !== "reserved_reviewer_already_dispatched") throw error;}
+            finally {alreadyDispatched = null;}
+          } else if (attempt < (job.review_transport_recovery_used ? 3 : 2)) reviewed = await assess(answer);
+        }
         if (slot.kind === "content" && reviewed && job.bodies.at(-1)?.phase === "fresh_recovery")
           job.fresh_recovery.status = "reviewed";
         slot.status = slot.kind === "content" ? job.fresh_recovery?.status === "reviewed" ? "complete" : "failed"
@@ -7275,7 +7674,9 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
     if (job.reviewed_content_retention && !job.prepared_payload) delete job.reviewed_content_retention;
     job.error = /^[a-z][a-z0-9_]{0,120}$/.test(error?.message || "") ? error.message : error?.name || "candidate_error";
     checkpoint();
-    if (!ctx || job.source_integrity_lost || cancellation.signal.aborted
+    if (!ctx || job.source_integrity_lost || job.claim_lost || job.binding_lost || cancellation.signal.aborted
+      || error.message === "grounded_terminal_checkpoint_unverified"
+      || /^(?:author_emission_recovery_binding_invalid|checkpoint_ledger_changed)(?:\s|$)/.test(error.message)
       || /^bounded_terminal_deletion_/.test(error.message)
       || /^bounded_(?:answer_contract|recovery_binding)_invalid(?:\s|$)/.test(error.message)
       || /^public_working_(?:binding|body|range)_invalid(?:\s|$)/.test(error.message)
@@ -7284,7 +7685,8 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
     const reviewedPair = retainedReviewedDelivery(job, ledger, visuals);
     if (reviewedPair) return await finish(reviewedPair);
     const lastAudit = job.audits.at(-1);
-    const reviewedBodyIndex = lastAudit && job.bodies.findLastIndex(body => body.sha256 === lastAudit.answer_sha256);
+    const reviewedBodyIndex = lastAudit && (job.answer_presentation_version === 2 ? lastAudit.presentation_body_index
+      : job.bodies.findLastIndex(body => body.sha256 === lastAudit.answer_sha256));
     if (reviewedBodyIndex >= 0 && job.frozen_sha256 === hash(JSON.stringify({ledger, visuals}))) {
       const candidate = {...job, visuals, delivery_body_index: reviewedBodyIndex,
         delivery_audit_index: job.audits.length - 1};
@@ -7301,7 +7703,8 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
       try {
         const statementContent = reviewedStatementContentDelivery(job, ledger);
         if (statementContent) return await finish(statementContent);
-        const retained = retainedPublicAnswer({...job, ledger, visuals});
+        // The retained record index must reach the same checkpoint as its draft.
+        const retained = retainedPublicAnswer(job);
         if (retained) return await finish(retained);
         return await finish(await sourceBoundary({...job, visuals}, ledger, api));
       }
