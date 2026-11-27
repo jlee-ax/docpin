@@ -3,8 +3,12 @@
 Prior app validation and this release's distribution checks are separate. No
 universal installation success or error-free model output is claimed.
 
-For the unpublished 0.1.33 candidate, see the [candidate's checks and limits](RELEASE-0.1.33.md).
-The historical results below are not evidence of an installed 0.1.33 test.
+For the unpublished 0.1.33 candidate, native macOS fresh and upgrade runs
+completed on explicitly provisioned test networks after default startup failed.
+Windows results cover portable scripted controls only, not native installation
+or live answers. The [candidate's checks and limits](RELEASE-0.1.33.md) distinguish
+restart and rollback preservation, source display, and independent answer review.
+The historical results below do not qualify the candidate.
 
 ## Runtime Baseline
 

@@ -25,8 +25,9 @@ the passage rather than assume it is true. Extracts, errors and legacy records
 do not acquire new authority or recommendations. Generating no suggestion is a
 valid result. Selecting a suggestion does not submit a question.
 
-This candidate does not include changes to Foundations selection, review input
-compression, model-call budgets or review optimization experiments.
+Foundations selection and approval policy are unchanged. This candidate does
+not change model-call budgets or include review input compression or other
+review optimization experiments.
 
 ## Package identity
 
@@ -75,8 +76,52 @@ quote; commentary absent from both did not. The checks also covered the table
 cells, grouped citation details and navigation to the precise PDF region.
 Both replays used synthetic responses, not an installed service.
 
-Local results are not installed macOS or Windows results. Release sign-off
-still requires each installed package to reopen archived answers and complete
-a new question through final display, with equations, table cell contents and
-source navigation checked. No live-model quality, CodeQL, marketplace approval
-or publication outcome is claimed by this packaging report.
+## Platform checks
+
+**Apple Silicon macOS.** The fresh install and the update from v0.1.21 both
+installed the candidate files, but neither first launch reached the app: the
+host's default Docker network address pools were exhausted. In a separate run
+with explicitly provisioned QA network bridges, the unmodified package completed
+one new Evidence question on each path. Each real-provider answer was independently
+reviewed as sufficient. After a native restart, the same body and review were
+read back; the math, table cells, quoted passage and navigation to its PDF
+location were verified again. This does not establish default-network startup.
+
+Two legacy checks have narrower results:
+
+- **Nonmatching PDF:** The seeded v0.1.21 archive stayed byte-identical on
+  upgrade. Its saved quote matched the evidence record but was absent from the
+  PDF. The table, code, math and last-cell citation reopened before and after
+  restart, with **Unverified excerpt**, not **Direct source**. The original
+  direct-quote expectation failed both times; this is a negative control, not
+  a passing legacy citation with a matching PDF.
+- **Rollback:** After returning to v0.1.21, the pre-existing archives were
+  byte-identical and the older app returned the original answer body and review
+  trace. This verifies storage preservation, not the older viewer's rendering
+  of new markup. A positive native reopen of a legacy answer with a matching
+  PDF is not claimed here.
+
+**Windows x64.** On an existing standard private CI runner, the portable app
+reopened a synthetic answer written by v0.1.21, displayed a scripted worker
+answer to a new question submitted in the browser, and preserved math, table
+cells and the exact citation after restart. The runner had a Windows-container
+engine, not the Linux-container backend required by the native app. Native
+fresh install and upgrade were not run; neither was a live-provider answer.
+
+## Review and follow-up
+
+On a separate managed QA installation, two real-provider answers to synthetic
+questions were delivered. Neither earned a sufficient verdict:
+
+| Outcome | What was verified | Further research |
+| --- | --- | --- |
+| Partially supported answer retained | The calculation, table and exact PDF passage displayed correctly. The archive and reader agreed: no approval for the whole answer. | Unavailable for this retained answer. |
+| Independently reviewed, limited answer | The review accepted the cited support but not fulfillment of the request. The prepared verdict, stored body and verified citation survived restart. | Closed with no suggestions (`empty`). |
+
+Separately, one real recommendation call on an eligible synthetic unreviewed
+draft returned one answer-anchored verification question (`ready`). It reopened
+unchanged, without another foreground review or a change to the answer's verdict.
+That check does not imply that every eligible answer should receive a suggestion.
+
+Public release remains on hold. These observations do not establish native
+Windows compatibility, general model quality or marketplace approval.
