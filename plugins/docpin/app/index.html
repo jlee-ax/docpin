@@ -8661,8 +8661,7 @@
     let chatTurns = [];
     let chatCopyFeedbackState = null;
     let chatRevisionDraft = null;
-    let researchSuggestionSelection = null;
-    let researchSuggestionChoosing = false;
+    let composerEditVersion = 0;
     let revisionSubmitting = false;
     const citationReads = new Map();
     let historyOpenQueue = Promise.resolve();
@@ -10584,11 +10583,17 @@
     }
 
     function researchSuggestionEligible(turn) {
-      return turn && turn.role === "assistant" && !turn.kind && !turn.versionView
+      return turn && turn.role === "assistant" && !turn.kind && !turn.versionView && !turn.versionLoading
         && turn.researchSuggestions?.request_id === turn.requestId && turn.suggestionAnswer === turn.text
         && turn.chatMode === "evidence" && chatMode === "evidence" && !activeStatusRequestId
         && !isSubmitting && !isOpeningSource && !arxivPreviewState.active && !isStoppingResponse && !chatRevisionDraft && !revisionSubmitting
         && turn.requestId === chatTurns.findLast(item => item.role === "user" && item.requestId)?.requestId;
+    }
+
+    function matchesResearchSuggestion(current, proposal, question) {
+      return current?.status === "ready" && current.request_id === proposal.request_id && current.source_id === proposal.source_id
+        && current.answer_sha256 === proposal.answer_sha256 && current.context_sha256 === proposal.context_sha256
+        && current.policy_version === proposal.policy_version && current.items?.some(item => item.question === question);
     }
 
     async function currentResearchSuggestion(turn, question, proposal) {
@@ -10599,47 +10604,37 @@
       try {
         result = await apiJson(`/api/research-suggestions?request_id=${encodeURIComponent(turn.requestId)}`, {signal: controller.signal});
       } finally { clearTimeout(timeout); }
-      if (!chatTurns.includes(turn) || turn.text !== answer || turn.kind || turn.versionView
+      if (!chatTurns.includes(turn) || turn.text !== answer || turn.suggestionAnswer !== answer
+        || turn.kind || turn.versionView || turn.versionLoading || !matchesResearchSuggestion(turn.researchSuggestions, proposal, question)
         || currentSource?.source_id !== sourceId || sourceId !== proposal.source_id || chatMode !== "evidence"
-        || isOpeningSource || chatRevisionDraft || revisionSubmitting
+        || isOpeningSource || arxivPreviewState.active || isStoppingResponse || activeStatusRequestId || chatRevisionDraft || revisionSubmitting
         || turn.requestId !== chatTurns.findLast(item => item.role === "user" && item.requestId)?.requestId
-        || result.status !== "ready" || result.request_id !== turn.requestId || result.source_id !== sourceId
-        || result.answer_sha256 !== proposal.answer_sha256 || result.context_sha256 !== proposal.context_sha256
-        || result.policy_version !== proposal.policy_version || !result.items?.some(item => item.question === question)) {
+        || proposal.request_id !== turn.requestId || !matchesResearchSuggestion(result, proposal, question)) {
         throw new Error("This suggestion has changed. Refresh the answer before using it.");
       }
-      return result;
     }
 
-    async function chooseResearchSuggestion(turnId, question, confirmed = false) {
-      const turn = chatTurns.find(item => item.id === turnId);
-      if (researchSuggestionChoosing || !researchSuggestionEligible(turn) || turn.researchSuggestions?.source_id !== currentSource?.source_id
-        || !turn.researchSuggestions.items.some(item => item.question === question)) return;
-      const draft = turn.suggestionDraft;
-      if (hasTypedTask() && !(confirmed && draft?.question === question
-        && draft.input === chatInput.value && draft.task === taskInput.value)) {
-        turn.suggestionDraft = {question, input: chatInput.value, task: taskInput.value};
-        const top = chatMessages.scrollTop;
-        renderChatTurns(); chatMessages.scrollTop = top;
-        chatMessages.querySelector(`[data-turn-id="${CSS.escape(turnId)}"] .chat-research-replace button`)?.focus({preventScroll: true});
+    function sameComposerDraft(draft) {
+      return draft.version === composerEditVersion && draft.input === chatInput.value && draft.task === taskInput.value;
+    }
+
+    function chooseResearchSuggestion(turn, question, proposal, confirmation = null) {
+      if (!chatTurns.includes(turn) || !researchSuggestionEligible(turn) || proposal.source_id !== currentSource?.source_id
+        || !matchesResearchSuggestion(turn.researchSuggestions, proposal, question)) return;
+      if (confirmation && (turn.suggestionDraft !== confirmation || !matchesResearchSuggestion(proposal, confirmation.proposal, question)
+        || confirmation.question !== question || !sameComposerDraft(confirmation))) {
+        setStatus("Your draft or suggestion changed. Select the question again.", "warning");
         return;
       }
-      researchSuggestionChoosing = true;
-      const input = chatInput.value, task = taskInput.value;
-      try {
-        const proposal = await currentResearchSuggestion(turn, question, turn.researchSuggestions);
-        if (!researchSuggestionEligible(turn) || chatInput.value !== input || taskInput.value !== task) return;
-        turn.suggestionDraft = null;
-        chatInput.value = question;
-        taskInput.value = "";
-        researchSuggestionSelection = {turnId, question, proposal};
+      const draft = confirmation || {question, proposal, input: chatInput.value, task: taskInput.value, version: composerEditVersion};
+      if ((draft.input || draft.task) && !confirmation) {
+        turn.suggestionDraft = draft;
         const top = chatMessages.scrollTop;
         renderChatTurns(); chatMessages.scrollTop = top;
-        syncChatComposerState();
-        chatInput.focus({preventScroll: true});
-        chatInput.setSelectionRange(question.length, question.length);
-      } catch (error) { setStatus(error.message, "error"); }
-      finally { researchSuggestionChoosing = false; }
+        chatMessages.querySelector(`[data-turn-id="${CSS.escape(turn.id)}"] .chat-research-replace button`)?.focus({preventScroll: true});
+        return;
+      }
+      return submitInlineRequest({turn, question, proposal, draft, modeTransition: chatModeTransition});
     }
 
     function renderResearchSuggestions(parent, turn) {
@@ -10675,22 +10670,23 @@
           button.append(reason);
         }
         button.dataset.pending = String(turn.suggestionDraft?.question === item.question);
-        button.dataset.tooltip = "Use this research question";
-        button.setAttribute("aria-label", `Use research question: ${item.question}`
+        button.dataset.tooltip = "Send this research question";
+        button.setAttribute("aria-label", `Send research question: ${item.question}`
           + (typeof item.reason === "string" && item.reason ? `. ${item.reason}` : ""));
-        button.addEventListener("click", () => chooseResearchSuggestion(turn.id, item.question));
+        button.addEventListener("click", () => chooseResearchSuggestion(turn, item.question, proposal));
         row.append(button); list.append(row);
       }
       section.append(title, list);
-      if (turn.suggestionDraft) {
+      const draft = turn.suggestionDraft;
+      if (draft && matchesResearchSuggestion(proposal, draft.proposal, draft.question)) {
         const commands = document.createElement("div"); commands.className = "chat-research-replace";
         const prompt = document.createElement("span"); prompt.textContent = "Replace your draft?";
         commands.append(prompt);
-        for (const label of ["Replace draft", "Cancel"]) {
+        for (const label of ["Replace and send", "Cancel"]) {
           const button = document.createElement("button"); button.type = "button"; button.textContent = label;
           button.addEventListener("click", () => {
-            if (label === "Replace draft") chooseResearchSuggestion(turn.id, turn.suggestionDraft.question, true);
-            else {
+            if (label === "Replace and send") chooseResearchSuggestion(turn, draft.question, proposal, draft);
+            else if (!isSubmitting && turn.suggestionDraft === draft) {
               turn.suggestionDraft = null;
               const top = chatMessages.scrollTop; renderChatTurns(); chatMessages.scrollTop = top;
               chatInput.focus({preventScroll: true});
@@ -20005,7 +20001,7 @@
       return null;
     }
 
-    async function submitInlineRequest() {
+    async function submitInlineRequest(suggestion = null) {
       if (isSubmitting || chatRevisionDraft || revisionSubmitting) return;
       if (activeStatusRequestId && activeStatusRequestId !== "submitting") {
         setStatus("Finish or stop the current response before sending another.", "warning");
@@ -20031,24 +20027,18 @@
         return;
       }
       if (chatMode !== "history") syncWindowSelection();
-      if ((chatMode === "history" || !hasActiveSelection()) && !hasTypedTask()) {
+      if (!suggestion && (chatMode === "history" || !hasActiveSelection()) && !hasTypedTask()) {
         setStatus("Ask a question or select text/area first.", "warning");
         return;
       }
       isSubmitting = true;
-      activeStatusRequestId = "submitting";
-      terminalStatusRequestId = "";
+      if (!suggestion) {
+        activeStatusRequestId = "submitting";
+        terminalStatusRequestId = "";
+      }
       syncChatComposerState();
       let assistantTurnId = "";
       try {
-        if (researchSuggestionSelection && taskText() === researchSuggestionSelection.question) {
-          const selected = researchSuggestionSelection;
-          const turn = chatTurns.find(item => item.id === selected.turnId);
-          if (!turn) throw new Error("The answer for this suggestion is no longer available.");
-          await currentResearchSuggestion(turn, selected.question, selected.proposal);
-          if (taskText() !== selected.question) throw new Error("Your draft changed before it was sent.");
-        }
-        researchSuggestionSelection = null;
         const historyRequest = chatMode === "history";
         if (!historyRequest && chatMode === "quick" && pdfPageWindow) {
           const sourceId = currentSource?.source_id;
@@ -20068,6 +20058,12 @@
         const imageCapture = !historyRequest && shouldIncludeSelectionImages()
           ? await captureSelectionImages()
           : { images: [], reason: null };
+        if (suggestion) {
+          await currentResearchSuggestion(suggestion.turn, suggestion.question, suggestion.proposal);
+          if (!sameComposerDraft(suggestion.draft) || chatModeTransition !== suggestion.modeTransition) {
+            throw new Error("Your draft or research view changed. The question was not sent.");
+          }
+        }
         const contextPages = historyRequest ? [] : pageContext();
         const selectedText = historyRequest ? "" : requestSelectedText(contextPages);
         const payload = historyRequest ? {
@@ -20094,7 +20090,7 @@
         } : {
           version: 1,
           created_at: new Date().toISOString(),
-          task: taskText(),
+          task: suggestion ? suggestion.question : taskText(),
           selected_text: selectedText,
           selection_kind: activeSelection.kind || "text",
           selected_pages: currentSource.source_type === "pdf" ? requestPages() : [],
@@ -20114,6 +20110,24 @@
           selected_images: imageCapture.images,
           image_unavailable_reason: imageCapture.reason
         };
+        const send = () => apiJson("/api/request", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        let accepted;
+        if (suggestion) {
+          const {request_id, answer_sha256, context_sha256, policy_version} = suggestion.proposal;
+          payload.research_suggestion = {request_id, answer_sha256, context_sha256, policy_version};
+          // A stale suggestion must not appear as a sent turn or consume its confirmed draft.
+          accepted = await send();
+          if (!accepted?.request_id) throw new Error("Request confirmation is unavailable. Refresh the conversation.");
+          if (currentSource?.source_id !== payload.source_id || !chatTurns.some(t => t.id === suggestion.turn.id)
+            || (activeStatusRequestId && activeStatusRequestId !== accepted.request_id)) return;
+          if (chatTurns.some(t => t.requestId === accepted.request_id)) return;
+          suggestion.turn.suggestionDraft = null;
+          terminalStatusRequestId = "";
+        }
         const imagePreviews = imageCapture.images.map((image) => ({
           src: image.data_url,
           width: image.width,
@@ -20124,28 +20138,26 @@
           contextCards: contextCardsForPayload(payload),
           imagePreviews
         });
-        const pendingText = chatMode === "history"
+        const pendingText = payload.chat_mode === "history"
           ? "Tracing verified knowledge"
-          : (chatMode === "evidence" ? "Preparing evidence answer" : "Preparing quick answer");
-        const pendingKind = chatMode === "history" ? "history_mode" : (chatMode === "evidence" ? "evidence_mode" : "quick_mode");
-        const pendingTitle = chatMode === "history" ? "History mode" : (chatMode === "evidence" ? "Evidence mode" : "Quick mode");
-        const pendingDetail = chatMode === "history"
+          : (payload.chat_mode === "evidence" ? "Preparing evidence answer" : "Preparing quick answer");
+        const pendingKind = payload.chat_mode === "history" ? "history_mode" : (payload.chat_mode === "evidence" ? "evidence_mode" : "quick_mode");
+        const pendingTitle = payload.chat_mode === "history" ? "History mode" : (payload.chat_mode === "evidence" ? "Evidence mode" : "Quick mode");
+        const pendingDetail = payload.chat_mode === "history"
           ? "Following knowledge relations to exact source evidence"
-          : (chatMode === "evidence" ? "Preparing structured evidence request" : "Sending a quick request");
+          : (payload.chat_mode === "evidence" ? "Preparing structured evidence request" : "Sending a quick request");
         assistantTurnId = appendChatTurn("assistant", pendingText, "pending", {
           chatMode: payload.chat_mode,
           activityEvents: [{ kind: pendingKind, title: pendingTitle, status: "active", text: pendingDetail }]
         });
-        chatInput.value = "";
-        taskInput.value = "";
+        if (!suggestion || sameComposerDraft(suggestion.draft)) {
+          chatInput.value = "";
+          taskInput.value = "";
+        }
         autosizeChatComposer();
         syncChatComposerState();
         setStatus(pendingText, "active");
-        const result = await apiJson("/api/request", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
+        const result = suggestion ? accepted : await send();
         if (!chatTurns.some(turn => turn.id === assistantTurnId)) return;
         activeStatusRequestId = result.request_id;
         if (viewerRequest) {
@@ -20169,6 +20181,10 @@
           }
         });
       } catch (error) {
+        if (suggestion && !assistantTurnId) {
+          if (currentSource?.source_id === suggestion.proposal.source_id && !activeStatusRequestId) setStatus(error.message, "warning");
+          return;
+        }
         if (assistantTurnId && !chatTurns.some(turn => turn.id === assistantTurnId)) return;
         if (assistantTurnId) {
           updateChatTurn(assistantTurnId, { text: error.message, kind: "error", waitingCompanionVisible: false });
@@ -20530,6 +20546,7 @@
     document.querySelector("#zoomOut").addEventListener("click", () => changeZoom(-0.1).catch((error) => setStatus(error.message, "error")));
     document.querySelector("#zoomIn").addEventListener("click", () => changeZoom(0.1).catch((error) => setStatus(error.message, "error")));
     chatSend.addEventListener("click", () => {
+      if (isSubmitting) return;
       if (chatSend.dataset.action === "stop") {
         stopActiveResponse().catch((error) => setStatus(error.message, "error"));
         return;
@@ -20903,6 +20920,7 @@
     chatInput.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" || event.isComposing || event.shiftKey) return;
       event.preventDefault();
+      if (isSubmitting) return;
       if (!hasActiveSelection() && !chatInput.value.trim()) {
         setStatus("Ask a question or select text/area first.", "warning");
         return;
@@ -20911,10 +20929,10 @@
       submitInlineRequest().catch((error) => setStatus(error.message, "error"));
     });
     chatInput.addEventListener("input", () => {
-      researchSuggestionSelection = null;
+      composerEditVersion += 1;
       syncChatComposerState();
     });
-    taskInput.addEventListener("input", () => { researchSuggestionSelection = null; });
+    taskInput.addEventListener("input", () => { composerEditVersion += 1; });
     taskInput.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" || event.isComposing) return;
       event.preventDefault();
