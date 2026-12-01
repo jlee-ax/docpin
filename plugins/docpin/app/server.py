@@ -11144,6 +11144,19 @@ def suggestion_state(config: AppConfig, request_id: str) -> JsonObject:
                        **({"focus": item["focus"]} if context.get("policy_version") == 2 else {})} for item in items]}
 
 
+def require_current_suggestion(config: AppConfig, binding: JsonObject, payload: JsonObject) -> None:
+    required = {"request_id", "answer_sha256"}
+    if (set(binding) not in (required, required | {"policy_version", "context_sha256"})
+            or not isinstance(binding.get("request_id"), str) or not REQUEST_ID_RE.fullmatch(binding["request_id"])
+            or explicit_chat_mode(payload) != "evidence"):
+        raise AppError(HTTPStatus.BAD_REQUEST, "Research suggestion binding is invalid.")
+    current = suggestion_state(config, binding["request_id"])
+    expected = {key: current[key] for key in (*required, "policy_version", "context_sha256") if key in current}
+    if (current["status"] != "ready" or binding != expected or payload["source_id"] != current["source_id"]
+            or not any(item["question"] == payload["task"] for item in current["items"])):
+        raise AppError(HTTPStatus.CONFLICT, "This suggestion is no longer current. Refresh the answer.")
+
+
 def update_research_suggestions(config: AppConfig, data: JsonObject) -> JsonObject:
     action = data.get("action")
     required = {"action"} if action == "claim" else {"action", "request_id", "lease_id"}
@@ -15991,10 +16004,13 @@ class ViewerHandler(BaseHTTPRequestHandler):
 
     def receive_request(self) -> None:
         data = self.read_json_body()
+        if "research_suggestion" in data and not isinstance(data["research_suggestion"], dict):
+            raise AppError(HTTPStatus.BAD_REQUEST, "Research suggestion binding is invalid.")
+        suggestion = data.pop("research_suggestion", None)
         payload = validate_request_record(data)
         validate_history_request_state(self.config, payload)
         thread_active = thread_chat_enabled(self.config) and explicit_chat_mode(payload) not in {"evidence", "history"}
-        self._receive_request_payload(payload, thread_active)
+        self._receive_request_payload(payload, thread_active, suggestion=suggestion)
 
     def viewer_action_record(self, request_id: str) -> JsonObject:
         record = read_json_file(request_archive_path_for_id(self.config, request_id))
@@ -16101,7 +16117,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
             self._receive_request_payload(payload, thread_active, retry_of=request_id,
                                           revision_parent=record, revision_action="regenerate", operation_id=uuid.uuid4().hex)
 
-    def _receive_request_payload(self, payload: JsonObject, thread_active: bool, retry_of: str | None = None, *, revision_parent: JsonObject | None = None, revision_action: str = "", operation_id: str = "") -> None:
+    def _receive_request_payload(self, payload: JsonObject, thread_active: bool, retry_of: str | None = None, *, revision_parent: JsonObject | None = None, revision_action: str = "", operation_id: str = "", suggestion: JsonObject | None = None) -> None:
         settings_snapshot = None if thread_active else self.server.agent_settings.snapshot()
         payload = payload_with_paper_agent_context(self.config, payload)
         request_id = source_id()
@@ -16142,6 +16158,9 @@ class ViewerHandler(BaseHTTPRequestHandler):
             record["worker"] = "codex-thread-chat"
         with REQUEST_QUEUE_LOCK:
             recover_chat_transition(self.config)
+            # Check and advance the same chat head under one lock, including clicks from different tabs.
+            if suggestion is not None:
+                require_current_suggestion(self.config, suggestion, payload)
             latest = read_json_file(self.config.latest_request_path)
             latest_id = latest.get("request_id") if latest is not None else None
             parent_id = str(revision_parent["request_id"]) if revision_parent is not None else (latest_id or "")

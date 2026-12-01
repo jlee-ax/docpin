@@ -2,6 +2,13 @@
 
 [한국어](CHANGELOG.ko.md)
 
+## 0.1.38 - Local Candidate
+
+- Select a **Further research** question to send it once in Evidence mode.
+  With an unsent draft, choose **Replace and send** or **Cancel**. The draft
+  stays intact if the recommendation expires or the send fails. A question
+  selected against an older answer cannot replace a newer request.
+
 ## 0.1.37 - 2026-11-27
 
 - New Evidence and History answers can distinguish prose, code, equations and

@@ -87,8 +87,8 @@
     "extensions/spine-execution-gate.js": "f672892930753c6eda24ed4a63a5c2de06b1177176e5d68668789d0ce2031032",
     "extensions/statement-content-retention.js": "f7b162fac85757812f34a69d285a86d38239becc15ea2f22262fabf61b212e5b",
     "extensions/visual-chart-calibration.js": "682333921138bf23699cd4ae2a48f0a6d9b54cf598857bc741c513453a2afb9b",
-    "index.html": "d621fee265602a0c3b82a159d0d41418f49de043aedcc15c7909cf08df48da9e",
-    "package.json": "1da69dc18d5462cb56bdd41dbae72b740adb8476f2861c3e43ec68e64be06741",
+    "index.html": "60b304b619d0a30ee1a0b8a898db5bf6fb517688e37c4087026e5d9948ad501b",
+    "package.json": "0e34919c0598f7cf753efd465addcedc59ee4c69cf6103ac17b64c1a2266dec2",
     "paper_agent/__init__.py": "8e34e971ecb63d02e923a3b9696577021b86a404fb90fb86a78cc779c5d3598f",
     "paper_agent/annotations.py": "7305bf156ad5a33b1378c73ced121b5915535ef5351fe118f4367151a6ce9a8e",
     "paper_agent/chunking.py": "c0a20fcef6dcdb6845b9afddd0fd7d955b2b90bdb3faa7418aa3b8a46854730a",
@@ -116,7 +116,7 @@
     "paper_agent/history_relation_input_epoch.py": "57b30cdebbca345cba08ff2de64ac65f3204c471a94b61dbdf2115d01848a45d",
     "paper_agent/history_relation_store.py": "a5bcac85331b7cfa7273603b7b23f96bbd329b42856ada08c8b713b9dd346e70",
     "paper_agent/history_relation_streams.py": "d9d8e7c3d2f5b5fc6c4be82dc15cb4b39314f3cdc3af5fdb5440dd1e462e4d43",
-    "paper_agent/history_release.json": "74a27f7664b9e34c8d212be1f4b9bcb4c6ab93f45839dba232b60704cb060e82",
+    "paper_agent/history_release.json": "ee55cc828f365f51086958b59ca7ddeb9d78b609b6bcdebe724f157943d5d9c7",
     "paper_agent/history_retention.py": "be96285b1346c7dd127ede9bd0cadde9f94818281ed506f7262d10690df5a79f",
     "paper_agent/history_semantic_epoch.py": "ff2a9d2b4cc737220c9d44c23fc4f9d8da3bfae38437cb09e9e38b1905f23ffb",
     "paper_agent/history_sqlite.py": "ef2e416f668f257b2920654654bf56f3fbc8e6e8fed146bfc111ec4ef1df5c66",
@@ -204,7 +204,7 @@
     "scripts/run_local.py": "34c221ace5a8a27a3b246f302208a318e5c82066ca43abaeade333f5eee866c8",
     "scripts/windows_process.py": "53db5ee414caad571ef15a98e929f13b423a667f7495f0d58dcb5e7722cb9eed",
     "searxng/settings.yml": "f17d069276dfeb4cd2ff665e5293db3d9d10314405c54ca398beeb49d0ffc05c",
-    "server.py": "0644adcafebce6f7226facefd451d963e4ada7905581dbfafaeb4d407f773f44",
+    "server.py": "8b5318fe7f7495aabdd45d35bbc59b3a884dda63eb6cdb891e9a23aef5234b66",
     "skills/paper-research-companion/SKILL.md": "f9234aa87a9922553de1e3940bd53b88a8edf4df82c1cb5ae6619a783db2a08e",
     "vendor/border-beam/LICENSE": "915a283980628a0ca9e7b423ebafc6f3a0fa1e630ff17d34e59034808d92011c",
     "vendor/border-beam/README.md": "accc3df086f127310c1a46ede76f5dff2bbeabaf43bb20860f0507eec2d144f4",
@@ -250,9 +250,9 @@
     "vendor/pdfjs/pdf.worker.min.mjs": "1baa1844c89c80a5b2797c916e75ab29254be46d8e9cb53cb6364d7aad84be36",
     "vendor/thinking-orbs/LICENSE": "915a283980628a0ca9e7b423ebafc6f3a0fa1e630ff17d34e59034808d92011c"
   },
-  "payload_sha256": "b1b091e7da985fa3566daf56e7ec771f734d4c8fd3fff71522a6bb98e4f659a5",
+  "payload_sha256": "9ffc2f29fb690cecad5b61d51f2da5976b0fb20252fa3436890d8aa47580a088",
   "pi_version": "0.87.1",
   "product": "docpin",
   "schema": 1,
-  "version": "0.1.37"
+  "version": "0.1.38"
 }
