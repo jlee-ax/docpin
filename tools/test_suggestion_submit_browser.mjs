@@ -1,0 +1,382 @@
+// Offline DOM regression. Every API path is intercepted; nothing is submitted to a real server.
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import {dirname, extname, resolve, sep} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {parseArgs} from 'node:util';
+
+const app = resolve(dirname(fileURLToPath(import.meta.url)), '../plugins/docpin/app');
+const base = 'https://docpin-fixture.invalid';
+const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+function localAsset(route) {
+  const p = new URL(route.request().url()).pathname;
+  const file = resolve(app, '.' + (p === '/' ? '/index.html' : p));
+  if (!file.startsWith(app + sep)) return route.abort();
+  let body;
+  try { body = readFileSync(file); }
+  catch (error) { if (error.code !== 'ENOENT') throw error; return route.fulfill({status: 404, body: ''}); }
+  return route.fulfill({body, contentType: mime[extname(file)] || 'application/octet-stream'});
+}
+
+const matches = (r, method, name) => r.method() === method && new URL(r.url()).pathname === name;
+const deferred = () => {
+  let release;
+  const promise = new Promise(r => { release = r; });
+  return {promise, release};
+};
+
+const fixtureQuestion = 'How many members of cohort B passed? Give the count and cite the PDF passage.';
+const draftQuestion = 'My own draft: what is the total cohort size?';
+const changedDraft = 'I changed my own question while the recommendation was checked.';
+const head = '20261202T010000Z-000000000001';
+const older = '20261202T005900Z-000000000002';
+const accepted = '20261202T010100Z-000000000003';
+const source = {source_type: 'pdf', source_id: '20261202T005500Z-000000000004', name: 'Synthetic cohort.pdf', page_count: 1};
+const alternateSource = {...source, source_id: '20261202T010200Z-000000000005', name: 'Synthetic alternate.pdf'};
+const answer = 'Eight of the twenty members of cohort B passed.';
+const earlier = 'This is the synthetic earlier answer version.';
+const suggestion = {ok: true, status: 'ready', request_id: head, source_id: source.source_id,
+  answer_sha256: digest(answer), context_sha256: digest('synthetic-context'), policy_version: 2,
+  items: [{kind: 'verify', question: fixtureQuestion}]};
+const binding = ({request_id, answer_sha256, context_sha256, policy_version}) => ({request_id, answer_sha256,
+  ...(context_sha256 === undefined ? {} : {context_sha256}), ...(policy_version === undefined ? {} : {policy_version})});
+const chat = {ok: true, request_id: head, status: 'complete', delivery_mode: 'queue', chat_mode: 'evidence',
+  ...source, user_message: 'Summarize the synthetic cohort.', assistant_message: answer,
+  revision: {root_id: older, previous_answer_id: older}};
+
+function fixturePdf() {
+  const stream = 'BT /F1 12 Tf 20 200 Td (Cohort B: 20 members; 8 passed.) Tj ET\n';
+  const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 360 240] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}endstream`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+  let pdf = '%PDF-1.4\n';
+  const offsets = objects.map((obj, i) => {
+    const offset = pdf.length;
+    pdf += `${i + 1} 0 obj\n${obj}\nendobj\n`;
+    return offset;
+  });
+  return Buffer.from(pdf + `xref\n0 6\n0000000000 65535 f \n${offsets.map(n => `${String(n).padStart(10, '0')} 00000 n \n`).join('')}`
+    + `trailer\n<< /Root 1 0 R /Size 6 >>\nstartxref\n${pdf.length}\n%%EOF\n`);
+}
+const pdf = fixturePdf();
+const mime = {'.html': 'text/html', '.js': 'application/javascript', '.mjs': 'application/javascript', '.css': 'text/css',
+  '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.wasm': 'application/wasm'};
+
+async function browserContext(browser) {
+  const ctx = await browser.newContext({serviceWorkers: 'block', viewport: {width: 1440, height: 900}});
+  await ctx.addInitScript(() => {
+    localStorage.setItem('pdf_annotation_chat_mode', 'evidence');
+    // A value written and cleared in one event loop turn is still a composer leak.
+    window.composerWrites = [];
+    for (const type of [HTMLTextAreaElement, HTMLInputElement]) {
+      const desc = Object.getOwnPropertyDescriptor(type.prototype, 'value');
+      Object.defineProperty(type.prototype, 'value', {...desc, set(value) {
+        if (this.id === 'chat-input' || this.id === 'task-input') window.composerWrites.push(String(value));
+        desc.set.call(this, value);
+      }});
+    }
+  });
+  return ctx;
+}
+
+const composer = page => page.getByTestId('chat-input');
+const send = page => page.getByTestId('chat-send');
+const button = (page, question = fixtureQuestion) => page.getByTestId('research-suggestions').getByRole('button').filter({hasText: question});
+const replace = page => page.getByRole('button', {name: 'Replace and send', exact: true});
+const status = page => page.locator('#chatStatus');
+const shownQuestion = (page, text) => page.locator('.chat-turn[data-role="user"]').getByText(text, {exact: true});
+const composerContains = (page, question = fixtureQuestion) => page.evaluate(q =>
+  window.composerWrites.some(value => value.includes(q)) ||
+  ['chat-input', 'task-input'].some(id => document.getElementById(id)?.value.includes(q)), question);
+const noComposerLeak = async (page, question) => assert.equal(await composerContains(page, question), false,
+  'recommendation was written into a composer field');
+// Bound the negative observation beyond the fetch continuation and subsequent event dispatch.
+const settle = async () => new Promise(resolve => setTimeout(resolve, 180));
+
+async function fixture(browser, exercise, origin, serveAsset) {
+  const ctx = await browserContext(browser);
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(3800);
+  const faults = [];
+  page.on('pageerror', error => faults.push(String(error.stack || error).slice(0, 1000)));
+  const reads = [], writes = [], apiReads = new Set();
+  let current = source;
+  let refresh = null;
+  let heldPost = null;
+  const gates = [];
+  const hold = () => {
+    const gate = deferred();
+    gates.push(gate);
+    return gate;
+  };
+  await ctx.route('**/*', async route => {
+    const req = route.request();
+    const u = new URL(req.url());
+    if (u.origin !== origin) return route.abort();
+    const p = u.pathname;
+    const json = (body, status = 200) => route.fulfill({status, json: body});
+    if (req.method() === 'POST' && p === '/api/request') {
+      const body = req.postDataJSON();
+      const ordinal = writes.push(body);
+      if (heldPost) await heldPost.promise;
+      return exercise.conflict || (exercise.racingTabs && ordinal > 1)
+        ? json({ok: false, error: 'The research suggestion has changed.'}, 409)
+        : json({ok: true, request_id: accepted}, 201);
+    }
+    if (req.method() === 'POST' && p === '/api/paper') {
+      current = alternateSource;
+      return json({ok: true, source: current}, 201);
+    }
+    if (!['GET', 'HEAD'].includes(req.method())) return route.abort();
+    if (p.startsWith('/api/')) apiReads.add(p);
+    if (p === '/api/state') return json({ok: true, source: current});
+    if (p === '/api/config') return json({auth_required: false, max_pdf_bytes: 83886080});
+    if (p === '/api/agent-settings') return json({ok: true, models: [], worker_online: false});
+    if (p === '/api/annotations') return json({ok: true, source_id: current.source_id, revision: 0, annotations: []});
+    if (p === '/api/paper') return route.fulfill({body: pdf, contentType: 'application/pdf'});
+    if (p === '/api/document') return json({ok: true, source_id: current.source_id, pages: []});
+    if (p === '/api/chat-latest') return json({ok: true, chat, answer_count: 2, is_latest: true});
+    if (p === '/api/chat-version') return json({ok: true, answer_number: 1,
+      chat: {...chat, request_id: older, assistant_message: earlier, revision: {root_id: older}}});
+    if (p === '/api/chat-turn') return json({...chat, ...current, request_id: accepted,
+      user_message: writes.at(-1)?.task, assistant_message: 'Synthetic transport acknowledgement.'});
+    if (p === '/api/research-suggestions') {
+      const id = u.searchParams.get('request_id');
+      reads.push(id);
+      if (id !== head) return json({ok: true, status: 'empty', items: []});
+      const pending = refresh;
+      if (pending) await pending.gate.promise;
+      return json(pending?.body || suggestion);
+    }
+    if (p.startsWith('/api/')) return json({ok: true});
+    return serveAsset(route);
+  });
+  const startGet = async (activate, body = suggestion) => {
+    refresh = {gate: hold(), body};
+    const seen = page.waitForRequest(r => matches(r, 'GET', '/api/research-suggestions'));
+    await Promise.all([seen, activate()]);
+    return async () => {
+      const result = page.waitForResponse(r => matches(r.request(), 'GET', '/api/research-suggestions'));
+      refresh.gate.release();
+      await result;
+    };
+  };
+  const verifyPosted = async (question = fixtureQuestion, expectedBinding = binding(suggestion)) => {
+    await settle();
+    assert.equal(writes.length, 1, 'wrong number of /api/request attempts');
+    const [body] = writes;
+    assert.equal(body.task, question);
+    assert.equal(body.source_id, source.source_id);
+    assert.equal(body.chat_mode, 'evidence');
+    assert.deepEqual(body.research_suggestion, expectedBinding ?? undefined);
+    await noComposerLeak(page);
+  };
+  const verifyRefused = async value => {
+    await settle();
+    assert.equal(writes.length, 0, 'stale recommendation attempted POST /api/request');
+    assert.equal(await composer(page).inputValue(), value);
+    assert.equal(await shownQuestion(page, fixtureQuestion).count(), 0);
+    await noComposerLeak(page);
+  };
+  try {
+    await page.goto(origin, {waitUntil: 'domcontentloaded'});
+    await button(page).waitFor();
+    assert.equal(await composer(page).inputValue(), '');
+    await exercise.run({page, getReads: () => reads.length, writes, startGet, verifyPosted, verifyRefused,
+      holdPost: () => (heldPost = hold()).release, async openPeer() {
+        const peer = await ctx.newPage();
+        peer.setDefaultTimeout(3800);
+        peer.on('pageerror', error => faults.push(error.message));
+        await peer.goto(origin, {waitUntil: 'domcontentloaded'});
+        await button(peer).waitFor();
+        return peer;
+      }});
+    assert.deepEqual(faults, [], 'page script errors');
+    return {name: exercise.name, ok: true, request_posts_intercepted: writes.length};
+  } catch (error) {
+    return {name: exercise.name, ok: false, request_posts_intercepted: writes.length,
+      error: String(error.stack || error).slice(0, 2000), page_errors: faults, fixture_api_reads: [...apiReads],
+      suggestion_reads: reads, recommendation_in_composer: await composerContains(page).catch(() => null),
+      ui_status: await status(page).textContent({timeout: 500}).catch(() => '')};
+  } finally {
+    for (const gate of gates) gate.release();
+    await ctx.close();
+  }
+}
+
+async function pendingInputs(page) {
+  const box = await send(page).boundingBox();
+  assert.ok(box, 'Send control is absent');
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.keyboard.press('Enter');
+  // Also exercise queued DOM events whose targets became disabled after they were queued.
+  await send(page).dispatchEvent('click');
+  await composer(page).dispatchEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true});
+}
+
+const cases = [
+  ...['click', 'keyboard'].map(name => ({name, async run({page, verifyPosted}) {
+    if (name === 'click') await button(page).click();
+    else { await button(page).focus(); await page.keyboard.press('Enter'); }
+    await shownQuestion(page, fixtureQuestion).waitFor();
+    await verifyPosted();
+    assert.equal(await shownQuestion(page, fixtureQuestion).count(), 1);
+    assert.equal(await composer(page).inputValue(), '');
+  }})),
+  {name: 'rapid-double-click-enter-send', async run({page, startGet, holdPost, verifyPosted, getReads, writes}) {
+    const baseline = getReads();
+    const releasePost = holdPost();
+    const releaseGet = await startGet(() => button(page).dblclick());
+    await pendingInputs(page);
+    assert.equal(getReads(), baseline + 1, 'two activations started revalidation');
+    assert.equal(writes.length, 0, 'a request bypassed in-flight revalidation');
+    const sent = page.waitForRequest(r => matches(r, 'POST', '/api/request'));
+    await releaseGet();
+    await sent;
+    await pendingInputs(page);
+    await verifyPosted();
+    assert.equal(await shownQuestion(page, fixtureQuestion).count(), 0, 'unaccepted question appeared as sent');
+    releasePost();
+    await shownQuestion(page, fixtureQuestion).waitFor();
+    assert.equal(await shownQuestion(page, fixtureQuestion).count(), 1);
+  }},
+  {name: 'cancel-preserves-draft-then-replace-and-send', async run({page, startGet, verifyRefused, verifyPosted, writes}) {
+    await composer(page).fill(draftQuestion);
+    await button(page).click();
+    await replace(page).waitFor();
+    await page.getByTestId('research-suggestions').getByRole('button', {name: 'Cancel', exact: true}).click();
+    assert.equal(await replace(page).count(), 0);
+    await verifyRefused(draftQuestion);
+    await button(page).click();
+    const releaseGet = await startGet(() => replace(page).click());
+    assert.equal(await composer(page).inputValue(), draftQuestion);
+    await pendingInputs(page);
+    assert.equal(writes.length, 0, 'Send bypassed the pending replacement');
+    await releaseGet();
+    await shownQuestion(page, fixtureQuestion).waitFor();
+    await verifyPosted();
+    assert.equal(await composer(page).inputValue(), '');
+    assert.equal(await shownQuestion(page, draftQuestion).count(), 0);
+  }},
+  ...['draft-changed-during-refresh', 'draft-changed-and-restored-during-refresh'].map((name, index) => ({name, async run({page, startGet, verifyRefused}) {
+    await composer(page).fill(draftQuestion);
+    await button(page).click();
+    const release = await startGet(() => replace(page).click());
+    const edit = async value => {
+      if (await composer(page).isEnabled()) await composer(page).fill(value);
+      else await composer(page).evaluate((input, value) => {
+        input.value = value;
+        input.dispatchEvent(new Event('input', {bubbles: true}));
+      }, value);
+    };
+    await edit(changedDraft);
+    if (index) await edit(draftQuestion);
+    await release();
+    await verifyRefused(index ? draftQuestion : changedDraft);
+  }})),
+  ...Object.entries({
+    'stale-source-in-refresh': {source_id: alternateSource.source_id},
+    'stale-answer-version-in-refresh': {request_id: older},
+    'stale-answer-hash-in-refresh': {answer_sha256: digest('new answer')},
+    'stale-context-hash-in-refresh': {context_sha256: digest('new context')},
+    'stale-policy-version-in-refresh': {policy_version: 3},
+    'stale-item-in-refresh': {items: [{kind: 'verify', question: 'What was the sample size?'}]},
+    'no-longer-ready': {status: 'unavailable', items: []},
+  }).map(([name, update]) => ({name, async run({page, startGet, verifyRefused}) {
+    const release = await startGet(() => button(page).click(), {...suggestion, ...update});
+    await release();
+    await verifyRefused('');
+  }})),
+  {name: 'viewer-source-changes-during-refresh', async run({page, startGet, verifyRefused}) {
+    const release = await startGet(() => button(page).click());
+    const uploaded = page.waitForResponse(r => matches(r.request(), 'POST', '/api/paper'));
+    await page.getByTestId('source-upload-input').setInputFiles({name: alternateSource.name, mimeType: 'application/pdf', buffer: pdf});
+    assert.equal((await uploaded).status(), 201);
+    await button(page).waitFor({state: 'hidden'});
+    await release();
+    await verifyRefused('');
+  }},
+  {name: 'viewer-answer-version-changes-during-refresh', async run({page, startGet, verifyRefused}) {
+    const release = await startGet(() => button(page).click());
+    const previous = page.getByRole('button', {name: 'Previous answer version', exact: true});
+    await previous.click();
+    await page.getByText(earlier, {exact: true}).waitFor();
+    await release();
+    await verifyRefused('');
+  }},
+  {name: 'post-conflict-after-fresh-get', conflict: true, async run({page, startGet, verifyPosted}) {
+    await composer(page).fill(draftQuestion);
+    await button(page).click();
+    const release = await startGet(() => replace(page).click());
+    const response = page.waitForResponse(r => matches(r.request(), 'POST', '/api/request'));
+    await release();
+    assert.equal((await response).status(), 409);
+    await page.waitForFunction(() => ['warning', 'error'].includes(document.querySelector('#chatStatus')?.dataset.kind));
+    assert.match(await status(page).textContent(), /suggestion has changed/i);
+    await verifyPosted();
+    assert.equal(await composer(page).inputValue(), draftQuestion);
+    assert.equal(await shownQuestion(page, fixtureQuestion).count(), 0);
+  }},
+  {name: 'racing-tabs-one-shows-acceptance-other-shows-409', racingTabs: true, async run({page, openPeer, holdPost, writes}) {
+    const peer = await openPeer();
+    const tabs = [page, peer];
+    const release = holdPost();
+    const wait = tab => tab.waitForRequest(r => matches(r, 'POST', '/api/request'));
+    await Promise.all([...tabs.map(wait), ...tabs.map(tab => button(tab).click())]);
+    const responses = tabs.map(tab => tab.waitForResponse(r => matches(r.request(), 'POST', '/api/request')));
+    release();
+    const codes = (await Promise.all(responses)).map(reply => reply.status());
+    assert.deepEqual([...codes].sort(), [201, 409]);
+    await shownQuestion(tabs[codes.indexOf(201)], fixtureQuestion).waitFor();
+    const rejected = tabs[codes.indexOf(409)];
+    await rejected.waitForFunction(() => /suggestion has changed/i.test(document.querySelector('#chatStatus')?.textContent));
+    await settle();
+    assert.equal(await shownQuestion(rejected, fixtureQuestion).count(), 0);
+    assert.equal(writes.length, 2);
+    for (const body of writes) {
+      assert.equal(body.task, fixtureQuestion);
+      assert.deepEqual(body.research_suggestion, binding(suggestion));
+    }
+    for (const tab of tabs) await noComposerLeak(tab);
+  }},
+  {name: 'normal-typed-send', async run({page, verifyPosted}) {
+    await composer(page).fill(draftQuestion);
+    await send(page).click();
+    await shownQuestion(page, draftQuestion).waitFor();
+    await verifyPosted(draftQuestion, null);
+    assert.equal(await composer(page).inputValue(), '');
+  }},
+];
+
+export {binding, browserContext, button, composer, matches, noComposerLeak, send, settle, shownQuestion};
+
+export async function runFixtureCases(browser, {origin = base, serveAsset = localAsset, names, onCase = () => {}} = {}) {
+  const selected = cases.filter(c => !names || names.includes(c.name));
+  assert.equal(selected.length, names?.length ?? cases.length, 'unknown or duplicate --case');
+  const results = [];
+  for (const exercise of selected) {
+    const result = await fixture(browser, exercise, origin, serveAsset);
+    results.push(result);
+    onCase(result);
+  }
+  return results;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const {values} = parseArgs({options: {case: {type: 'string', multiple: true}}});
+  const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright');
+  const channel = process.env.PLAYWRIGHT_BROWSER_CHANNEL;
+  const browser = await chromium.launch({...(channel ? {channel} : {}), args: ['--disable-background-networking', '--no-proxy-server']});
+  try {
+    const results = await runFixtureCases(browser, {names: values.case,
+      onCase: result => console.log(`${result.ok ? 'PASS' : 'FAIL'} ${result.name}`)});
+    const failures = results.filter(result => !result.ok);
+    for (const failure of failures) console.error(JSON.stringify(failure, null, 2));
+    console.log(`${results.length - failures.length}/${results.length} passed (synthetic fixtures, no live POSTs)`);
+    if (failures.length) process.exitCode = 1;
+  } finally {
+    await browser.close();
+  }
+}
