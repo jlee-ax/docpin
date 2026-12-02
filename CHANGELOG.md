@@ -2,6 +2,13 @@
 
 [한국어](CHANGELOG.ko.md)
 
+## 0.1.40 - 2026-12-03
+
+- In **History → Theoretical foundations**, a draft that fails output validation
+  can be written once more using the same theory and source passages. The
+  replacement must pass validation and independent review before DocPin can
+  classify the theory as Local or Shared.
+
 ## 0.1.39 - Review candidate
 
 - Further research can recover a saved suggestion after a delivery interruption

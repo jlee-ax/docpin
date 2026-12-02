@@ -18,6 +18,24 @@ installation without a research question. Keep only minimal redacted diagnostics
 | Busy update/stop | Finish work or explicitly authorize cancellation | Force-killing/retrying indefinitely |
 | Download/hash failure | Retry once on reliable connection; report persistent failure | Disabling verification/unverified mirrors |
 
+## A theoretical foundation has no new assessment
+
+If the draft fails output validation, DocPin can use its remaining author attempt
+with the same passages and model settings. The background worker resumes when
+the research is idle. An independent review still determines whether to publish
+an assessment. A second invalid draft ends the attempt. Its diagnostic records
+the validation rule and omits the draft and the source text.
+
+Version 0.1.39 recorded some author failures without their cause. If the local
+runtime log identifies an author output validation failure, the owner can request
+one retry of the retained job through the private
+`POST /api/history/foundations` endpoint. Send `action` set to
+`retry_failed_author` with the retained job's `scope_id`, `input_hash` and
+the affected `candidate_id` from its `inputs`. The scope, source fingerprints,
+frozen passages, model settings and unused attempt must still match. An
+`accepted` response confirms that the worker may resume. The resulting review
+determines the displayed assessment.
+
 ## Known First-Open Observation
 
 One Windows Codex first-open view remained on loading labels while APIs/startup

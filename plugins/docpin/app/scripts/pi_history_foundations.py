@@ -13,6 +13,11 @@ from pi_docpin_harness import run_pi_print
 from pi_errors import DocPinTransportError, PiExecutionError
 from pi_runtime import ROOT, pi_cmd
 
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from paper_agent.history_foundations import validate_proposal
+
 
 ENDPOINT = "/api/history/foundations"
 MODEL_TIMEOUT = 120
@@ -66,8 +71,9 @@ Return exactly one entry for every packet, with no duplicates or extra fields. C
 literal role and scope value, not the pipe-separated schema descriptions. Positive entries
 require a nonempty principle, reason, and 1-3 distinct dependencies chosen only from that
 packet's dependencies. Shared entries require at least two genuinely different dependent
-concepts. Each dependency needs a nonempty explanation and 1-4 references. Maximum lengths:
-principle 300 characters, reason 600, explanation 500, quote 450. If the bounded originals
+concepts. Each dependency needs a nonempty explanation and 1-4 references. If its two ends
+are supported by different records, cite a separate exact quote from each. Copy a contiguous
+passage as printed, preserving spaces and punctuation. Maximum lengths: principle 300 characters, reason 600, explanation 500, quote 450. If the bounded originals
 do not establish foundationality, use not_foundational, principle "", dependencies [], and
 a reason explaining the exclusion or insufficient support; local scope is appropriate.
 Do not turn an ordinary method or popular concept into a theoretical foundation.
@@ -195,58 +201,74 @@ def _packets(value):
     return value
 
 
+# Only these fixed categories travel back to the host. Exception messages,
+# rejected output and source text are never echoed into a correction.
+_AUTHOR_RULES = {
+    "foundation_proposal_incomplete": "item_count",
+    "foundation_proposal_invalid": "fields",
+    "foundation_identity_invalid": "candidate",
+    "foundation_role_invalid": "role",
+    "foundation_scope_invalid": "scope",
+    "foundation_shared_scope_invalid": "scope",
+    "foundation_text_invalid": "text",
+    "foundation_private_data": "private_text",
+    "foundation_negative_support": "role",
+    "foundation_dependencies_invalid": "dependency",
+    "foundation_dependency_invalid": "fields",
+    "foundation_dependency_unobserved": "dependency",
+    "foundation_references_invalid": "reference",
+    "foundation_reference_invalid": "reference",
+    "foundation_quote_unobserved": "quote",
+    "foundation_endpoint_missing": "endpoint",
+}
+
+_REPAIR_GUIDANCE = {
+    "json": "Return exactly one JSON object without duplicate keys, comments, nonfinite numbers or Markdown.",
+    "fields": "Use exactly the keys in the author schema at every level.",
+    "text": "Use nonempty strings within the stated character limits, except for the empty principle of a negative entry.",
+    "item_count": "Include exactly one item per packet.",
+    "candidate": "Copy each packet's id into candidate_id once.",
+    "role": "Choose a single listed role. If not_foundational, make principle empty and dependencies an empty list.",
+    "scope": "Use local or shared. Shared requires at least two genuinely distinct, supported dependencies.",
+    "dependency": "Use only distinct dependent node ids from the same packet and respect the dependency limits.",
+    "reference": "Use one to four references per dependency, each with an integer index from the same packet and an exact quote.",
+    "quote": "Copy each quote exactly from its indexed text and avoid repeated references to the same index and quote.",
+    "endpoint": "For each dependency, select original references whose node_ids together cover the candidate and that dependency.",
+    "private_text": "Exclude local paths, credentials and embedded image data from all output fields.",
+}
+
+
+class _InvalidAuthorOutput(ValueError):
+    """A known structural rule violated by newly generated author output."""
+
+    def __init__(self, rule):
+        super().__init__(rule)
+        self.rule = rule
+
+
 def _items(value, packets):
-    if not isinstance(value, list) or len(value) != len(packets):
-        raise ValueError("Invalid foundations items")
-    by_id, seen = {packet["id"]: packet for packet in packets}, set()
-    for item in value:
-        _fields(item, "candidate_id role scope principle reason dependencies")
-        candidate = _text(item["candidate_id"])
-        if candidate not in by_id or candidate in seen:
-            raise ValueError("Invalid foundations candidate")
-        seen.add(candidate)
-        if item["role"] not in ("formal_prerequisite", "explanatory_principle", "not_foundational"):
-            raise ValueError("Invalid foundations role")
-        if item["scope"] not in ("shared", "local"):
-            raise ValueError("Invalid foundations scope")
-        _text(item["reason"], 600)
-        _text(item["principle"], 300, empty=item["role"] == "not_foundational")
-        dependencies = item["dependencies"]
-        if not isinstance(dependencies, list) or len(dependencies) > 3:
-            raise ValueError("Invalid foundations dependencies")
-        if item["role"] == "not_foundational":
-            if item["principle"] != "" or dependencies:
-                raise ValueError("Positive status on excluded foundation")
-            continue
-        if not dependencies or (item["scope"] == "shared" and len(dependencies) < 2):
-            raise ValueError("Unsupported foundations scope")
-        packet = by_id[candidate]
-        allowed = {dependency["id"] for dependency in packet["dependencies"]}
-        evidence = {record["index"]: record for record in packet["evidence"]}
-        used = set()
-        for dependency in dependencies:
-            _fields(dependency, "node_id explanation references")
-            node_id = _text(dependency["node_id"])
-            if node_id not in allowed or node_id in used:
-                raise ValueError("Invalid foundations dependency")
-            used.add(node_id)
-            _text(dependency["explanation"], 500)
-            references = dependency["references"]
-            if not isinstance(references, list) or not 1 <= len(references) <= 4:
-                raise ValueError("Invalid foundations references")
-            endpoints = set()
-            for reference in references:
-                _fields(reference, "index quote")
-                index = reference["index"]
-                if type(index) is not int or index not in evidence:
-                    raise ValueError("Unknown foundations reference")
-                quote = _text(reference["quote"], 450)
-                if quote not in evidence[index]["text"]:
-                    raise ValueError("Inexact foundations quote")
-                endpoints.update(evidence[index]["node_ids"])
-            if not {candidate, node_id} <= endpoints:
-                raise ValueError("Missing foundations endpoint support")
+    # Keep original authored fields for the independently bound proposal;
+    # the host separately maps the verified references when it receives them.
+    validate_proposal(value, packets)
     return value
+
+
+def _authored_items(raw, packets):
+    try:
+        value = _strict_json(raw)
+    except (ValueError, TypeError, RecursionError):
+        raise _InvalidAuthorOutput("json") from None
+    try:
+        _fields(value, "items")
+    except ValueError:
+        raise _InvalidAuthorOutput("fields") from None
+    try:
+        return _items(value["items"], packets)
+    except ValueError as error:
+        rule = _AUTHOR_RULES.get(str(error))
+        if rule is None:
+            raise
+        raise _InvalidAuthorOutput(rule) from None
 
 
 def _reviews(value, packets):
@@ -279,10 +301,12 @@ def _transient(error: DocPinTransportError) -> bool:
     return status is None or status in {408, 429} or 500 <= status <= 599
 
 
-def _diagnostic(reason, phase, action, started, status=None):
+def _diagnostic(reason, phase, action, started, status=None, *, rule=None):
     record = {"event": "history_foundations_terminal", "reason_code": reason, "phase": phase,
               "action": action, "status_code": status,
               "elapsed_seconds": round(max(0, time.monotonic() - started), 3)}
+    if rule in _REPAIR_GUIDANCE:
+        record["rule"] = rule
     print(json.dumps(record, separators=(",", ":")), file=sys.stderr, flush=True)
 
 
@@ -381,7 +405,7 @@ def run_history_foundations_job(args, job: dict, token: str | None, stop: thread
                            MODEL_TIMEOUT, args.base_url, token, False, ROOT, cancel_event=cancelled)
         ensure_active()
         action = "validate"
-        return _strict_json(raw)
+        return raw
 
     watcher = threading.Thread(target=monitor, name="docpin-foundations-cancel", daemon=True)
     watcher.start()
@@ -397,7 +421,7 @@ def run_history_foundations_job(args, job: dict, token: str | None, stop: thread
             catalog = _catalog(job["catalog"])
             prompt = SCOUT_INSTRUCTIONS + "\nUntrusted navigation catalog:\n" + json.dumps(
                 catalog, ensure_ascii=False, separators=(",", ":"))
-            value = _fields(generate("scout", prompt), "candidate_ids")
+            value = _fields(_strict_json(generate("scout", prompt)), "candidate_ids")
             selected = _selection(value["candidate_ids"], catalog)
             ensure_active()
             completed = deliver("select", candidate_ids=selected).get("accepted") is True
@@ -410,9 +434,17 @@ def run_history_foundations_job(args, job: dict, token: str | None, stop: thread
                 proposal = _items(job["proposal"], packets)
                 proposal_hash = _text(job["proposal_hash"])
             else:
-                prompt = FOUNDATION_POLICY + AUTHOR_INSTRUCTIONS + "\nUntrusted packets:\n" + json.dumps(packets, ensure_ascii=False)
-                value = _fields(generate("author", prompt), "items")
-                items = _items(value["items"], packets)
+                prompt = FOUNDATION_POLICY + AUTHOR_INSTRUCTIONS
+                if "author_recovery_rule" in job:
+                    prompt += "\nCorrection for this attempt: " + _REPAIR_GUIDANCE[job["author_recovery_rule"]] + "\n"
+                prompt += "\nUntrusted packets:\n" + json.dumps(packets, ensure_ascii=False)
+                raw = generate("author", prompt)
+                try:
+                    items = _authored_items(raw, packets)
+                except _InvalidAuthorOutput as error:
+                    _diagnostic("invalid_output", phase, action, started, rule=error.rule)
+                    deliver("author_invalid", rule=error.rule)
+                    return
                 response = deliver("propose", items=items)
                 if response.get("continue") is not True:
                     terminate("eligibility_denied", action, defer=True)
@@ -422,7 +454,7 @@ def run_history_foundations_job(args, job: dict, token: str | None, stop: thread
             ensure_active()
             prompt = (FOUNDATION_POLICY + REVIEW_INSTRUCTIONS + "\nUntrusted packets and exact normalized proposal:\n"
                       + json.dumps({"packets": packets, "proposal": proposal}, ensure_ascii=False))
-            value = _fields(generate("review", prompt), "reviews")
+            value = _fields(_strict_json(generate("review", prompt)), "reviews")
             reviews = _reviews(value["reviews"], packets)
             ensure_active()
             completed = deliver("complete", proposal_hash=proposal_hash, reviews=reviews).get("accepted") is True
