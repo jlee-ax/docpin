@@ -32,9 +32,27 @@ one retry of the retained job through the private
 `POST /api/history/foundations` endpoint. Send `action` set to
 `retry_failed_author` with the retained job's `scope_id`, `input_hash` and
 the affected `candidate_id` from its `inputs`. The scope, source fingerprints,
-frozen passages, model settings and unused attempt must still match. An
-`accepted` response confirms that the worker may resume. The resulting review
-determines the displayed assessment.
+frozen passages, model settings and unused attempt must still match. DocPin
+saves an accepted request even while other research is running. The worker
+uses the remaining attempt when it can resume, then sends a valid draft for
+independent review.
+
+For a job that was already displaced on 0.1.40, the installation owner can
+stage an earlier local journal and a journal captured after displacement.
+Both snapshots must come from the same uninterrupted research history on
+this installation. The journals must account for the intervening model calls
+through the current state and show that the failed draft's remaining attempt
+was never spent. Use the SHA-256 digests recorded for those two files. From the installed app directory, run
+the bundled helper with the installation's Python:
+
+```sh
+python -B scripts/foundation_recovery_import.py --data-dir "<existing data directory>" --prior "<earlier journal>" --prior-sha256 "<earlier SHA-256>" --displaced "<later journal>" --displaced-sha256 "<later SHA-256>" --candidate-id "<candidate id>" --input-hash "<job input hash>"
+```
+
+Then send the same private retry request described above. Staging leaves
+the active journal and its current task intact. Keep both journals local
+because they contain research passages. If their records cannot establish
+an unused attempt, the helper declines the import.
 
 ## Known First-Open Observation
 

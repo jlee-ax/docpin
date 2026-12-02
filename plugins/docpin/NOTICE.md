@@ -17,4 +17,4 @@ embedded binaries in the ZIP. Keep their license files/notices. Docker Desktop
 is installed separately and requires the user's review of its applicable terms.
 DocPin does not grant rights in those components or accept their agreements.
 
-[Source/version inventory](https://github.com/jlee-ax/docpin/blob/v0.1.40/THIRD_PARTY_NOTICES.md).
+[Source/version inventory](https://github.com/jlee-ax/docpin/blob/v0.1.41/THIRD_PARTY_NOTICES.md).

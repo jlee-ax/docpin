@@ -37,7 +37,7 @@ class LegacyRetryHTTP:
                 self.assertEqual(status, expected_status)
                 self.assertEqual(self.path.read_bytes(), before)
 
-    def test_legacy_retry_refuses_changed_profile_and_pending_foreground(self):
+    def test_legacy_retry_requires_matching_profile_but_can_reserve_during_foreground_work(self):
         request = self.legacy()
         before = self.path.read_bytes()
         saved = self.state()["job"]
@@ -52,17 +52,19 @@ class LegacyRetryHTTP:
                 container[key] = old_value
 
         self.eligible.side_effect = lambda config: not server.foreground_request_pending(config)
-        for pending in ("queued", "claimed"):
-            with self.subTest(pending=pending):
-                server.atomic_write_json(self.cfg.latest_request_path, {"status": pending})
-                self.assertFalse(self.post("retry_failed_author", **request)["accepted"])
-                self.assertEqual(self.path.read_bytes(), before)
-        self.cfg.latest_request_path.unlink()
+        server.atomic_write_json(self.cfg.latest_request_path, {"status": "queued"})
         status, accepted = self.operator_post(request, token="synthetic-owner", origin=self.base)
         self.assertEqual((status, accepted), (200, {"ok": True, "accepted": True}))
         scheduled = self.state()
         self.assertEqual(scheduled["job"]["status"], "deferred")
         for key in ("input_hash", "packets", "config", "inputs", "spent"):
             self.assertEqual(scheduled["job"][key], saved[key])
+        for pending in ("queued", "claimed"):
+            with self.subTest(pending=pending):
+                server.atomic_write_json(self.cfg.latest_request_path, {"status": pending})
+                self.assertIsNone(self.claim())
+                self.assertEqual(self.state(), scheduled)
         self.assertFalse(self.post("retry_failed_author", **request)["accepted"])
-        self.assertEqual(scheduled, self.state())
+        self.assertEqual(self.state(), scheduled)
+        self.cfg.latest_request_path.unlink()
+        self.assertEqual(self.claim()["input_hash"], saved["input_hash"])

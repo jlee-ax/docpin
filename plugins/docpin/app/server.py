@@ -122,6 +122,7 @@ from paper_agent.history_relation_streams import (
 from paper_agent.history_projection import ExactHistoryDrilldown, load_history_overview
 from paper_agent.history_priorities import history_priorities
 from paper_agent import history_foundations
+from scripts.foundation_recovery_import import read_staged_recovery
 from paper_agent.history_sqlite import SQLiteHistoryStore, connect_history_database
 from paper_agent.history_sqlite_graph_mutations import reconcile as mutate_history_reconciliation
 from paper_agent.history_sqlite_lens_build import source_identity_digest, source_identity_rows
@@ -13530,6 +13531,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
             path = self.config.sources_dir / "history.foundations.json"
             state = history_foundations.load(path, scope)
             try:
+                recovery_config = None
+                legacy_snapshot = None
                 if action in ("claim", "retry_failed_author"):
                     settings = self.server.agent_settings.snapshot()["settings"]
                     profile = settings["modes"]["background"]
@@ -13537,9 +13540,12 @@ class ViewerHandler(BaseHTTPRequestHandler):
                     if action == "claim" and data.get("config") != expected:
                         self.send_json({"ok": True, "job": None}, private=True)
                         return
-                    if action == "retry_failed_author" and (state.get("job") or {}).get("config") != expected:
-                        self.send_json({"ok": True, "accepted": False}, private=True)
-                        return
+                    if action == "retry_failed_author":
+                        recovery_config = expected
+                        if data.get("scope_id") == scope:
+                            legacy_snapshot = read_staged_recovery(
+                                self.config.sources_dir, scope, data.get("input_hash"), data.get("candidate_id"),
+                                current_state=state)
                 eligible = foundation_work_eligible(self.config)
                 if action == "claim" and not eligible:
                     self.send_json({"ok": True, "job": None}, private=True)
@@ -13581,7 +13587,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
                     return detail.get("text", "")
 
                 before = history_foundations.digest(state)
-                result = history_foundations.operation(state, graph, data, eligible=eligible, fetch=fetch)
+                result = history_foundations.operation(state, graph, data, eligible=eligible, fetch=fetch,
+                    recovery_config=recovery_config, legacy_snapshot=legacy_snapshot)
                 if before != history_foundations.digest(state):
                     write_runtime_json(self.config, path, state)
             except (ValueError, KeyError, TypeError) as error:

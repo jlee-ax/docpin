@@ -2,6 +2,7 @@
 import contextlib
 import copy
 import dataclasses
+import hashlib
 import io
 import json
 import os
@@ -39,8 +40,11 @@ TEXT = {
 RELEASE_039_REVISION = "0a2e6231b4a646c04bec073724588535be3dc850884080006a0dd7879ff1879d"
 
 
-def make_graph(folder):
-    """Use the release's fingerprint calculation over three synthetic SQLite lens rows."""
+REAL_SNAPSHOT = host.graph_snapshot
+
+
+def make_graph(folder, *, separate_paper=False):
+    """Calculate native fingerprints; a disconnected paper affects only its own candidates."""
     nodes, edges, sources = [], [], []
     for i, (node_id, passage) in enumerate(TEXT.items(), 1):
         sid = f"paper-{i}"
@@ -50,6 +54,14 @@ def make_graph(folder):
         if node_id != ROOT:
             edges.append({"id": f"edge-{i}", "source": ROOT, "target": node_id,
                           "relation": "supports", "status": "supported", "source_refs": [ref]})
+    if separate_paper:
+        sid = "disconnected-paper"
+        ref = {"source_id": sid, "generation": "other-gen", "evidence_ids": ["separate"]}
+        sources.append({"source_id": sid, "artifact_generation": "other-gen"})
+        for i in ("kg-0000000000000004", "kg-0000000000000005"):
+            nodes.append({"id": i, "label": "Unrelated graph result", "kind": "result", "source_refs": [ref]})
+        edges.append({"id": "separate-edge", "source": nodes[-2]["id"], "target": nodes[-1]["id"],
+                      "relation": "supports", "status": "supported", "source_refs": [ref]})
     lens = folder / "fixture.sqlite3"
     with contextlib.closing(sqlite3.connect(lens)) as db:
         for table, rows in (("lens_nodes", nodes), ("lens_edges", edges), ("lens_sources", sources)):
@@ -60,7 +72,7 @@ def make_graph(folder):
                       side_effect=lambda: (sqlite3.connect(":memory:"), sqlite3.connect(lens),
                                            {"canonical_digest": "synthetic"})), \
          patch.object(host.SQLiteHistoryLenses, "_fresh"):
-        graph = host.graph_snapshot(folder / "canonical", lens)
+        graph = REAL_SNAPSHOT(folder / "canonical", lens)
     return graph
 
 
@@ -99,10 +111,27 @@ class FoundationRecovery(LegacyRetryHTTP, unittest.TestCase):
         self.path = self.cfg.sources_dir / "history.foundations.json"
         server.atomic_write_json(self.cfg.state_path, server.empty_state(scope_id=SCOPE))
         self.graph = make_graph(Path(folder))
-        self.enterContext(patch.object(host, "graph_snapshot", return_value=self.graph))
-        real_packet = host.make_packet
-        self.packets = self.enterContext(patch.object(host, "make_packet",
-            side_effect=lambda candidate, fetch: real_packet(candidate, lambda sid, gen, eid: TEXT[eid])))
+        self.graph_reader = self.enterContext(patch.object(host, "graph_snapshot", return_value=self.graph))
+        # Retain the worker and host's native scoped lookup, packet construction,
+        # and quote validation. Only the synthetic document store is substituted.
+        self.texts = dict(TEXT)
+        library = self.enterContext(patch.object(server, "history_store")).return_value
+        library.library_entries.side_effect = lambda: list(self.graph["sources"].values())
+        self.enterContext(patch.object(server, "history_ready_record", side_effect=lambda cfg, entry:
+            SimpleNamespace(artifact_generation=entry["artifact_generation"], source_id=entry["source_id"])))
+        self.enterContext(patch.object(server, "generation_structured_artifacts",
+                                      side_effect=lambda record, store: (record, None)))
+
+        def resolve(record, ids):
+            for candidate in self.graph["nodes"].values():
+                for ref in candidate["source_refs"]:
+                    if (record.source_id == ref["source_id"] and record.artifact_generation == ref["generation"]
+                            and ids[0] in ref["evidence_ids"] and ids[0] in self.texts):
+                        return {"selected_details": [{"id": ids[0], "kind": "text", "text": self.texts[ids[0]]}]}
+            return {"errors": ["missing supplied passage"]}
+
+        self.passage_reads = self.enterContext(patch.object(server, "resolve_structure_ids", side_effect=resolve))
+        self.packets = self.enterContext(patch.object(host, "make_packet", wraps=host.make_packet))
         self.eligible = self.enterContext(patch.object(server, "foundation_work_eligible", return_value=True))
         self.settings = {"model": CONFIG["model"], "modes": {"background": {
             "knowledge": CONFIG["author"], "review": CONFIG["review"]}}}
@@ -145,6 +174,13 @@ class FoundationRecovery(LegacyRetryHTTP, unittest.TestCase):
         discovery = self.claim()
         self.run_job(discovery, {"candidate_ids": [ROOT]})
         return self.claim()
+
+    def change_other_paper(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        updated = make_graph(folder, separate_paper=True)
+        self.assertNotEqual(self.graph["cohort"], updated["cohort"])
+        self.assertEqual(self.graph["candidates"][ROOT]["input"], updated["candidates"][ROOT]["input"])
+        self.graph_reader.return_value = self.graph = updated
 
     def legacy(self):
         """Reconstruct only the fields written by the released v0.1.39 author failure."""
@@ -359,6 +395,158 @@ class FoundationRecovery(LegacyRetryHTTP, unittest.TestCase):
         self.run_job(retry, proposal(retry, "shared"), review(False))
         self.assertEqual(self.state()["entries"][ROOT]["status"], "rejected")
         self.assertEqual(self.state()["job"]["spent"], {"author": 2, "review": 1})
+        self.assertFalse(self.post("retry_failed_author", **request)["accepted"])
+
+    def test_scheduler_retains_legacy_job_before_or_after_owner_request(self):
+        for owner_first in (False, True):
+            with self.subTest(owner_first=owner_first):
+                self.eligible.return_value = True
+                folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+                self.graph_reader.return_value = self.graph = make_graph(folder)
+                request = self.legacy()
+                frozen = self.state()["job"]
+                materializations = self.packets.call_count
+                self.change_other_paper()
+                if owner_first:
+                    self.eligible.return_value = False
+                    self.assertTrue(self.post("retry_failed_author", **request)["accepted"])
+                    self.assertIsNone(self.claim())
+                else:
+                    # This exact ordering discarded the only .39 job in .40.
+                    discovery = self.claim()
+                    self.assertEqual(discovery["kind"], "discovery")
+                    active = self.state()["job"]
+                    self.eligible.return_value = False
+                    self.assertTrue(self.post("retry_failed_author", **request)["accepted"])
+                    self.assertEqual(self.state()["job"], active)
+                    self.assertIsNone(self.claim())
+                summary = host.view(self.state(), self.graph)
+                self.assertEqual(summary["foundations"], [])
+                self.assertGreater(summary["assessment"]["pending"], 0)
+                self.assertLessEqual(summary["assessment"]["pending"], len(self.graph["candidates"]))
+                current = self.path.read_bytes()
+                self.assertFalse(self.post("retry_failed_author", **request)["accepted"])
+                self.assertEqual(self.path.read_bytes(), current)
+                with patch.object(host, "_BOOT", "restart-while-work-was-queued"):
+                    self.assertIsNone(self.claim())
+                    self.eligible.return_value = True
+                    retry = self.claim()
+                    if not owner_first:
+                        # The interrupted discovery must itself be resumable and allowed to finish.
+                        self.assertEqual(retry["input_hash"], discovery["input_hash"])
+                        self.run_job(retry, {"candidate_ids": []})
+                        retry = self.claim()
+                    self.assertEqual(retry["input_hash"], frozen["input_hash"])
+                    self.assertEqual(retry["packets"], frozen["packets"])
+                    self.assertEqual(retry["config"], frozen["config"])
+                    self.assertNotEqual(retry["lease_id"], frozen["lease_id"])
+                    self.assertEqual(self.state()["job"]["spent"], {"author": 1})
+                    self.run_job(retry, proposal(retry, "shared"), review(False))
+                    terminal = self.state()
+                    self.assertEqual(terminal["entries"][ROOT]["status"], "rejected")
+                    self.assertEqual(terminal["job"]["spent"], {"author": 2, "review": 1})
+                    self.assertFalse(self.post("retry_failed_author", **request)["accepted"])
+                self.assertEqual(materializations, self.packets.call_count)
+
+    def test_spent_recovery_cannot_be_reopened_after_another_discovery(self):
+        request = self.legacy()
+        initial_graph = self.graph
+        initial_entry = self.state()["entries"][ROOT]
+        self.change_other_paper()
+        self.run_job(self.claim(), {"candidate_ids": []})
+        self.assertTrue(self.post("retry_failed_author", **request)["accepted"])
+        retry = self.claim()
+        self.run_job(retry, PiExecutionError("temporary provider error"))
+        self.assertEqual(self.state()["job"]["spent"], {"author": 2})
+        terminal = self.state()
+        self.assertEqual(terminal["entries"][ROOT]["status"], "failed")
+        self.assertEqual(terminal["entries"][ROOT]["input"], initial_entry["input"])
+        spend_key = host.digest([ROOT, initial_entry["input"]])
+        self.assertIn(spend_key, terminal["legacy_author_spent"])
+        self.graph_reader.return_value = self.graph = initial_graph
+        scout = self.claim()
+        self.run_job(scout, {"candidate_ids": []})
+        before = self.state()
+        with patch.object(host, "_BOOT", "restart-after-second-discovery"):
+            self.assertFalse(self.post("retry_failed_author", **request)["accepted"])
+            self.assertIsNone(self.claim())
+        self.assertEqual(self.state(), before)
+        # Even with the bare pre-upgrade failure entry restored, the candidate's
+        # native spend receipt must independently prevent another dispatch.
+        before["entries"][ROOT] = initial_entry
+        server.atomic_write_json(self.path, before)
+        self.assertFalse(self.post("retry_failed_author", **request)["accepted"])
+        self.assertEqual(self.state(), before)
+
+    def test_already_displaced_backup_requires_matching_originals_and_one_owner_request(self):
+        from scripts.foundation_recovery_import import stage
+
+        request = self.legacy()
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        before_path = folder / "before.json"
+        before_path.write_bytes(self.path.read_bytes())
+        before = self.state()
+        self.change_other_paper()
+        scout = self.claim()
+        self.run_job(scout, {"candidate_ids": []})
+        after = self.state()
+        # A .40 journal has no retained slot when a later discovery completed.
+        after.pop("retained_legacy_author", None)
+        server.atomic_write_json(self.path, after)
+        after_path = folder / "after.json"
+        after_path.write_bytes(self.path.read_bytes())
+        self.assertFalse(self.post("retry_failed_author", **request)["accepted"])
+        with self.assertRaises(DocPinTransportError) as error:
+            self.post("retry_failed_author", **request, legacy_snapshot=before)
+        self.assertEqual(error.exception.status_code, 400)
+        self.assertEqual(after, self.state())
+
+        staged = stage(self.cfg.data_dir, before_path, hashlib.sha256(before_path.read_bytes()).hexdigest(),
+                       after_path, hashlib.sha256(after_path.read_bytes()).hexdigest(),
+                       ROOT, request["input_hash"])
+        self.assertTrue(staged.is_file())
+        self.assertEqual(after, self.state())
+        self.assertIsNone(self.claim())
+        read_count = self.passage_reads.call_count
+        self.texts[A] = "This passage no longer supports the estimate."
+        self.assertFalse(self.post("retry_failed_author", **request)["accepted"])
+        self.assertGreater(self.passage_reads.call_count, read_count)
+        self.assertEqual(after, self.state())
+        self.texts[A] = TEXT[A]
+        self.eligible.return_value = False
+        self.assertTrue(self.post("retry_failed_author", **request)["accepted"])
+        self.assertIsNone(self.claim())
+        self.eligible.return_value = True
+        with patch.object(host, "_BOOT", "restart-after-owner-approved-import"):
+            retry = self.claim()
+            self.assertEqual(retry["packets"], before["job"]["packets"])
+            self.assertEqual(retry["input_hash"], request["input_hash"])
+            self.assertEqual(self.state()["job"]["spent"], {"author": 1})
+            self.run_job(retry, proposal(retry, "shared"), review(False))
+        final = self.state()
+        self.assertEqual(final["job"]["spent"], {"author": 2, "review": 1})
+        self.assertEqual(final["entries"][ROOT]["status"], "rejected")
+        self.assertFalse(self.post("retry_failed_author", **request)["accepted"])
+        self.assertEqual(self.state(), final)
+
+    def test_displaced_job_cannot_overwrite_a_newer_independent_verdict(self):
+        request = self.legacy()
+        self.change_other_paper()
+        scout = self.claim()
+        self.assertTrue(self.post("retry_failed_author", **request)["accepted"])
+        self.run_job(scout, {"candidate_ids": []})
+        queued_state = self.state()
+        # Obtain a real, separately reviewed receipt on this same synthetic input.
+        another_job = self.fresh()
+        self.run_job(another_job, proposal(another_job), review(True))
+        later = self.state()["entries"][ROOT]
+        self.assertEqual(later["status"], "approved")
+        queued_state["entries"][ROOT] = later
+        server.atomic_write_json(self.path, queued_state)
+        self.assertIsNone(self.claim())
+        self.assertEqual(self.state()["entries"][ROOT], later)
+        visible = host.view(self.state(), self.graph)["foundations"]
+        self.assertEqual([r["scope"] for r in visible], ["local"])
         self.assertFalse(self.post("retry_failed_author", **request)["accepted"])
 
     def test_profile_change_cannot_run_legacy_job_under_other_model(self):
