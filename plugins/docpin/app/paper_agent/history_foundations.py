@@ -17,12 +17,31 @@ CATALOG_LIMIT = 600
 CATALOG_CHARS = 140000
 DISCOVERY_POLICY = "foundations-navigation-v1"
 _BOOT = uuid.uuid4().hex
-_REVISION = hashlib.sha256(Path(__file__).read_bytes() +
-    (Path(__file__).resolve().parents[1] / "scripts/pi_history_foundations.py").read_bytes()).hexdigest()
+_LEGACY_INPUT_REVISION = "0a2e6231b4a646c04bec073724588535be3dc850884080006a0dd7879ff1879d"
+
+
+def _input_revision():
+    host = Path(__file__).resolve()
+    worker = host.parents[1] / "scripts/pi_history_foundations.py"
+    runtime = hashlib.sha256(host.read_bytes() + worker.read_bytes()).hexdigest()
+    # This release changes recovery, not the inputs or meaning of a reviewed
+    # assessment. Only the exact qualified pair may reuse those fingerprints.
+    try:
+        binding = json.loads(host.with_name("foundation_input_revision.json").read_bytes())
+    except (OSError, ValueError):
+        return runtime
+    if binding == {"qualified_runtime_sha256": runtime, "source_review_revision": _LEGACY_INPUT_REVISION}:
+        return _LEGACY_INPUT_REVISION
+    return runtime
+
+
+_REVISION = _input_revision()
 _LOCK = threading.RLock()
 _CACHE = OrderedDict()
 KINDS = {"concept", "claim", "equation", "method", "result", "finding"}
 ROLES = {"formal_prerequisite", "explanatory_principle", "not_foundational"}
+AUTHOR_INVALID_RULES = frozenset({"json", "fields", "text", "item_count", "candidate", "role",
+                                 "scope", "dependency", "reference", "quote", "endpoint", "private_text"})
 
 
 def digest(value):
@@ -131,6 +150,10 @@ def _current(entry, candidate):
 def view(state, graph):
     candidates = graph["candidates"]
     valid = {i: e for i, e in state["entries"].items() if i in candidates and _current(e, candidates[i])}
+    job = state.get("job")
+    if job and job.get("legacy_author_retry") and job["status"] in {"deferred", "active"}:
+        for node_id in job["inputs"]:
+            valid.pop(node_id, None)
     positive = []
     for node_id, entry in valid.items():
         item = entry.get("item")
@@ -153,7 +176,6 @@ def view(state, graph):
     else:
         pending_ids = set()
         pending = min(COHORT_LIMIT, len(candidates)) if not discovery_current or discovery.get("status") == "pending" else 0
-    job = state.get("job")
     if job and job.get("kind") != "discovery" and job.get("status") in {"active", "deferred"}:
         pending += sum(i in candidates and i not in valid and i not in pending_ids for i in job["inputs"])
     phase = (job.get("dispatched") or "queued") if job and job.get("status") == "active" else "queued" if pending else "idle"
@@ -230,8 +252,12 @@ def validate_proposal(items, packets):
         if not isinstance(item, dict) or set(item) != {"candidate_id", "role", "scope", "principle", "reason", "dependencies"}:
             raise ValueError("foundation_proposal_invalid")
         candidate = item["candidate_id"]
-        if candidate not in by_id or candidate in seen or item["role"] not in ROLES or item["scope"] not in {"shared", "local"}:
+        if not isinstance(candidate, str) or candidate not in by_id or candidate in seen:
             raise ValueError("foundation_identity_invalid")
+        if not isinstance(item["role"], str) or item["role"] not in ROLES:
+            raise ValueError("foundation_role_invalid")
+        if not isinstance(item["scope"], str) or item["scope"] not in {"shared", "local"}:
+            raise ValueError("foundation_scope_invalid")
         seen.add(candidate)
         packet = by_id[candidate]
         reason = _text(item["reason"], 600)
@@ -251,7 +277,7 @@ def validate_proposal(items, packets):
             if not isinstance(dep, dict) or set(dep) != {"node_id", "explanation", "references"}:
                 raise ValueError("foundation_dependency_invalid")
             node_id = dep["node_id"]
-            if node_id not in peers or node_id in used:
+            if not isinstance(node_id, str) or node_id not in peers or node_id in used:
                 raise ValueError("foundation_dependency_unobserved")
             used.add(node_id)
             explanation = _text(dep["explanation"], 500)
@@ -263,9 +289,11 @@ def validate_proposal(items, packets):
                 if not isinstance(ref, dict) or set(ref) != {"index", "quote"} or type(ref["index"]) is not int:
                     raise ValueError("foundation_reference_invalid")
                 record = evidence.get(ref["index"])
+                if not record:
+                    raise ValueError("foundation_reference_invalid")
                 _text(ref["quote"], 450)
                 quote = ref["quote"]
-                if not record or quote not in record["text"] or (ref["index"], quote) in distinct:
+                if quote not in record["text"] or (ref["index"], quote) in distinct:
                     raise ValueError("foundation_quote_unobserved")
                 distinct.add((ref["index"], quote))
                 covered.update(record["node_ids"])
@@ -343,18 +371,23 @@ def operation(state, graph, data, *, eligible, fetch, now=None):
     fields = {"claim": {"action", "config"}, "check": common, "dispatch": common | {"phase"},
               "propose": common | {"items"}, "complete": common | {"proposal_hash", "reviews"},
               "select": common | {"candidate_ids"},
-              "fail": common, "defer": common}
+              "fail": common, "defer": common, "author_invalid": common | {"rule"},
+              "retry_failed_author": {"action", "scope_id", "input_hash", "candidate_id"}}
     if action not in fields or set(data) != fields[action]:
         raise ValueError("foundation_operation_invalid")
     candidates = graph["candidates"]
     job = state.get("job")
 
-    def finish_failed(status):
+    def finish_failed(status, rule=None):
         if job.get("kind") == "discovery":
             state["discovery"]["status"] = "failed"
         else:
+            job["author_recovery_version"] = 1
             for i, fingerprint in job["inputs"].items():
-                state["entries"][i] = {"input": fingerprint, "status": status}
+                entry = {"input": fingerprint, "status": status}
+                if rule is not None:
+                    entry["author_invalid_rule"] = rule
+                state["entries"][i] = entry
         job["status"] = "failed"
         state["version"] += 1
 
@@ -365,6 +398,30 @@ def operation(state, graph, data, *, eligible, fetch, now=None):
 
     def next_phase():
         return "scout" if job.get("kind") == "discovery" else "review" if job.get("proposal") else "author"
+
+    if action == "retry_failed_author":
+        # Older releases stored no reason. Only an explicit request naming the
+        # exact retained failed batch can spend its one remaining author call.
+        named = data["candidate_id"]
+        if (not eligible or not job or job["status"] != "failed" or job.get("kind") == "discovery"
+                or "author_recovery_version" in job or "legacy_author_retry" in job
+                or job.get("dispatched") != "author" or job["spent"] != {"author": 1}
+                or any(k in job for k in ("proposal", "proposal_hash", "mapped", "completion_hash"))
+                or state["scope"] != job["scope_id"] or data["scope_id"] != state["scope"]
+                or data["input_hash"] != job["input_hash"] or not isinstance(named, str)
+                or named not in job["inputs"] or not job_current()):
+            return {"ok": True, "accepted": False}
+        inputs, packets = job["inputs"], job.get("packets")
+        if (not isinstance(packets, list) or not 1 <= len(packets) == len(inputs) <= BATCH
+                or any(not isinstance(p, dict) or not isinstance(p.get("id"), str) for p in packets)
+                or {p["id"] for p in packets} != set(inputs)
+                or digest([POLICY, state["scope"], job["config"], packets, inputs]) != job["input_hash"]
+                or any(state["entries"].get(i) != {"input": fingerprint, "status": "failed"}
+                       for i, fingerprint in inputs.items())):
+            return {"ok": True, "accepted": False}
+        job.update(status="deferred", legacy_author_retry=True)
+        state["version"] += 1
+        return {"ok": True, "accepted": True}
 
     if action == "claim":
         if not eligible:
@@ -379,6 +436,13 @@ def operation(state, graph, data, *, eligible, fetch, now=None):
                 job["status"] = "obsolete"
                 state["version"] += 1
             elif job["config"] != config:
+                if job.get("legacy_author_retry") and job["spent"] == {"author": 1}:
+                    # Settings changed after authorization, before any new call.
+                    # Preserve the original failed record for an exact later request.
+                    job.update(status="failed", dispatched="author")
+                    del job["legacy_author_retry"]
+                    state["version"] += 1
+                    return {"ok": True, "job": None}
                 finish_failed("failed")
             elif job["boot"] == _BOOT and job["status"] == "active" and job["expires"] > now:
                 return {"ok": True, "job": None}
@@ -439,7 +503,7 @@ def operation(state, graph, data, *, eligible, fetch, now=None):
         job = {"lease_id": uuid.uuid4().hex, "scope_id": state["scope"], "boot": _BOOT,
                "status": "active", "expires": now + 330, "config": config, "packets": usable,
                "inputs": {p["id"]: candidates[p["id"]]["input"] for p in usable},
-               "spent": {}, "dispatched": None}
+               "spent": {}, "dispatched": None, "author_recovery_version": 1}
         job["input_hash"] = digest([POLICY, state["scope"], config, usable, job["inputs"]])
         state["job"] = job
         return {"ok": True, "job": _job_payload(job)}
@@ -456,6 +520,21 @@ def operation(state, graph, data, *, eligible, fetch, now=None):
         job["status"] = "obsolete"
         state["version"] += 1
         return {"ok": True, "continue": False}
+    if action == "author_invalid" and job["expires"] > now:
+        rule = data["rule"]
+        if (not isinstance(rule, str) or rule not in AUTHOR_INVALID_RULES
+                or job.get("kind") == "discovery" or job.get("dispatched") != "author"
+                or job.get("proposal") or job["spent"] not in ({"author": 1}, {"author": 2})):
+            raise ValueError("foundation_author_invalid_report")
+        # Record the validation result even when foreground work pauses new
+        # dispatch. Only a fresh eligible claim can start the next attempt.
+        job.update(author_recovery_version=1, author_recovery_rule=rule)
+        if job["spent"]["author"] == 2:
+            finish_failed("failed", rule)
+        else:
+            job["status"] = "deferred"
+            state["version"] += 1
+        return {"ok": True, "continue": False, "accepted": True}
     if not eligible or job["expires"] <= now or action == "defer":
         job["status"] = "deferred"
         state["version"] += 1
@@ -537,5 +616,6 @@ def operation(state, graph, data, *, eligible, fetch, now=None):
 
 
 def _job_payload(job):
-    return {k: job[k] for k in ("kind", "cohort", "catalog", "lease_id", "scope_id", "input_hash", "packets", "config", "proposal", "proposal_hash")
+    return {k: job[k] for k in ("kind", "cohort", "catalog", "lease_id", "scope_id", "input_hash", "packets", "config",
+                                "proposal", "proposal_hash", "author_recovery_rule")
             if k in job}

@@ -1,7 +1,7 @@
 # DocPin Data Flows
 
 Publisher: [jlee-ax](https://github.com/jlee-ax).
-[Full disclosure](https://github.com/jlee-ax/docpin/blob/v0.1.21/PRIVACY.md).
+[Full disclosure](https://github.com/jlee-ax/docpin/blob/v0.1.40/PRIVACY.md).
 
 - Local storage includes PDFs, parser artifacts, questions, answers, graph
   references, Vault and settings. Uninstall does not erase research. Current

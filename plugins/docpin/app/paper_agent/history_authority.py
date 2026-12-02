@@ -80,6 +80,7 @@ CUTOVER_RUNTIME_FILES: Final = (
     "index.html",
     "assets/history-priorities.js",
     "paper_agent/history_foundations.py",
+    "paper_agent/foundation_input_revision.json",
     "scripts/pi_history_foundations.py",
     "extensions/additional-context.js",
     "extensions/docpin-client.js",

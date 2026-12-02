@@ -13524,20 +13524,24 @@ class ViewerHandler(BaseHTTPRequestHandler):
 
     def receive_history_foundations(self) -> None:
         data = self.read_json_body()
+        action = data.get("action")
         with REQUEST_QUEUE_LOCK:
             scope = research_scope_id(read_state(self.config))
             path = self.config.sources_dir / "history.foundations.json"
             state = history_foundations.load(path, scope)
             try:
-                if data.get("action") == "claim":
+                if action in ("claim", "retry_failed_author"):
                     settings = self.server.agent_settings.snapshot()["settings"]
                     profile = settings["modes"]["background"]
                     expected = {"model": settings["model"], "author": profile["knowledge"], "review": profile["review"]}
-                    if data.get("config") != expected:
+                    if action == "claim" and data.get("config") != expected:
                         self.send_json({"ok": True, "job": None}, private=True)
                         return
+                    if action == "retry_failed_author" and (state.get("job") or {}).get("config") != expected:
+                        self.send_json({"ok": True, "accepted": False}, private=True)
+                        return
                 eligible = foundation_work_eligible(self.config)
-                if data.get("action") == "claim" and not eligible:
+                if action == "claim" and not eligible:
                     self.send_json({"ok": True, "job": None}, private=True)
                     return
                 graph = history_foundations.graph_snapshot(self.config.sources_dir / "history.sqlite3",
