@@ -31,7 +31,7 @@ The following commands require the Codex CLI. Register the release-pinned
 repository and install its plugin:
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.41
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.42
 codex plugin add docpin@docpin
 ```
 
@@ -149,18 +149,18 @@ override applies only to that process.
 <summary>Check a manually downloaded release ZIP</summary>
 
 Normal installation uses the repository marketplace. The ZIP on the
-[release page](https://github.com/jlee-ax/docpin/releases/tag/v0.1.41) is a portable
+[release page](https://github.com/jlee-ax/docpin/releases/tag/v0.1.42) is a portable
 plugin package, not a signed native OS installer. The release includes a SHA256
 file. The [file inventory](../release-inventory.json) lists the packaged files.
 
 ```sh
 # macOS
-shasum -a 256 docpin-0.1.41.zip
+shasum -a 256 docpin-0.1.42.zip
 ```
 
 ```powershell
 # Windows
-Get-FileHash .\docpin-0.1.41.zip -Algorithm SHA256
+Get-FileHash .\docpin-0.1.42.zip -Algorithm SHA256
 ```
 
 Compare the output with the SHA256 file from the same official release. A checksum

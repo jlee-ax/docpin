@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { performance } from "node:perf_hooks";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { activeSourceId, config, containsUnsafeJson, errorResult, evidenceWorkTargets, isRecord, parseToolError, query, register as registerTool, requestImage, requestJson, safeJson, sourceParameters, textResult } from "./docpin-client.js";
 import { candidateLimit, candidatesFromDetails, collectCandidateIds, inventoryFrom } from "./evidence-candidates.js";
@@ -25,7 +26,7 @@ import {
   validateEvidenceClosure,
 } from "./evidence-program.js";
 import { registerExternalSources, scopedExternalEvidenceFocus, sourceReviewObligationIds } from "./external-sources.js";
-import { createHistoryRelationCheckpointRunner } from "./history-relation-checkpoints.js";
+import { createHistoryEnrichmentProviderRunner, createHistoryRelationCheckpointRunner, HistoryRelationDispatchYield } from "./history-relation-checkpoints.js";
 import { loadHistoryGraph, registerHistoryMode } from "./history-mode.js";
 import {
   CHILD_PROVIDER_FAILURE_CODES,
@@ -2904,7 +2905,6 @@ export function registerPaperResearchCompanion(pi, options = {}) {
   );
   const externalTrustedRequestTexts = () => trustedRequestContext;
   const orchestrator = options.orchestrator || createAgentOrchestrator({
-    structuredChildRunner: relationCheckpointRunner.runner,
     trustedRequestTexts: externalTrustedRequestTexts,
     trustedRequestDocuments: () => trustedRequestDocuments,
     historyReferenceContext: () => referenceExplanations,
@@ -5321,7 +5321,7 @@ function precompiledHistoryPatch(claim, evidenceIds) {
     if (Date.now() < backgroundProviderRetryAt) return false;
     const claimed = await requestJson("/api/history/enrichment-claim", {
       method: "POST",
-      body: { worker: `pi-history-${process.pid}` },
+      body: { worker: `pi-history-${process.pid}`, provider_protocol: 1 },
     });
     const claim = claimed.ok && claimed.data?.claim && typeof claimed.data.claim === "object"
       ? claimed.data.claim
@@ -5442,7 +5442,11 @@ function precompiledHistoryPatch(claim, evidenceIds) {
     let yielding = false;
     let heartbeatActive = false;
     let relationCheckpointRun = null;
-    const timeout = setTimeout(() => controller.abort(new Error("history_enrichment_timeout")), MAX_KNOWLEDGE_COMPILE_MS);
+    let waitingForDispatchOrCommit = false;
+    const timeout = setTimeout(() => {
+      if (waitingForDispatchOrCommit) yielding = true;
+      controller.abort(new Error("history_enrichment_timeout"));
+    }, MAX_KNOWLEDGE_COMPILE_MS);
     const heartbeat = setInterval(async () => {
       if (heartbeatActive || controller.signal.aborted) return;
       heartbeatActive = true;
@@ -5476,6 +5480,21 @@ function precompiledHistoryPatch(claim, evidenceIds) {
           },
         };
       } else {
+        const enrichmentOrchestrator = options.orchestrator || createAgentOrchestrator({
+          serialEnrichmentDispatch: true,
+          structuredChildRunner: exactRelation ? relationCheckpointRunner.runner : createHistoryEnrichmentProviderRunner({
+            directRunner: runStructuredChild,
+            onWaiting: value => { waitingForDispatchOrCommit = value; },
+            requestSlot: async (provider, callId, signal, stream) => {
+              const response = await requestJson("/api/history/enrichment-heartbeat", {
+                method: "POST", body: {job_id: jobId, claim_id: claimId, provider, call_id: callId,
+                  ...(stream === undefined ? {} : {stream})}, signal,
+              });
+              if (!response.ok) throw new Error("history_provider_heartbeat_failed");
+              return response.data;
+            },
+          }),
+        });
         if (exactRelation) {
           const authorityDigest = createHash("sha256").update(JSON.stringify([
             "docpin-history-relation-authority", 1, jobId, sourceId, sourceFingerprint,
@@ -5493,6 +5512,7 @@ function precompiledHistoryPatch(claim, evidenceIds) {
             relationInputEpoch,
             relationUniverseDigest,
             authorityDigest,
+            onWaiting: value => { waitingForDispatchOrCommit = value; },
           });
         }
         const historyResult = kind === "relation_reconcile"
@@ -5539,7 +5559,7 @@ function precompiledHistoryPatch(claim, evidenceIds) {
             merges: [],
             edges: [],
           },
-        } : await orchestrator.reconcileKnowledgeRelations(ctx, controller.signal, {
+        } : await enrichmentOrchestrator.reconcileKnowledgeRelations(ctx, controller.signal, {
           sourceId,
           sourceFingerprint,
           sourceFingerprints,
@@ -5589,7 +5609,7 @@ function precompiledHistoryPatch(claim, evidenceIds) {
         };
         } else {
           const ledger = await fetchHistoryJobLedger(sourceId, evidenceIds, controller.signal, jobId, claimId);
-          compiled = await orchestrator.compileKnowledgePatch(ctx, controller.signal, {
+          compiled = await enrichmentOrchestrator.compileKnowledgePatch(ctx, controller.signal, {
             sourceId,
             artifactGeneration,
             blocks: historyJobBlocks(claim, ledger),
@@ -5627,16 +5647,20 @@ function precompiledHistoryPatch(claim, evidenceIds) {
       const relationCheckpoints = relationCheckpointRun
         ? relationCheckpointRunner.snapshot(relationCheckpointRun)
         : null;
-      const result = await requestJson("/api/history/enrichment-result", {
-        method: "POST",
-        body: {
-          job_id: jobId,
-          claim_id: claimId,
-          status: "complete",
-          ...resultBody,
-          ...(relationCheckpoints ? { relation_checkpoints: relationCheckpoints } : {}),
-        },
-      });
+      const completion = {
+        job_id: jobId, claim_id: claimId, status: "complete", ...resultBody,
+        ...(relationCheckpoints ? { relation_checkpoints: relationCheckpoints } : {}),
+      };
+      let result;
+      while (true) {
+        controller.signal.throwIfAborted();
+        result = await requestJson("/api/history/enrichment-result", {
+          method: "POST", body: completion, signal: controller.signal,
+        });
+        if (!result.ok || result.data?.status !== "wait_for_foreground") break;
+        waitingForDispatchOrCommit = true;
+        await delay(1000, undefined, {signal: controller.signal});
+      }
       if (!result.ok) {
         const errorCode = result.data?.error;
         throw new Error(
@@ -5647,6 +5671,7 @@ function precompiledHistoryPatch(claim, evidenceIds) {
       }
       return true;
     } catch (error) {
+      if (error instanceof HistoryRelationDispatchYield) yielding = true;
       const providerUnavailable = error instanceof Error && CHILD_PROVIDER_FAILURE_CODES.includes(error.message);
       if (providerUnavailable) backgroundProviderRetryAt = Date.now() + BACKGROUND_PROVIDER_COOLDOWN_MS;
       const deferred = yielding || providerUnavailable;

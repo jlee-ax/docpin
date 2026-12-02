@@ -548,13 +548,14 @@ class ResearchContextStore:
                 connection.rollback()
                 raise ResearchContextError("research_context_write_failed") from None
 
-    def has_claimed(self) -> bool:
+    def has_claimed(self, *, live_only: bool = False) -> bool:
         if not self.path.exists():
             return False
         try:
             with closing(sqlite3.connect(f"{self.path.resolve().as_uri()}?mode=ro", uri=True, timeout=1.0)) as connection:
                 return connection.execute(
-                    "SELECT 1 FROM context_turns WHERE status='claimed' LIMIT 1"
+                    "SELECT 1 FROM context_turns WHERE status='claimed' AND lease_expires_at>? LIMIT 1",
+                    (_timestamp() if live_only else "",),
                 ).fetchone() is not None
         except sqlite3.Error:
             raise ResearchContextError("research_context_write_failed") from None

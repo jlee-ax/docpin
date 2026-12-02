@@ -5,7 +5,7 @@
   <a href="#installation">Install</a> ·
   <a href="#evidence-execution-architecture">Architecture</a> ·
   <a href="docs/INSTALL.md">Documentation</a> ·
-  <a href="https://github.com/jlee-ax/docpin/releases/tag/v0.1.41">v0.1.41</a> ·
+  <a href="https://github.com/jlee-ax/docpin/releases/tag/v0.1.42">v0.1.42</a> ·
   <a href="README.ko.md">한국어</a>
 </p>
 
@@ -24,7 +24,7 @@
 DocPin is a Codex plugin for PDF research, with a local reader, a host-side Pi
 agent runtime and persistent research storage.
 
-**Release notes:** [0.1.41 changes and validation scope](CHANGELOG.md).
+**Release notes:** [0.1.42 changes and validation scope](CHANGELOG.md).
 
 ## Evidence execution architecture
 
@@ -152,7 +152,7 @@ release's supported scope. Release ZIPs are plugin packages, not signed OS insta
 With the **Codex CLI** installed:
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.41
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.42
 codex plugin add docpin@docpin
 ```
 
