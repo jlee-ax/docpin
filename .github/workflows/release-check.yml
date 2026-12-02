@@ -1,6 +1,8 @@
 name: Distribution checks
 on:
   push:
+    branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -13,6 +15,11 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    # Keep Apple Silicon requests in order across PRs, releases and manual runs.
+    # Linux and Windows keep a separate group for each run.
+    concurrency:
+      group: distribution-${{ matrix.os }}-${{ matrix.os == 'macos-latest' && 'shared' || github.run_id }}
+      queue: max
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
