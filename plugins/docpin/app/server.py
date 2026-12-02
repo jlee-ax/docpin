@@ -48,9 +48,10 @@ from paper_agent import prepare_source, status_for_source, validate_source_id
 from scripts.additional_context import normalize_additional_context
 from scripts.answer_layout import FIELDS as PRESENTATION_FIELDS, normalized_presentation_fields
 from scripts.research_suggestions import (SUGGESTION_SECONDS, SUGGESTION_RETRY_SECONDS,
-    SUGGESTION_FAILURE_CODES, suggestion_attempts, suggestion_status,
+    SUGGESTION_FAILURE_CODES, suggestion_status,
     suggestion_context, normalize_suggestions, normalize_research_followup)
 from scripts.research_continuation import normalize_continuation, context_digest, wire_items
+from scripts.suggestion_journal import commit_bytes as commit_suggestion_bytes
 from scripts.arxiv_search_page import arxiv_page_feed
 from scripts.live_research_progress import PHASES as RESEARCH_PROGRESS_PHASES, research_progress_text
 from scripts.pi_event_trace import normalized_reviewed_delivery, reviewer_session_completed
@@ -11157,8 +11158,96 @@ def require_current_suggestion(config: AppConfig, binding: JsonObject, payload: 
         raise AppError(HTTPStatus.CONFLICT, "This suggestion is no longer current. Refresh the answer.")
 
 
+def store_suggestion_handoff(config, record, saved):
+    # Called under REQUEST_QUEUE_LOCK. The archive is authoritative; the latest
+    # pointer is a mirror. An acknowledgement replay also repairs a torn mirror.
+    archive = request_archive_path_for_id(config, record["request_id"])
+    latest = read_json_file(config.latest_request_path)
+    writes = []
+    for path, old in ((archive, record), (config.latest_request_path, latest)):
+        if old and old.get("request_id") == record["request_id"] and old.get("research_suggestions") != saved:
+            raw = json.dumps({**old, "research_suggestions": saved}, ensure_ascii=False, indent=2).encode()
+            writes.append((path, raw))
+    if writes:
+        growth = sum(max(0, len(raw) - path.stat().st_size) for path, raw in writes)
+        with storage_reservation(config, growth):
+            for path, raw in writes:
+                commit_suggestion_bytes(path, raw)
+
+
+def suggestion_handoff(config, data):
+    action = data["action"]
+    required = {"action"} if action == "offer" else {"action", "request_id", "ticket", "lease_id"}
+    if action == "settle":
+        required.add("outcome")
+    if set(data) != required or (action != "offer" and (
+        not all(isinstance(data[k], str) for k in ("request_id", "ticket", "lease_id"))
+        or not REQUEST_ID_RE.fullmatch(data["request_id"]) or not re.fullmatch(r"[0-9a-f]{64}", data["ticket"])
+        or not re.fullmatch(r"[0-9a-f]{32}", data["lease_id"]))):
+        raise AppError(HTTPStatus.BAD_REQUEST, "Invalid suggestion handoff.")
+    current = current_suggestion_record(config, data.get("request_id", ""))
+    unavailable = {"ok": True, "job": None, "authorized": False}
+    if current is None:
+        return unavailable
+    record, context, binding = current
+    if context.get("policy_version") != 2:
+        return unavailable
+    identity = {"request_id": record["request_id"], "ticket": context_digest(binding)}
+    saved = record.get("research_suggestions")
+    now = time.time()
+    if action == "offer":
+        if saved is not None:
+            if isinstance(saved, dict) and saved.get("handoff") == 1 and saved.get("binding") == binding:
+                return {**unavailable, **identity, "outbox": saved["owner_sha256"]}
+            return unavailable
+        snapshot = record.get("agent_settings_snapshot", (record.get("payload") or {}).get("agent_settings_snapshot"))
+        return {"ok": True, "job": {**identity, "context": context,
+                "settings": {"agent_settings_snapshot": snapshot} if snapshot else {}}}
+    if data["ticket"] != identity["ticket"]:
+        return unavailable
+    owner = hashlib.sha256(data["lease_id"].encode()).hexdigest()
+    if saved is not None and (not isinstance(saved, dict) or saved.get("binding") != binding
+        or saved.get("handoff") != 1 or saved.get("owner_sha256") != owner):
+        return unavailable
+    if action == "begin":
+        if saved is None:
+            saved = {"handoff": 1, "binding": binding, "owner_sha256": owner, "status": "dispatched",
+                     "expires_at": now + SUGGESTION_SECONDS, "items": []}
+        if saved["status"] != "dispatched" or now >= saved["expires_at"]:
+            return unavailable
+        store_suggestion_handoff(config, record, saved)
+        return {"ok": True, "authorized": time.time() < saved["expires_at"], "owner_sha256": owner}
+    if not saved:
+        return unavailable
+    if action == "observe":
+        return {"ok": True, "continue": saved["status"] == "dispatched" and now < saved["expires_at"]}
+    outcome = data["outcome"]
+    if not isinstance(outcome, dict) or set(outcome) not in ({"items"}, {"failure_code"}):
+        raise AppError(HTTPStatus.BAD_REQUEST, "Invalid suggestion outcome.")
+    receipt = context_digest(data)
+    if saved["status"] != "dispatched":
+        if saved.get("receipt") != receipt:
+            return unavailable
+    else:
+        if "failure_code" in outcome:
+            code = outcome["failure_code"]
+            if not isinstance(code, str) or code not in SUGGESTION_FAILURE_CODES:
+                raise AppError(HTTPStatus.BAD_REQUEST, "Invalid suggestion failure.")
+            saved = {**saved, "status": "failed", "last_error": code}
+        else:
+            items = normalize_suggestions(outcome["items"], context)
+            if outcome["items"] != [] and not items:
+                raise AppError(HTTPStatus.BAD_REQUEST, "Invalid suggestion result.")
+            saved = {**saved, "status": "ready" if items else "empty", "items": wire_items(items, context)}
+        saved["receipt"] = receipt
+    store_suggestion_handoff(config, record, saved)
+    return {"ok": True, "receipt": receipt}
+
+
 def update_research_suggestions(config: AppConfig, data: JsonObject) -> JsonObject:
     action = data.get("action")
+    if action in ("offer", "begin", "observe", "settle"):
+        return suggestion_handoff(config, data)
     required = {"action"} if action == "claim" else {"action", "request_id", "lease_id"}
     if action == "complete":
         required.add("items")
@@ -11179,19 +11268,8 @@ def update_research_suggestions(config: AppConfig, data: JsonObject) -> JsonObje
     saved = record.get("research_suggestions")
     now = time.time()
     if action == "claim":
-        # Old completed/pending jobs are not migrated or automatically regenerated.
-        if context.get("policy_version") != 2:
-            return {"ok": True, "job": None}
-        attempts, last_error = 0, None
-        if saved is not None:
-            if (not isinstance(saved, dict) or saved.get("binding") != binding
-                or suggestion_status(saved, now) != "retrying" or now < saved.get("retry_at", 0)):
-                return {"ok": True, "job": None}
-            attempts = suggestion_attempts(saved)
-            last_error = "lease_expired" if saved.get("status") == "pending" else saved.get("last_error")
-        saved = {"binding": binding, "lease_id": uuid.uuid4().hex, "status": "pending",
-                 "attempts": attempts + 1, "expires_at": now + SUGGESTION_SECONDS, "items": [],
-                 **({"last_error": last_error} if last_error in SUGGESTION_FAILURE_CODES else {})}
+        # Legacy workers may finish an outstanding claim but cannot create one.
+        return {"ok": True, "job": None}
     elif (not isinstance(saved, dict) or saved.get("binding") != binding
           or saved.get("lease_id") != data["lease_id"] or saved.get("status") != "pending"
           or now >= saved.get("expires_at", 0)):

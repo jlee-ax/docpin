@@ -39,6 +39,8 @@ def suggestion_attempts(saved: dict) -> int:
 
 def suggestion_status(saved: dict, now: float) -> str:
     status = saved.get("status")
+    if saved.get("handoff") == 1 and status == "dispatched":
+        return "pending" if now < saved.get("expires_at", 0) else "unconfirmed"
     if status in ("ready", "empty"):
         return status
     if status == "pending" and now < saved.get("expires_at", 0):

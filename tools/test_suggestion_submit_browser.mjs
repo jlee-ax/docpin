@@ -217,6 +217,18 @@ async function pendingInputs(page) {
 }
 
 const cases = [
+  {name: 'unconfirmed-generation-then-recovered-result', async run({page, startGet, writes}) {
+    const refresh = () => page.evaluate(() => window.dispatchEvent(new Event('online')));
+    const unknown = await startGet(refresh, {...suggestion, status: 'unconfirmed', items: []});
+    await unknown();
+    await page.getByText('No suggestion result was confirmed. Your answer is unchanged.', {exact:true}).waitFor();
+    assert.equal(await button(page).count(), 0);
+    const recovered = await startGet(refresh);
+    await recovered();
+    await button(page).waitFor();
+    assert.equal(writes.length, 0);
+    await noComposerLeak(page);
+  }},
   ...['click', 'keyboard'].map(name => ({name, async run({page, verifyPosted}) {
     if (name === 'click') await button(page).click();
     else { await button(page).focus(); await page.keyboard.press('Enter'); }
