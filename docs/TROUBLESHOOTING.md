@@ -26,6 +26,32 @@ the research is idle. An independent review still determines whether to publish
 an assessment. A second invalid draft ends the attempt. Its diagnostic records
 the validation rule and omits the draft and the source text.
 
+### An exhausted quotation error from 0.1.41
+
+On 0.1.42, the installation owner can request one new assessment for a
+candidate whose retained 0.1.41 job spent both drafting attempts and recorded
+a `quote` error before independent review. Send the following JSON to the
+installation's private `POST /api/history/foundations` endpoint. Use the
+original failed job's `scope_id` and `input_hash`, and the candidate's key
+in that job's `inputs`.
+
+```json
+{
+  "action": "retry_failed_author",
+  "scope_id": "<original research scope>",
+  "input_hash": "<original job input hash>",
+  "candidate_id": "<affected candidate id>"
+}
+```
+
+An `accepted` value of `true` means the request is queued. DocPin checks
+the original source passages and model settings again before starting. The
+new draft selects passages by ID, and DocPin supplies their exact text to an
+independent reviewer. The original failure stays on record. An independent
+reviewer's rejection remains final for those inputs.
+
+### A retained 0.1.39 job with an unused drafting attempt
+
 Version 0.1.39 recorded some author failures without their cause. If the local
 runtime log identifies an author output validation failure, the owner can request
 one retry of the retained job through the private
@@ -37,7 +63,9 @@ saves an accepted request even while other research is running. The worker
 uses the remaining attempt when it can resume, then sends a valid draft for
 independent review.
 
-For a job that was already displaced on 0.1.40, the installation owner can
+### A 0.1.39 job displaced on 0.1.40 with an unused drafting attempt
+
+For this older recovery procedure, the installation owner can
 stage an earlier local journal and a journal captured after displacement.
 Both snapshots must come from the same uninterrupted research history on
 this installation. The journals must account for the intervening model calls

@@ -2,6 +2,21 @@
 
 [한국어](CHANGELOG.ko.md)
 
+## 0.1.42 - 2026-12-03
+
+- In **History → Theoretical foundations**, the model selects supporting passages
+  by ID. DocPin supplies the exact source text for independent review and display.
+  If a 0.1.41 draft exhausted both attempts on a quotation error, the owner can
+  request one new assessment using the same passages.
+- A queued Quick, Evidence or History question takes priority when the current
+  background step can save its result. When both are ready, a requested
+  foundation reassessment and automatic relation searches take turns.
+- A temporary connection failure releases the background slot before retry.
+  If DocPin already saved the draft, review resumes from that draft.
+- Restarting DocPin with an unchanged research graph no longer queues fresh
+  searches for relations that already failed. New evidence can still trigger
+  a new search.
+
 ## 0.1.41 - 2026-12-03
 
 - A requested retry for a failed **Theoretical foundations** draft can wait

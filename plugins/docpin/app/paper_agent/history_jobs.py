@@ -449,13 +449,159 @@ class HistoryEnrichmentQueue:
             for item in _jobs(self._load())
         )
 
+    def _dispatch_snapshot(self, instant: datetime) -> JsonObject:
+        with _WRITE_LOCK:
+            state = self._load_shared()
+            jobs = state["jobs"]
+            if any(item["status"] == "claimed" and _lease_expired(item, instant) for item in jobs):
+                state = deepcopy(state)
+                for item in state["jobs"]:
+                    if item["status"] == "claimed" and _lease_expired(item, instant):
+                        _expire_claim(item, now=instant)
+                self._commit(state)
+            # Published cache snapshots are immutable. All writes operate on a copy.
+            return state
+
+    def ready_items(self, *, now: datetime | None = None) -> list[JsonObject]:
+        instant = _utc(now)
+        state = self._dispatch_snapshot(instant)
+        return [deepcopy(item) for item in state["jobs"] if _dispatchable(item, instant, state)]
+
+    def dispatch_status(
+        self,
+        eligible: Callable[[JsonObject], bool],
+        *,
+        now: datetime | None = None,
+    ) -> JsonObject:
+        """Check source eligibility outside the queue lock to preserve lock order."""
+        instant = _utc(now)
+        state = self._dispatch_snapshot(instant)
+        jobs = state["jobs"]
+        active = next((item for item in jobs if item["status"] == "claimed"), None)
+        ready = {"urgent": False, "routine": False}
+        for item in jobs:
+            lane = "routine" if _background_job(item) else "urgent"
+            if not ready[lane] and _dispatchable(item, instant, state) and eligible(deepcopy(item)):
+                ready[lane] = True
+                if all(ready.values()):
+                    break
+        return {
+            **ready,
+            "active": active is not None,
+            "provider_active": _provider_active(state, active),
+            "cooperative_routine": _cooperative_routine(state, active),
+            "last_owner_turn": state.get("last_owner_turn", ""),
+        }
+
+    def provider_active(self, *, now: datetime | None = None) -> bool:
+        """Check only the live provider reservation when claiming foreground work."""
+        instant = _utc(now)
+        with _WRITE_LOCK:
+            state = self._load_shared()
+            active = next((item for item in state["jobs"]
+                           if item.get("status") == "claimed" and not _lease_expired(item, instant)), None)
+            return _provider_active(state, active)
+
+    def provider_guarded(self, job_id: str, claim_id: str, *, now: datetime | None = None) -> bool:
+        with _WRITE_LOCK:
+            state = self._load_shared()
+            job = _claimed_job(state, job_id, claim_id, _utc(now))
+            return _provider_guarded(state, job)
+
+    def cooperative_routine_active(self, *, now: datetime | None = None) -> bool:
+        state = self._dispatch_snapshot(_utc(now))
+        active = next((item for item in state["jobs"] if item["status"] == "claimed"), None)
+        return _cooperative_routine(state, active)
+
+    def relation_provider_matches(
+        self, job_id: str, claim_id: str, checkpoint_id: str, *, now: datetime | None = None,
+    ) -> bool:
+        """Check the live reservation before accepting new bytes for this checkpoint."""
+        with _WRITE_LOCK:
+            state = self._load_shared()
+            _claimed_job(state, job_id, claim_id, _utc(now))
+            provider = state.get("relation_provider")
+            return bool(isinstance(checkpoint_id, str) and _SHA256_RE.fullmatch(checkpoint_id)
+                        and isinstance(provider, dict) and provider.get("job_id") == job_id
+                        and provider.get("claim_id") == claim_id and provider.get("checkpoint_id") == checkpoint_id)
+
+    def admit_provider_stream(
+        self, job_id: str, claim_id: str, call_id: str, ordinal: int, *,
+        allow_first: bool, allow_next: bool, owner_turn: str | None = None,
+        now: datetime | None = None,
+    ) -> str:
+        """Admit each successive provider stream once. Replays cannot release a live slot."""
+        if (type(ordinal) is not int or not 1 <= ordinal <= _MAX_PERSISTED_COUNTER
+                or not isinstance(call_id, str) or not _SHA256_RE.fullmatch(call_id)
+                or (owner_turn is not None and not _valid_owner_turn(owner_turn))):
+            return "invalid"
+        with _WRITE_LOCK:
+            state = self._load_shared()
+            job = _claimed_job(state, job_id, claim_id, _utc(now))
+            if not _provider_guarded(state, job):
+                return "invalid"
+            record = state.get("relation_provider")
+            if not isinstance(record, dict) or (record["job_id"], record["claim_id"]) != (job_id, claim_id):
+                record = {"job_id": job_id, "claim_id": claim_id, "served": 0,
+                          "checkpoint_id": "", "last_ack": ""}
+            current = record["checkpoint_id"] or record.get("paused_id")
+            if ((current and current != call_id)
+                    or call_id == record["last_ack"] or call_id in record.get("closed", [])
+                    or ordinal != (record.get("ordinal", 0) + 1 if current else 1)):
+                return "invalid"
+            grant = ((allow_next if record["served"] else allow_first) is True
+                     and not (state.get("background_paused") is True and _background_job(job)))
+            if not grant and record.get("paused_id") == call_id:
+                return "wait"
+            state = deepcopy(state)
+            updated = dict(record)
+            if grant:
+                updated.pop("paused_id", None)
+                updated.update(checkpoint_id=call_id, ordinal=ordinal, served=record["served"] + 1)
+                if owner_turn is not None and _background_job(job):
+                    state["last_owner_turn"] = owner_turn
+            else:
+                # The prior stream has returned. Persist the next stream's
+                # identity while releasing capacity for other work.
+                updated.update(checkpoint_id="", paused_id=call_id, ordinal=ordinal - 1)
+            state["relation_provider"] = updated
+            self._commit(state)
+            return "granted" if grant else "wait"
+
+    def end_relation_provider(
+        self, job_id: str, claim_id: str, checkpoint_id: str, *, now: datetime | None = None,
+    ) -> bool:
+        """Only the matching acknowledged result can release this call."""
+        if not isinstance(checkpoint_id, str) or not _SHA256_RE.fullmatch(checkpoint_id):
+            raise HistoryJobError("history_checkpoint_request_invalid")
+        with _WRITE_LOCK:
+            state = self._load()
+            _claimed_job(state, job_id, claim_id, _utc(now))
+            provider = state.get("relation_provider")
+            if not isinstance(provider, dict) or (provider["job_id"], provider["claim_id"]) != (job_id, claim_id):
+                return False
+            if checkpoint_id == provider["last_ack"] or checkpoint_id in provider.get("closed", []):
+                return True
+            if checkpoint_id not in {provider["checkpoint_id"], provider.get("paused_id")}:
+                return False
+            if "ordinal" in provider:
+                provider.setdefault("closed", []).append(checkpoint_id)
+            provider.pop("paused_id", None)
+            provider.update(checkpoint_id="", last_ack=checkpoint_id)
+            self._commit(state)
+            return True
+
     def claim(
         self,
         worker: str,
         eligible: Callable[[JsonObject], bool],
         *,
         now: datetime | None = None,
+        owner_turn: str | None = None,
+        provider_protocol: bool = False,
     ) -> JsonObject | None:
+        if owner_turn is not None and not _valid_owner_turn(owner_turn):
+            raise HistoryJobError("history_job_owner_turn_invalid")
         if not _ID_RE.fullmatch(worker) or scrub_sensitive_text(worker) != worker:
             raise HistoryJobError("history_job_worker_invalid")
         instant = _utc(now)
@@ -465,7 +611,7 @@ class HistoryEnrichmentQueue:
             expired_claim = False
             for item in jobs:
                 if item.get("status") == "claimed" and _lease_expired(item, instant):
-                    _expire_claim(item)
+                    _expire_claim(item, now=instant)
                     expired_claim = True
             if any(item.get("status") == "claimed" for item in jobs):
                 if expired_claim:
@@ -473,10 +619,7 @@ class HistoryEnrichmentQueue:
                 return None
             candidates = [
                 item for item in jobs
-                if item.get("status") == "pending"
-                and _retry_ready(item, instant)
-                and (state.get("background_paused") is not True or not _background_job(item))
-                and eligible(dict(item))
+                if _dispatchable(item, instant, state) and eligible(dict(item))
             ]
             if not candidates:
                 if expired_claim:
@@ -552,6 +695,10 @@ class HistoryEnrichmentQueue:
             })
             if fairness_slice:
                 item["fairness_slice"] = True
+            if provider_protocol is True:
+                state["provider_protocol"] = {"claim_id": claim_id, "job_id": item["job_id"]}
+            elif owner_turn is not None and _background_job(item):
+                state["last_owner_turn"] = owner_turn
             self._commit(state)
             return dict(item)
 
@@ -1397,6 +1544,12 @@ class HistoryEnrichmentQueue:
             if not isinstance(background_paused, bool):
                 raise HistoryJobError("history_job_artifact_invalid")
             value["background_paused"] = background_paused
+            if not _valid_owner_turn(value.get("last_owner_turn", "")):
+                raise HistoryJobError("history_job_artifact_invalid")
+            if "provider_protocol" in value and not _valid_provider_protocol(value["provider_protocol"]):
+                raise HistoryJobError("history_job_artifact_invalid")
+            if "relation_provider" in value and not _valid_relation_provider(value["relation_provider"]):
+                raise HistoryJobError("history_job_artifact_invalid")
             raw_jobs = value.get("jobs")
             if not isinstance(raw_jobs, list) or len(raw_jobs) > MAX_HISTORY_JOBS:
                 raise HistoryJobError("history_job_artifact_invalid")
@@ -1422,6 +1575,15 @@ class HistoryEnrichmentQueue:
             return self._cached_state
 
     def _commit(self, state: JsonObject) -> None:
+        # Scheduling metadata stays outside the job so older releases can still
+        # read and recover every job. All exit paths invalidate the old lease.
+        for key in ("provider_protocol", "relation_provider"):
+            provider = state.get(key)
+            if isinstance(provider, dict) and not any(
+                item.get("status") == "claimed" and item.get("claim_id") == provider["claim_id"]
+                and item.get("job_id") == provider["job_id"] for item in state["jobs"]
+            ):
+                state.pop(key)
         body = json.dumps(state, ensure_ascii=False, indent=2, sort_keys=True).encode("utf-8")
         try:
             atomic_write_bytes(self.path, body)
@@ -1959,17 +2121,17 @@ def _release(item: JsonObject, *, now: datetime | None = None) -> None:
             item.pop(key, None)
 
 
-def _expire_claim(item: JsonObject) -> None:
+def _expire_claim(item: JsonObject, *, now: datetime | None = None) -> None:
     if item.get("relation_restart_requested") is True:
-        _release(item)
+        _release(item, now=now)
         return
     failure_count = int(item.get("failure_count") or 0) + 1
     item["failure_count"] = failure_count
     if failure_count < MAX_HISTORY_JOB_ATTEMPTS:
-        _release(item)
+        _release(item, now=now)
         item["last_error_code"] = "history_worker_lease_expired"
         return
-    _settle(item, "failed")
+    _settle(item, "failed", now=now)
     item["error_code"] = "history_worker_lease_expired"
 
 
@@ -2123,6 +2285,69 @@ def _relation_frontier_pending(item: JsonObject) -> bool:
         and isinstance(frontier_index, int)
         and frontier_index < len(frontier_ids)
     )
+
+
+def _provider_guarded(state: JsonObject, job: JsonObject | None) -> bool:
+    return bool(job and job.get("status") == "claimed" and state.get("provider_protocol") ==
+                {"claim_id": job["claim_id"], "job_id": job["job_id"]})
+
+
+def _cooperative_routine(state: JsonObject, active: JsonObject | None) -> bool:
+    if not _provider_guarded(state, active) or not _background_job(active):
+        return False
+    if not _exact_job(active):
+        return True
+    provider = state.get("relation_provider")
+    return bool(isinstance(provider, dict) and provider.get("claim_id") == active["claim_id"]
+                and provider.get("paused_id"))
+
+
+def _dispatchable(item: JsonObject, instant: datetime, state: JsonObject) -> bool:
+    return (item["status"] == "pending" and _retry_ready(item, instant)
+            and (state.get("background_paused") is not True or not _background_job(item)))
+
+
+def _provider_active(state: JsonObject, active: JsonObject | None) -> bool:
+    if active is None:
+        return False
+    # Older non-checkpointed relation and coverage workers can yield only at
+    # their claim boundary. New workers advertise per-call scheduling.
+    if (not _provider_guarded(state, active)
+            and (active.get("kind") == "relation_reconcile" or _background_job(active))):
+        return True
+    provider = state.get("relation_provider")
+    return bool(isinstance(provider, dict)
+                and provider.get("job_id") == active["job_id"]
+                and provider.get("claim_id") == active["claim_id"]
+                and provider.get("checkpoint_id"))
+
+
+def _valid_owner_turn(value: JsonValue) -> bool:
+    return isinstance(value, str) and (not value or _ID_RE.fullmatch(value) is not None)
+
+
+def _valid_provider_protocol(value: JsonValue) -> bool:
+    return (isinstance(value, dict) and set(value) == {"job_id", "claim_id"}
+            and isinstance(value["job_id"], str) and _JOB_ID_RE.fullmatch(value["job_id"]) is not None
+            and isinstance(value["claim_id"], str) and _CLAIM_ID_RE.fullmatch(value["claim_id"]) is not None)
+
+
+def _valid_relation_provider(value: JsonValue) -> bool:
+    return (isinstance(value, dict)
+            and set(value) - {"paused_id", "ordinal", "closed"} == {"job_id", "claim_id", "served", "checkpoint_id", "last_ack"}
+            and ("ordinal" not in value or _persisted_counter_valid(value["ordinal"]))
+            and ("closed" not in value or (isinstance(value["closed"], list)
+                 and all(isinstance(key, str) and _SHA256_RE.fullmatch(key) for key in value["closed"])
+                 and len(set(value["closed"])) == len(value["closed"])))
+            and ("paused_id" not in value or (not value["checkpoint_id"]
+                 and isinstance(value["paused_id"], str) and _SHA256_RE.fullmatch(value["paused_id"])))
+            and isinstance(value["job_id"], str) and _JOB_ID_RE.fullmatch(value["job_id"]) is not None
+            and isinstance(value["claim_id"], str) and _CLAIM_ID_RE.fullmatch(value["claim_id"]) is not None
+            and _persisted_counter_valid(value["served"])
+            and (value["served"] >= 1 or value.get("ordinal") == 0)
+            and all(isinstance(value[key], str) and (not value[key] or _SHA256_RE.fullmatch(value[key]))
+                    for key in ("checkpoint_id", "last_ack"))
+            and bool(value["checkpoint_id"] or value["last_ack"] or value.get("paused_id")))
 
 
 def _background_job(item: JsonObject) -> bool:

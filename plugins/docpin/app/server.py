@@ -8293,9 +8293,13 @@ def history_relation_checkpoint_claim(
 def history_relation_checkpoint_operation(config: AppConfig, data: JsonObject) -> JsonObject:
     operation = data.get("operation")
     allowed = {"operation", "claim_id", "identity"} | ({"result"} if operation == "acknowledge" else set())
+    stream = data.get("stream", 1 if operation == "dispatch" else 2)
     if (
-        operation not in {"read", "acknowledge"}
-        or set(data) != allowed
+        operation not in {"read", "dispatch", "continue_dispatch", "acknowledge"}
+        or (set(data) != allowed and not (
+            operation in {"dispatch", "continue_dispatch"} and set(data) == allowed | {"stream"}))
+        or (operation in {"dispatch", "continue_dispatch"} and (
+            type(stream) is not int or not 1 <= stream <= 1_000_000 or (stream == 1) != (operation == "dispatch")))
         or not isinstance(data.get("claim_id"), str)
         or not isinstance(data.get("identity"), dict)
     ):
@@ -8317,11 +8321,49 @@ def history_relation_checkpoint_operation(config: AppConfig, data: JsonObject) -
             "checkpoint_id": identity.checkpoint_id,
             **({"result": result.public()} if result is not None else {}),
         }
-    result_value = data.get("result")
-    if not isinstance(result_value, dict):
-        raise HistoryStoreError("history_checkpoint_result_invalid")
-    acknowledged = store.acknowledge(identity, claim_id, CheckpointResult.parse(result_value))
-    return {"ok": True, "checkpoint_id": identity.checkpoint_id, **acknowledged}
+    queue_store = history_enrichment_queue(config)
+    key = (identity.job_id, claim_id, identity.checkpoint_id)
+    try:
+        with REQUEST_QUEUE_LOCK:
+            existing = store.read(identity, claim_id)
+            if operation in {"dispatch", "continue_dispatch"}:
+                state = foundation_schedule_state(config)
+                eligible = history_dispatch_eligibility(config, queue_store)
+                queue = queue_store.dispatch_status(eligible)
+                hard = (existing is None and not research_transition_pending(config)
+                        and not queue_store.background_paused())
+                same_queue = (queue["urgent"] or history_batch_registration_active(config)
+                              or research_context_store(config).has_pending(research_scope_id=state["scope"]))
+                ready = (hard and not same_queue and not foreground_request_pending(config)
+                         and not research_context_store(config).has_claimed(live_only=True)
+                         and not foundation_provider_active(state))
+                owner = history_foundations.ready_recovery(state)
+                share = ready and owner and foundation_work_eligible(config)
+                fair = not share or foundation_turn_allowed(config, state, queue, owner, lane="relation")
+                verdict = queue_store.admit_provider_stream(*key, stream, allow_first=ready,
+                    allow_next=bool(ready and fair), owner_turn=state.get("last_owner_dispatch", ""))
+                if verdict == "granted":
+                    foundation_dispatch_offer(runtime_key(config)).clear()
+                    return {"ok": True, "hit": False}
+                if verdict == "invalid":
+                    return {"ok": True, "hit": False, "invalid": True}
+                waiting = operation == "continue_dispatch" and hard and not same_queue
+                return {"ok": True, "hit": False, ("wait" if waiting else "yield"): True}
+
+            result_value = data.get("result")
+            if not isinstance(result_value, dict):
+                raise HistoryStoreError("history_checkpoint_result_invalid")
+            parsed = CheckpointResult.parse(result_value)
+            if (existing is None and queue_store.provider_guarded(identity.job_id, claim_id)
+                    and not queue_store.relation_provider_matches(*key)):
+                raise HistoryStoreError("history_checkpoint_claim_invalid")
+            acknowledged = store.acknowledge(identity, claim_id, parsed)
+            # This ordering leaves a reusable receipt if the process stops
+            # between the SQLite commit and the slot release.
+            queue_store.end_relation_provider(*key)
+            return {"ok": True, "checkpoint_id": identity.checkpoint_id, **acknowledged}
+    except HistoryJobError as error:
+        raise HistoryStoreError("history_checkpoint_claim_invalid") from error
 
 
 def history_relation_result_checkpoints(
@@ -11739,6 +11781,60 @@ def foundation_claim_active(config: AppConfig) -> bool:
         research_scope_id(read_state(config)))
 
 
+def foundation_schedule_state(config: AppConfig) -> JsonObject:
+    return history_foundations.load(config.sources_dir / "history.foundations.json",
+                                    research_scope_id(read_state(config)))
+
+
+def foundation_provider_active(state: JsonObject) -> bool:
+    job = state.get("job")
+    return bool(history_foundations.live_job(job) and job.get("dispatched"))
+
+
+def history_dispatch_eligibility(config: AppConfig, queue_store):
+    # Source IDs, generation and the current exact relation epoch remain
+    # mandatory. Load the exact scope once even for a large ready backlog.
+    @lru_cache(maxsize=1)
+    def prerequisites():
+        return (queue_store.completed_baselines(), history_batch_registration_active(config),
+                research_context_store(config).has_pending(research_scope_id=research_scope_id(read_state(config))))
+
+    @lru_cache(maxsize=1)
+    def exact_scope():
+        return ready_exact_history_relation_scope(config)
+
+    def eligible(item):
+        completed, registration, context = prerequisites()
+        return history_job_claim_eligible(config, completed, item,
+            exact_scope() if automatic_exact_history_relation_job(item) else None,
+            registration_busy=registration, context_pending=context)
+    return eligible
+
+
+@lru_cache(maxsize=8)
+def foundation_dispatch_offer(runtime):
+    # Worker liveness is transient. The actual turns are durable in their
+    # respective claim journals. Never reserve the slot indefinitely for an
+    # offline worker (normal worker poll interval is five seconds).
+    return {}
+
+
+def foundation_turn_allowed(config, state, status, owner_id, *, lane):
+    owner_turn = state.get("last_owner_dispatch", "")
+    preferred = "owner" if owner_turn == status["last_owner_turn"] else "relation"
+    if preferred == lane:
+        return True
+    offer = foundation_dispatch_offer(runtime_key(config))
+    identity = (state["scope"], owner_id, owner_turn, preferred)
+    if offer.get("identity") != identity:
+        offer.update(identity=identity, since=time.monotonic())
+    return time.monotonic() - offer["since"] >= 30
+
+
+def routine_enrichment(job):
+    return HistoryEnrichmentQueue.is_background_job(job)
+
+
 def foundation_work_eligible(config: AppConfig) -> bool:
     if foreground_request_pending(config):
         return False
@@ -11759,10 +11855,9 @@ def foundation_work_eligible(config: AppConfig) -> bool:
     if batch.get("active") or (batch.get("unfinished", 0) and not batch.get("paused")):
         return False
     queue = history_enrichment_queue(config)
-    status = queue.public_status()
-    if status["active"] or status["pending"] or queue.public_background_status().get("paused"):
+    if queue.background_paused():
         return False
-    return not (spine_claim_active(config) or research_context_store(config).has_claimed())
+    return not (spine_claim_active(config) or research_context_store(config).has_claimed(live_only=True))
 
 
 def research_reset_preview(config: AppConfig) -> JsonObject:
@@ -13546,7 +13641,31 @@ class ViewerHandler(BaseHTTPRequestHandler):
                             legacy_snapshot = read_staged_recovery(
                                 self.config.sources_dir, scope, data.get("input_hash"), data.get("candidate_id"),
                                 current_state=state)
-                eligible = foundation_work_eligible(self.config)
+                queue_store = history_enrichment_queue(self.config)
+                recovery_only = False
+                owner = history_foundations.ready_recovery(state)
+                if (action == "dispatch" and foundation_provider_active(state)
+                        and set(data) == {"action", "lease_id", "scope_id", "input_hash", "phase"}):
+                    # A duplicate/mismatched paid dispatch cannot revoke the
+                    # live lease just because someone else now owns the next turn.
+                    self.send_json({"ok": True, "continue": False}, private=True)
+                    return
+                if foundation_provider_active(state) and action in {
+                    "check", "propose", "select", "complete", "fail", "author_invalid", "transport_error",
+                }:
+                    # A question may arrive during generation. Save that phase's
+                    # exact output before yielding the *next* provider turn.
+                    eligible = not research_transition_pending(self.config) and not queue_store.background_paused()
+                else:
+                    eligible = foundation_work_eligible(self.config)
+                    if eligible and action in {"claim", "check", "dispatch"}:
+                        queue = queue_store.dispatch_status(history_dispatch_eligibility(self.config, queue_store))
+                        cooperative = queue.get("cooperative_routine", False)
+                        recovery_only = queue["routine"] or cooperative
+                        can_enter = not queue["active"] or (cooperative and not queue["provider_active"])
+                        eligible = (can_enter and not queue["urgent"]
+                            and (not recovery_only or (owner is not None and foundation_turn_allowed(
+                                self.config, state, queue, owner, lane="owner"))))
                 if action == "claim" and not eligible:
                     self.send_json({"ok": True, "job": None}, private=True)
                     return
@@ -13588,7 +13707,10 @@ class ViewerHandler(BaseHTTPRequestHandler):
 
                 before = history_foundations.digest(state)
                 result = history_foundations.operation(state, graph, data, eligible=eligible, fetch=fetch,
-                    recovery_config=recovery_config, legacy_snapshot=legacy_snapshot)
+                    recovery_config=recovery_config, legacy_snapshot=legacy_snapshot, recovery_only=recovery_only)
+                if action == "dispatch" and result.get("continue") and owner is not None:
+                    state["last_owner_dispatch"] = data["lease_id"] + ":" + data["phase"]
+                    foundation_dispatch_offer(runtime_key(self.config)).clear()
                 if before != history_foundations.digest(state):
                     write_runtime_json(self.config, path, state)
             except (ValueError, KeyError, TypeError) as error:
@@ -13648,15 +13770,16 @@ class ViewerHandler(BaseHTTPRequestHandler):
         if set(data) != {"worker"} or not isinstance(worker, str):
             raise AppError(HTTPStatus.BAD_REQUEST, "research_context_worker_invalid")
         try:
-            blocked = bool(
-                foreground_request_pending(self.config)
-                or history_batch_registration_active(self.config)
-                or history_ready_urgent_work(self.config)
-            )
-            claim = None if blocked else research_context_store(self.config).claim(
-                research_scope_id=research_scope_id(read_state(self.config)),
-                worker=worker,
-            )
+            with REQUEST_QUEUE_LOCK:
+                blocked = bool(
+                    foreground_request_pending(self.config)
+                    or history_batch_registration_active(self.config)
+                    or history_ready_urgent_work(self.config)
+                    or foundation_provider_active(foundation_schedule_state(self.config))
+                    or history_enrichment_queue(self.config).provider_active()
+                )
+                claim = None if blocked else research_context_store(self.config).claim(
+                    research_scope_id=research_scope_id(read_state(self.config)), worker=worker)
         except HistoryBatchError as error:
             raise history_batch_app_error(error) from error
         except HistoryJobError as error:
@@ -14050,39 +14173,37 @@ class ViewerHandler(BaseHTTPRequestHandler):
     def claim_history_enrichment(self) -> None:
         data = self.read_json_body()
         worker = data.get("worker")
-        if set(data) != {"worker"} or not isinstance(worker, str):
+        protocol = data.get("provider_protocol")
+        if (set(data) not in ({"worker"}, {"worker", "provider_protocol"})
+                or not isinstance(worker, str) or ("provider_protocol" in data and
+                (type(protocol) is not int or protocol != 1))):
             raise AppError(HTTPStatus.BAD_REQUEST, "history_job_worker_invalid")
         queue_store = history_enrichment_queue(self.config)
         try:
-            foreground_busy = foreground_request_pending(self.config)
             if queue_store.public_status().get("pending"):
                 ensure_history_enrichment_views(self.config)
-            completed_baselines = queue_store.completed_baselines()
-            registration_busy = history_batch_registration_active(self.config)
-            context_pending = research_context_store(self.config).has_pending(
-                research_scope_id=research_scope_id(read_state(self.config)),
-            )
-            exact_scope_loaded = False
-            exact_scope: ExactHistoryRelationScope | None = None
-
-            def claim_eligible(item: JsonObject) -> bool:
-                nonlocal exact_scope, exact_scope_loaded
-                if automatic_exact_history_relation_job(item) and not exact_scope_loaded:
-                    exact_scope = ready_exact_history_relation_scope(self.config)
-                    exact_scope_loaded = True
-                return history_job_claim_eligible(
-                    self.config,
-                    completed_baselines,
-                    item,
-                    exact_scope,
-                    registration_busy=registration_busy,
-                    context_pending=context_pending,
-                )
-
-            claim = None if foreground_busy else queue_store.claim(
-                worker,
-                claim_eligible,
-            )
+            with REQUEST_QUEUE_LOCK:
+                foreground_busy = foreground_request_pending(self.config)
+                state = foundation_schedule_state(self.config)
+                claim = None
+                if (not foreground_busy and not foundation_provider_active(state)
+                        and not research_context_store(self.config).has_claimed(live_only=True)):
+                    eligible = history_dispatch_eligibility(self.config, queue_store)
+                    owner = history_foundations.ready_recovery(state)
+                    owner_ready = owner is not None and foundation_work_eligible(self.config)
+                    queue = queue_store.dispatch_status(eligible) if owner_ready else None
+                    allow_routine = not owner_ready or foundation_turn_allowed(
+                        self.config, state, queue, owner, lane="relation")
+                    if not queue or not queue["active"]:
+                        # Resolve source/canonical eligibility outside the queue
+                        # write lock. Never take the catalog lock underneath it.
+                        ids = {item["job_id"] for item in queue_store.ready_items()
+                               if (allow_routine or not routine_enrichment(item)) and eligible(item)}
+                        claim = queue_store.claim(worker, lambda item: item["job_id"] in ids,
+                                                 owner_turn=state.get("last_owner_dispatch", ""),
+                                                 provider_protocol=protocol == 1)
+                        if claim is not None and routine_enrichment(claim):
+                            foundation_dispatch_offer(runtime_key(self.config)).clear()
             payload = history_job_claim_payload(self.config, claim) if claim is not None else None
         except HistoryBatchError as error:
             raise history_batch_app_error(error) from error
@@ -14131,9 +14252,16 @@ class ViewerHandler(BaseHTTPRequestHandler):
 
     def heartbeat_history_enrichment(self) -> None:
         data = self.read_json_body()
-        if set(data) != {"job_id", "claim_id"} or not all(
-            isinstance(data.get(key), str) for key in ("job_id", "claim_id")
-        ):
+        provider = data.get("provider")
+        stream = data.get("stream", 1 if provider == "dispatch" else 2)
+        identity_fields = {"job_id", "claim_id"}
+        provider_fields = identity_fields | {"provider", "call_id"}
+        if (set(data) not in (identity_fields, provider_fields, provider_fields | {"stream"})
+                or any(not isinstance(data.get(key), str) for key in identity_fields)
+                or ("provider" in data and (provider not in {"dispatch", "continue_dispatch", "release"}
+                    or not isinstance(data.get("call_id"), str) or not re.fullmatch(r"[a-f0-9]{64}", data["call_id"])))
+                or (provider in {"dispatch", "continue_dispatch"} and
+                    (type(stream) is not int or not 1 <= stream <= 1_000_000 or (stream == 1) != (provider == "dispatch")))):
             raise AppError(HTTPStatus.BAD_REQUEST, "history_job_claim_invalid")
         queue_store = history_enrichment_queue(self.config)
         try:
@@ -14180,6 +14308,46 @@ class ViewerHandler(BaseHTTPRequestHandler):
             higher_priority_pending = not foreground_busy and any(
                 claim_eligible(item) for item in yield_candidates
             )
+            guarded = queue_store.provider_guarded(data["job_id"], data["claim_id"])
+            # Only workers implementing a per-stream guard can drain a paid
+            # call rather than cancel it on the next heartbeat.
+            hard_continue = current_eligible and not background_paused and not research_transition_pending(self.config)
+            same_queue_urgent = registration_preempts_relation or context_preempts_relation or higher_priority_pending
+            next_pending = foreground_busy or same_queue_urgent
+            reply = {"ok": True, "continue": bool(hard_continue and (guarded or not next_pending))}
+            if guarded:
+                reply["next_pending"] = bool(next_pending)
+            if provider is not None:
+                if not guarded or automatic_exact_history_relation_job(current):
+                    raise HistoryJobError("history_job_claim_invalid")
+                key = (data["job_id"], data["claim_id"], data["call_id"])
+                with REQUEST_QUEUE_LOCK:
+                    if provider == "release":
+                        reply["provider_granted"] = queue_store.end_relation_provider(*key)
+                    else:
+                        # A subsequent SDK stream starts after its previous
+                        # stream has ended. It can wait in memory, without
+                        # holding a provider slot or discarding its partial work.
+                        state = foundation_schedule_state(self.config)
+                        ready = (hard_continue and not foreground_request_pending(self.config)
+                                 and not foundation_provider_active(state)
+                                 and not research_context_store(self.config).has_claimed(live_only=True)
+                                 and not (queue_store.background_paused() and routine_enrichment(current)))
+                        owner = history_foundations.ready_recovery(state)
+                        share = ready and routine_enrichment(current) and owner and foundation_work_eligible(self.config)
+                        allowed = not share or foundation_turn_allowed(self.config, state,
+                            queue_store.dispatch_status(lambda item: False), owner, lane="relation")
+                        verdict = queue_store.admit_provider_stream(*key, stream,
+                            allow_first=bool(ready and not same_queue_urgent),
+                            allow_next=bool(ready and not same_queue_urgent and allowed),
+                            owner_turn=state.get("last_owner_dispatch", ""))
+                        reply["provider_granted"] = verdict == "granted"
+                        if verdict == "invalid":
+                            reply["invalid"] = True
+                        if same_queue_urgent:
+                            reply["yield"] = True
+                        if reply["provider_granted"]:
+                            foundation_dispatch_offer(runtime_key(self.config)).clear()
         except HistoryBatchError as error:
             raise history_batch_app_error(error) from error
         except HistoryJobError as error:
@@ -14188,20 +14356,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
             raise history_store_app_error(error) from error
         except ResearchContextError as error:
             raise research_context_app_error(error) from error
-        self.send_json(
-            {
-                "ok": True,
-                "continue": bool(
-                    current_eligible
-                    and not foreground_busy
-                    and not registration_preempts_relation
-                    and not context_preempts_relation
-                    and not background_paused
-                    and not higher_priority_pending
-                ),
-            },
-            private=True,
-        )
+        self.send_json(reply, private=True)
 
     def receive_history_enrichment_checkpoint(self) -> None:
         data = self.read_json_body()
@@ -14276,6 +14431,11 @@ class ViewerHandler(BaseHTTPRequestHandler):
             kind = text_field(job, "kind")
             automatic_relation = kind == "relation_reconcile" and not text_field(job, "request_id")
             if automatic_relation and foreground_request_pending(self.config):
+                if (queue_store.provider_guarded(job_id, claim_id)
+                        and not automatic_exact_history_relation_job(job)
+                        and not research_transition_pending(self.config)):
+                    self.send_json({"ok": True, "status": "wait_for_foreground"}, private=True)
+                    return
                 queue_store.finish(job_id, claim_id, "deferred")
                 self.send_json({"ok": True, "status": "pending"}, private=True)
                 return
@@ -14404,6 +14564,11 @@ class ViewerHandler(BaseHTTPRequestHandler):
                     if relation_checkpoints is None:
                         with REQUEST_QUEUE_LOCK:
                             if automatic_relation and foreground_request_pending(self.config):
+                                if (queue_store.provider_guarded(job_id, claim_id)
+                                        and not automatic_exact_history_relation_job(job)
+                                        and not research_transition_pending(self.config)):
+                                    self.send_json({"ok": True, "status": "wait_for_foreground"}, private=True)
+                                    return
                                 raise HistoryJobError("history_foreground_preempted")
                             reconciled = catalog.reconcile(
                                 patch,
@@ -14422,6 +14587,11 @@ class ViewerHandler(BaseHTTPRequestHandler):
                             raise HistoryJobError("history_checkpoint_commit_invalid")
                         with REQUEST_QUEUE_LOCK:
                             if automatic_relation and foreground_request_pending(self.config):
+                                if (queue_store.provider_guarded(job_id, claim_id)
+                                        and not automatic_exact_history_relation_job(job)
+                                        and not research_transition_pending(self.config)):
+                                    self.send_json({"ok": True, "status": "wait_for_foreground"}, private=True)
+                                    return
                                 raise HistoryJobError("history_foreground_preempted")
                             committed = commit_history_relation_result(
                                 self.config,
@@ -16332,6 +16502,13 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 latest = reconcile_stale_request(self.config, latest)
             latest_id = latest.get("request_id") if latest is not None else None
             if latest is None or (not recovered and latest.get("status") != "queued") or not isinstance(latest_id, str):
+                self.send_json({"ok": True, "request": None, "claim_id": None}, private=True)
+                return
+            if not recovered and (foundation_provider_active(foundation_schedule_state(self.config))
+                                  or history_enrichment_queue(self.config).provider_active()
+                                  or research_context_store(self.config).has_claimed(live_only=True)):
+                # The queued request keeps priority while an already dispatched
+                # background call records its result or its lease expires.
                 self.send_json({"ok": True, "request": None, "claim_id": None}, private=True)
                 return
             latest_payload = latest.get("payload") if isinstance(latest.get("payload"), dict) else {}

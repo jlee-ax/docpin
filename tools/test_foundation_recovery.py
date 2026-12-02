@@ -77,12 +77,18 @@ def make_graph(folder, *, separate_paper=False):
 
 
 def proposal(job, scope="local"):
-    p = job["packets"][0]
+    numbered = job.get("quote_selection_version") == 1
+    packets = host.author_packets(job["packets"]) if numbered else job["packets"]
+    p = packets[0]
     deps = []
     for peer in (A, B) if scope == "shared" else (A,):
         record = next(r for r in p["evidence"] if r["evidence_id"] == peer)
+        if numbered:
+            reference = record["spans"][0]["id"]
+        else:
+            reference = {"index": record["index"], "quote": record["text"]}
         deps.append({"node_id": peer, "explanation": "The estimate uses this bound.",
-                     "references": [{"index": record["index"], "quote": record["text"]}]})
+                     "references": [reference]})
     return {"items": [{"candidate_id": ROOT, "role": "formal_prerequisite", "scope": scope,
                        "principle": TEXT[ROOT], "reason": "The cited estimates require this bound.",
                        "dependencies": deps}]}
@@ -95,6 +101,10 @@ def review(approved):
 
 def identity(job):
     return {k: job[k] for k in ("scope_id", "input_hash", "lease_id")}
+
+
+def previous_input_hash(job):
+    return host.digest([host.POLICY, job["scope_id"], job["config"], job["packets"], job["inputs"]])
 
 
 class FastStop(threading.Event):
@@ -189,13 +199,15 @@ class FoundationRecovery(LegacyRetryHTTP, unittest.TestCase):
         state = self.state()
         old = state["job"]
         fields = ("lease_id", "scope_id", "boot", "status", "expires", "config", "packets",
-                  "inputs", "spent", "dispatched", "input_hash", "started")
-        state["job"] = {k: old[k] for k in fields}
-        state["job"]["status"] = "failed"
+                  "inputs", "spent", "dispatched", "started")
+        failed = {k: old[k] for k in fields}
+        failed["status"] = "failed"
+        failed["input_hash"] = previous_input_hash(old)
+        state["job"] = failed
         state["entries"][ROOT] = {"input": old["inputs"][ROOT], "status": "failed"}
         state["version"] += 1
         server.atomic_write_json(self.path, state)
-        return {"scope_id": SCOPE, "input_hash": old["input_hash"], "candidate_id": ROOT}
+        return {"scope_id": SCOPE, "input_hash": failed["input_hash"], "candidate_id": ROOT}
 
     def test_fingerprint_matches_preupdate_graph(self):
         candidate = self.graph["candidates"][ROOT]
@@ -204,12 +216,46 @@ class FoundationRecovery(LegacyRetryHTTP, unittest.TestCase):
             [(e["id"], host.digest(e)) for e in candidate["edges"]]])
         self.assertEqual(expected, candidate["input"])
 
+    def test_previous_prepared_proposal_reopens_for_review_only(self):
+        self.fresh()
+        state = self.state()
+        job = state["job"]
+        del job["quote_selection_version"]
+        job["input_hash"] = previous_input_hash(job)
+        server.atomic_write_json(self.path, state)
+        self.assertTrue(self.post("dispatch", **identity(job), phase="author")["continue"])
+        # The selected substring is legal in the .41 wire and is not an entire numbered sentence.
+        items = proposal(job)["items"]
+        quote = "extension estimate uses the Lipschitz bound"
+        items[0]["dependencies"][0]["references"][0]["quote"] = quote
+        prepared = self.post("propose", **identity(job), items=items)
+        self.assertEqual(prepared["proposal"], items)
+        self.assertEqual(prepared["proposal_hash"], host.digest(items))
+        with patch.object(host, "_BOOT", "restart-with-41-prepared-review"):
+            resumed = self.claim()
+            self.assertNotIn("quote_selection_version", resumed)
+            self.assertEqual(resumed["proposal"], prepared["proposal"])
+            self.assertEqual(resumed["proposal_hash"], prepared["proposal_hash"])
+            prompts, _ = self.run_job(resumed, review(True))
+        self.assertEqual(len(prompts), 1)
+        self.assertIn(worker.REVIEW_INSTRUCTIONS, prompts[0])
+        self.assertIn(json.dumps(quote), prompts[0])
+        terminal = self.state()
+        self.assertEqual(terminal["job"]["spent"], {"author": 1, "review": 1})
+        entry = terminal["entries"][ROOT]
+        self.assertEqual(entry["item"]["dependencies"][0]["references"][0]["quote"], quote)
+        self.assertEqual(entry["receipt"], host.digest([resumed["input_hash"], prepared["proposal_hash"],
+                                                       review(True)["reviews"][0]]))
+        self.assertIsNone(self.claim())
+        self.assertEqual(self.state()["entries"][ROOT], entry)
+
     def test_invalid_then_independent_verdict(self):
         for scope, approved in (("local", True), ("shared", True), ("shared", False)):
             with self.subTest(scope=scope, approved=approved):
                 job = self.fresh()
+                self.assertEqual(job["quote_selection_version"], 1)
                 bad = proposal(job, scope)
-                bad["items"][0]["dependencies"][0]["references"][0]["quote"] = "MADE-UP-PASSAGE"
+                bad["items"][0]["dependencies"][0]["references"][0] = "MADE-UP-PASSAGE"
                 prompts, log = self.run_job(job, bad)
                 self.assertNotIn("MADE-UP-PASSAGE", log + self.path.read_text())
                 self.assertEqual(self.state()["job"]["spent"], {"author": 1})
@@ -221,7 +267,7 @@ class FoundationRecovery(LegacyRetryHTTP, unittest.TestCase):
                     self.assertEqual(retry["input_hash"], job["input_hash"])
                     self.assertEqual(retry["packets"], job["packets"])
                     self.assertNotEqual(retry["lease_id"], job["lease_id"])
-                    self.assertEqual(retry["author_recovery_rule"], "quote")
+                    self.assertEqual(retry["author_recovery_rule"], "unknown_span")
                     self.assertFalse(self.post("dispatch", **identity(job), phase="author")["continue"])
                     new_prompts, _ = self.run_job(retry, proposal(retry, scope), review(approved))
                     self.assertIsNone(self.claim())
@@ -390,6 +436,7 @@ class FoundationRecovery(LegacyRetryHTTP, unittest.TestCase):
         self.assertIsNone(self.claim())
         self.eligible.return_value = True
         retry = self.claim()
+        self.assertNotIn("quote_selection_version", retry)
         self.assertEqual(retry["packets"], saved["job"]["packets"])
         self.assertEqual(retry["input_hash"], request["input_hash"])
         self.run_job(retry, proposal(retry, "shared"), review(False))

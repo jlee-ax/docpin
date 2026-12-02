@@ -932,14 +932,17 @@ def _apply_knowledge_patch(
         else:
             if node["kind"] != kind:
                 raise HistoryStoreError("history_knowledge_node_conflict")
-            merged_refs, support_added = _merge_existing_knowledge_ref(node["source_refs"], source_ref)
-            if support_added:
-                node["aliases"] = _merged_aliases(
+            merged_refs, admissible = _merge_existing_knowledge_ref(node["source_refs"], source_ref)
+            if admissible:
+                merged_aliases = _merged_aliases(
                     node["aliases"],
                     [*aliases, label] if label != node["label"] else aliases,
                 )
-                node["source_refs"] = merged_refs
-                node["updated_at"] = timestamp
+                # Relation work is bound to the node's last actual change.
+                if merged_refs != node["source_refs"] or merged_aliases != node["aliases"]:
+                    node["aliases"] = merged_aliases
+                    node["source_refs"] = merged_refs
+                    node["updated_at"] = timestamp
 
     edges_by_id = {str(item["id"]): item for item in edges if isinstance(item, dict)}
     endpoint_ids = {**bindings, **key_to_id}
@@ -995,15 +998,13 @@ def _apply_knowledge_patch(
             edges.append(edge)
             edges_by_id[edge_id] = edge
         else:
-            merged_refs, support_added = _merge_existing_knowledge_ref(edge["source_refs"], source_ref)
-            if support_added:
-                edge["source_refs"] = merged_refs
-                edge["status"] = (
-                    "contested"
-                    if any(ref.get("status") == "contested" for ref in edge["source_refs"])
-                    else "supported"
-                )
-                edge["updated_at"] = timestamp
+            merged_refs, admissible = _merge_existing_knowledge_ref(edge["source_refs"], source_ref)
+            if admissible:
+                merged_status = _edge_status(merged_refs)
+                if merged_refs != edge["source_refs"] or merged_status != edge["status"]:
+                    edge["source_refs"] = merged_refs
+                    edge["status"] = merged_status
+                    edge["updated_at"] = timestamp
 
 
 def _apply_reconciliation_patch(

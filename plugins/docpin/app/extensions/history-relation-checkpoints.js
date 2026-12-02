@@ -1,4 +1,5 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import fs from "node:fs";
 import path from "node:path";
 import { findPiPackageDir } from "./source-anchored/pi-sdk-loader.js";
@@ -14,7 +15,67 @@ const RELATION_ROLES = new Set([
   "knowledge_reconciliation_scout",
   "knowledge_relation_certifier",
   "knowledge_relation_reviewer",
+  "knowledge_relation_evidence_scout",
 ]);
+
+export class HistoryRelationDispatchYield extends Error {
+  constructor() { super("history_relation_dispatch_yield"); }
+}
+
+// Non-checkpointable enrichment retains the current child/session while foreground work runs.
+export function createHistoryEnrichmentProviderRunner({ directRunner, requestSlot, onWaiting }) {
+  return async (spec) => {
+    const callId = randomBytes(32).toString("hex");
+    let stream = 0, mayHoldSlot = false, dispatchError = null;
+    const beforeRequest = async (signal) => {
+      if (dispatchError) throw dispatchError;
+      try {
+        if (typeof spec.beforeRequest === "function") await spec.beforeRequest(signal);
+        const ordinal = stream + 1;
+        while (true) {
+          signal?.throwIfAborted();
+          mayHoldSlot = true;
+          const result = await requestSlot(stream ? "continue_dispatch" : "dispatch", callId, signal, ordinal);
+          if (result?.ok !== true || result.continue !== true) throw new Error("history_provider_claim_lost");
+          if (result.invalid === true) {
+            mayHoldSlot = false;
+            throw new Error("history_provider_dispatch_invalid");
+          }
+          if (result.provider_granted === true) {
+            onWaiting?.(false);
+            stream = ordinal;
+            return;
+          }
+          if (result.provider_granted !== false) throw new Error("history_provider_dispatch_invalid");
+          mayHoldSlot = false;
+          if (result.yield === true) throw new HistoryRelationDispatchYield();
+          onWaiting?.(true);
+          await delay(1000, undefined, signal ? {signal} : undefined);
+        }
+      } catch (error) {
+        dispatchError = error;
+        throw error;
+      }
+    };
+    let failure = null;
+    try {
+      const result = await directRunner({...spec, beforeRequest});
+      if (dispatchError) throw dispatchError;
+      return result;
+    } catch (error) {
+      failure = error;
+      throw error;
+    } finally {
+      onWaiting?.(false);
+      if (mayHoldSlot) {
+        try {
+          const released = await requestSlot("release", callId);
+          if (released?.ok !== true || released.provider_granted !== true) throw new Error("history_provider_release_failed");
+        } catch (error) { if (!failure) throw error; }
+      }
+    }
+  };
+}
 
 function sha256(value) {
   return createHash("sha256").update(value).digest("hex");
@@ -267,7 +328,43 @@ export function createHistoryRelationCheckpointRunner({ directRunner, requestChe
         context.checkpoints.set(identity.checkpoint_id, identity);
         return replayGeneration(decodeValidatedCheckpointResult(replay.result, validateResult), spec.generation);
       }
-      const result = await directRunner(spec);
+      let stream = 0;
+      let dispatchError = null;
+      const beforeRequest = async (signal) => {
+        if (dispatchError) throw dispatchError;
+        try {
+          if (typeof spec.beforeRequest === "function") await spec.beforeRequest(signal);
+          const ordinal = stream + 1;
+          while (true) {
+            signal?.throwIfAborted();
+            const decision = await requestCheckpoint({
+              operation: stream ? "continue_dispatch" : "dispatch",
+              claim_id: context.claimId, identity, stream: ordinal,
+            }, signal);
+            if (decision?.ok !== true || decision.hit !== false) throw new Error("checkpoint_dispatch_failed");
+            if (decision.invalid === true) throw new Error("checkpoint_dispatch_failed");
+            if (decision.yield === true && decision.wait === undefined) throw new HistoryRelationDispatchYield();
+            if (decision.yield !== undefined) throw new Error("checkpoint_dispatch_failed");
+            if (decision.wait === undefined) {
+              stream = ordinal;
+              return;
+            }
+            if (decision.wait !== true || !stream) throw new Error("checkpoint_dispatch_failed");
+            context.onWaiting?.(true);
+            await delay(1000, undefined, signal ? {signal} : undefined);
+          }
+        } catch (error) {
+          // A native transport retry cannot clear a denied or unconfirmed dispatch.
+          dispatchError = error;
+          throw error;
+        } finally {
+          context.onWaiting?.(false);
+        }
+      };
+      const child = await directRunner({ ...spec, beforeRequest });
+      if (dispatchError) throw dispatchError;
+      // Diagnostics are process-local. Preserve the exact validated four-field wire on replay.
+      const { terminal_diagnostic, ...result } = child;
       const encoded = encodeValidatedCheckpointResult(result, validateResult);
       const acknowledged = await requestCheckpoint({
         operation: "acknowledge",
