@@ -2,6 +2,12 @@
 
 [한국어](CHANGELOG.ko.md)
 
+## 0.1.39 - Review candidate
+
+- Further research can recover a saved suggestion after a delivery interruption
+  without generating it again. An unconfirmed generation is distinguished
+  from an intentionally empty result. Neither changes the original answer.
+
 ## 0.1.38 - Local Candidate
 
 - Select a **Further research** question to send it once in Evidence mode.

@@ -10640,17 +10640,19 @@
     function renderResearchSuggestions(parent, turn) {
       const proposal = turn.researchSuggestions;
       if (turn.kind || turn.versionView || proposal?.source_id !== currentSource?.source_id
-        || !Array.isArray(proposal?.items) || (!proposal.items.length && proposal.status !== "failed")) return;
+        || !Array.isArray(proposal?.items) || (!proposal.items.length && !["failed", "unconfirmed"].includes(proposal.status))) return;
       const section = document.createElement("section");
       section.className = "chat-research-suggestions";
       section.dataset.testid = "research-suggestions";
       section.hidden = !researchSuggestionEligible(turn);
       section.setAttribute("aria-label", "Further research");
       const title = document.createElement("h4"); title.textContent = "Further research";
-      if (proposal.status === "failed") {
+      if (["failed", "unconfirmed"].includes(proposal.status)) {
         const notice = document.createElement("p");
         notice.className = "chat-research-suggestion-reason";
-        notice.textContent = "Suggestions could not be prepared. Your answer is unchanged.";
+        notice.textContent = proposal.status === "unconfirmed"
+          ? "No suggestion result was confirmed. Your answer is unchanged."
+          : "Suggestions could not be prepared. Your answer is unchanged.";
         section.append(title, notice);
         parent.append(section);
         return;
@@ -10710,7 +10712,7 @@
       try {
         const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(answer));
         const digest = Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
-        // Two durable 120s leases and bounded recovery; no unbounded polling.
+        // Polling reads presentation state; it never authorizes generation.
         const deadline = Date.now() + 260000;
         let connectionFailures = 0;
         for (let attempt = 0; attempt < 130; attempt += 1) {
@@ -10732,7 +10734,7 @@
           if (!chatTurns.includes(turn) || turn.requestId !== requestId || turn.text !== answer
             || currentSource?.source_id !== sourceId || turn.kind || chatMode !== "evidence"
             || chatTurns.findLast(item => item.role === "user" && item.requestId)?.requestId !== requestId) return;
-          if (["ready", "failed"].includes(result.status) && result.request_id === requestId && result.source_id === sourceId
+          if (["ready", "failed", "unconfirmed"].includes(result.status) && result.request_id === requestId && result.source_id === sourceId
             && result.answer_sha256 === digest && Array.isArray(result.items) && result.items.length <= 3
             && result.items.every(item => typeof item.question === "string" && Array.from(item.question).length <= 480)) {
             turn.researchSuggestions = result;

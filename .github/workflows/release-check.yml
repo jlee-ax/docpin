@@ -24,5 +24,6 @@ jobs:
       - run: python -B tools/verify_release.py
       - run: python -B tools/test_release.py
       - run: python -B tools/test_suggestion_submit.py
+      - run: python -B tools/test_suggestion_handoff.py
       - run: python -B tools/build_release.py
-      - run: python -B tools/verify_release.py --archive dist/docpin-0.1.38.zip
+      - run: python -B tools/verify_release.py --archive dist/docpin-0.1.39.zip
