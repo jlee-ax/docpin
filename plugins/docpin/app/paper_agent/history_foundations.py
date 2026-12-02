@@ -151,9 +151,15 @@ def view(state, graph):
     candidates = graph["candidates"]
     valid = {i: e for i, e in state["entries"].items() if i in candidates and _current(e, candidates[i])}
     job = state.get("job")
-    if job and job.get("legacy_author_retry") and job["status"] in {"deferred", "active"}:
-        for node_id in job["inputs"]:
-            valid.pop(node_id, None)
+    waiting = state.get("pending_legacy_author")
+    queued_ids = set()
+    for retry in (job, waiting):
+        if isinstance(retry, dict) and retry.get("legacy_author_retry") and retry.get("status") in {"deferred", "active"}:
+            for node_id, fingerprint in retry["inputs"].items():
+                if valid.get(node_id) == {"input": fingerprint, "status": "failed"}:
+                    del valid[node_id]
+                    if retry is waiting:
+                        queued_ids.add(node_id)
     positive = []
     for node_id, entry in valid.items():
         item = entry.get("item")
@@ -171,13 +177,15 @@ def view(state, graph):
     discovery_current = discovery.get("cohort") == graph["cohort"]
     scheduled = set(state["scheduled"]) if state.get("cohort") == graph["cohort"] else set()
     if discovery_current and discovery.get("status") == "complete":
-        pending_ids = {i for i in discovery["selected"] if i in candidates and i not in valid and i not in scheduled}
-        pending = len(pending_ids)
+        queued_ids.update(i for i in discovery["selected"] if i in candidates and i not in valid and i not in scheduled)
+        discovery_pending = 0
     else:
-        pending_ids = set()
-        pending = min(COHORT_LIMIT, len(candidates)) if not discovery_current or discovery.get("status") == "pending" else 0
+        discovery_pending = min(COHORT_LIMIT, len(candidates)) if not discovery_current or discovery.get("status") == "pending" else 0
     if job and job.get("kind") != "discovery" and job.get("status") in {"active", "deferred"}:
-        pending += sum(i in candidates and i not in valid and i not in pending_ids for i in job["inputs"])
+        queued_ids.update(i for i, token in job["inputs"].items()
+                          if i in candidates and candidates[i]["input"] == token and i not in valid)
+    # A scout's undiscovered candidates may include those already queued.
+    pending = max(discovery_pending, len(queued_ids))
     phase = (job.get("dispatched") or "queued") if job and job.get("status") == "active" else "queued" if pending else "idle"
     return {"foundations": positive[:5], "foundation_count": len(positive), "foundation_policy": POLICY,
             "assessment_version": digest([state["version"], graph["cohort"]]),
@@ -363,7 +371,36 @@ def make_packet(candidate, fetch):
                 or any(len(r) > 3 for r in refs_by_node.values()) or chars >= 16000}
 
 
-def operation(state, graph, data, *, eligible, fetch, now=None):
+def _legacy_spend_keys(job):
+    # A differently grouped batch or profile must not renew a candidate's budget.
+    return [digest([node_id, fingerprint]) for node_id, fingerprint in job["inputs"].items()]
+
+
+def _recoverable_legacy(job, state, candidates):
+    """Recognize an unspent, unreviewed failure from the old private journal."""
+    if (not isinstance(job, dict) or job.get("status") != "failed" or job.get("kind") == "discovery"
+            or any(k in job for k in ("author_recovery_version", "legacy_author_retry",
+                                      "author_recovery_rule", "proposal", "proposal_hash", "mapped", "completion_hash"))
+            or job.get("dispatched") != "author" or job.get("spent") != {"author": 1}
+            or type(job["spent"]["author"]) is not int or job.get("scope_id") != state["scope"]
+            or not isinstance(state.get("legacy_author_spent", {}), dict)):
+        return False
+    inputs, packets, config = job.get("inputs"), job.get("packets"), job.get("config")
+    if (not isinstance(inputs, dict) or not isinstance(packets, list)
+            or not 1 <= len(packets) == len(inputs) <= BATCH
+            or not isinstance(config, dict) or set(config) != {"model", "author", "review"}
+            or any(not isinstance(v, str) or not v.strip() or len(v) > 100 for v in config.values())
+            or any(not isinstance(p, dict) or not isinstance(p.get("id"), str) for p in packets)
+            or {p["id"] for p in packets} != set(inputs)):
+        return False
+    return (all(i in candidates and candidates[i]["input"] == fingerprint
+                and state["entries"].get(i) == {"input": fingerprint, "status": "failed"}
+                for i, fingerprint in inputs.items())
+            and digest([POLICY, state["scope"], config, packets, inputs]) == job.get("input_hash")
+            and not any(k in state.get("legacy_author_spent", {}) for k in _legacy_spend_keys(job)))
+
+
+def operation(state, graph, data, *, eligible, fetch, now=None, recovery_config=None, legacy_snapshot=None):
     """Called under the app queue lock; caller durably writes before returning."""
     now = time.time() if now is None else now
     action = data.get("action")
@@ -384,7 +421,7 @@ def operation(state, graph, data, *, eligible, fetch, now=None):
         else:
             job["author_recovery_version"] = 1
             for i, fingerprint in job["inputs"].items():
-                entry = {"input": fingerprint, "status": status}
+                entry = {"input": fingerprint, "status": status, "author_recovery_version": 1}
                 if rule is not None:
                     entry["author_invalid_rule"] = rule
                 state["entries"][i] = entry
@@ -399,29 +436,51 @@ def operation(state, graph, data, *, eligible, fetch, now=None):
     def next_phase():
         return "scout" if job.get("kind") == "discovery" else "review" if job.get("proposal") else "author"
 
+    def replace_job(replacement):
+        # A discovery or another batch may take the single working slot before
+        # the owner requests recovery. Retain at most the one old failed batch.
+        previous = state.get("job")
+        if previous is not replacement and _recoverable_legacy(previous, state, candidates):
+            state["retained_legacy_author"] = previous
+        state["job"] = replacement
+
     if action == "retry_failed_author":
-        # Older releases stored no reason. Only an explicit request naming the
-        # exact retained failed batch can spend its one remaining author call.
-        named = data["candidate_id"]
-        if (not eligible or not job or job["status"] != "failed" or job.get("kind") == "discovery"
-                or "author_recovery_version" in job or "legacy_author_retry" in job
-                or job.get("dispatched") != "author" or job["spent"] != {"author": 1}
-                or any(k in job for k in ("proposal", "proposal_hash", "mapped", "completion_hash"))
-                or state["scope"] != job["scope_id"] or data["scope_id"] != state["scope"]
-                or data["input_hash"] != job["input_hash"] or not isinstance(named, str)
-                or named not in job["inputs"] or not job_current()):
+        target, bound_hash = data["candidate_id"], data["input_hash"]
+        if (data["scope_id"] != state["scope"] or not isinstance(target, str)
+                or state.get("pending_legacy_author") is not None):
             return {"ok": True, "accepted": False}
-        inputs, packets = job["inputs"], job.get("packets")
-        if (not isinstance(packets, list) or not 1 <= len(packets) == len(inputs) <= BATCH
-                or any(not isinstance(p, dict) or not isinstance(p.get("id"), str) for p in packets)
-                or {p["id"] for p in packets} != set(inputs)
-                or digest([POLICY, state["scope"], job["config"], packets, inputs]) != job["input_hash"]
-                or any(state["entries"].get(i) != {"input": fingerprint, "status": "failed"}
-                       for i, fingerprint in inputs.items())):
-            return {"ok": True, "accepted": False}
-        job.update(status="deferred", legacy_author_retry=True)
-        state["version"] += 1
-        return {"ok": True, "accepted": True}
+        sources = [job, state.get("retained_legacy_author")]
+        imported = None
+        if isinstance(legacy_snapshot, dict) and legacy_snapshot.get("scope") == state["scope"]:
+            imported = legacy_snapshot.get("job")
+            if isinstance(imported, dict) and isinstance(imported.get("inputs"), dict):
+                old_entries = legacy_snapshot.get("entries", {})
+                if isinstance(old_entries, dict) and all(
+                    old_entries.get(i) == {"input": fingerprint, "status": "failed"}
+                    for i, fingerprint in imported["inputs"].items()
+                ):
+                    sources.append(imported)
+        for old in sources:
+            if (not isinstance(old, dict) or old.get("input_hash") != bound_hash
+                    or not _recoverable_legacy(old, state, candidates)
+                    or target not in old["inputs"] or old["config"] != recovery_config):
+                continue
+            # A newer assessment of the same candidates owns their current state.
+            if old is not job and job and job.get("kind") != "discovery" and any(
+                job["inputs"].get(i) == fingerprint for i, fingerprint in old["inputs"].items()
+            ):
+                continue
+            if old is imported and any(digest(make_packet(candidates[p["id"]], fetch)) != digest(p)
+                                       for p in old["packets"]):
+                continue
+            scheduled = dict(old, status="deferred", legacy_author_retry=True)
+            if old is job:
+                state["job"] = scheduled
+            else:
+                state["pending_legacy_author"] = scheduled
+            state["version"] += 1
+            return {"ok": True, "accepted": True}
+        return {"ok": True, "accepted": False}
 
     if action == "claim":
         if not eligible:
@@ -454,6 +513,22 @@ def operation(state, graph, data, *, eligible, fetch, now=None):
                     job.update(lease_id=uuid.uuid4().hex, boot=_BOOT, status="active", expires=now + 330,
                                dispatched=None)
                     return {"ok": True, "job": _job_payload(job)}
+        # Finish any active/deferred owner above. An authorized restoration has
+        # priority over starting a new discovery or unrelated batch.
+        pending = state.pop("pending_legacy_author", None)
+        if isinstance(pending, dict) and pending.get("legacy_author_retry") is True and pending.get("status") == "deferred":
+            old = dict(pending, status="failed")
+            del old["legacy_author_retry"]
+            state["version"] += 1
+            if _recoverable_legacy(old, state, candidates):
+                if pending["config"] != config:
+                    if not _recoverable_legacy(state.get("retained_legacy_author"), state, candidates):
+                        state["retained_legacy_author"] = old
+                    return {"ok": True, "job": None}
+                pending.update(lease_id=uuid.uuid4().hex, boot=_BOOT, status="active",
+                               expires=now + 330, dispatched=None)
+                replace_job(pending)
+                return {"ok": True, "job": _job_payload(pending)}
         if state.get("cohort") != graph["cohort"] or state.get("discovery", {}).get("cohort") != graph["cohort"]:
             known = state.get("known", {})
             changed = [i for i, candidate in candidates.items() if known.get(i) != candidate["input"]]
@@ -476,7 +551,7 @@ def operation(state, graph, data, *, eligible, fetch, now=None):
                    "inputs": {row["id"]: candidates[row["id"]]["input"] for row in catalog["nodes"]},
                    "spent": {"scout": discovery["spent"]}, "dispatched": None}
             job["input_hash"] = digest([DISCOVERY_POLICY, state["scope"], config, graph["cohort"], catalog, job["inputs"]])
-            state["job"] = job
+            replace_job(job)
             state["version"] += 1
             return {"ok": True, "job": _job_payload(job)}
         if discovery["status"] != "complete":
@@ -505,7 +580,7 @@ def operation(state, graph, data, *, eligible, fetch, now=None):
                "inputs": {p["id"]: candidates[p["id"]]["input"] for p in usable},
                "spent": {}, "dispatched": None, "author_recovery_version": 1}
         job["input_hash"] = digest([POLICY, state["scope"], config, usable, job["inputs"]])
-        state["job"] = job
+        replace_job(job)
         return {"ok": True, "job": _job_payload(job)}
     if (not job or any(data[k] != job[k] for k in ("lease_id", "scope_id", "input_hash"))
             or job["boot"] != _BOOT):
@@ -545,6 +620,16 @@ def operation(state, graph, data, *, eligible, fetch, now=None):
         phase = next_phase()
         if data["phase"] != phase or job["dispatched"] or job["spent"].get(phase, 0) >= 2:
             return {"ok": True, "continue": False}
+        if phase == "author" and job.get("legacy_author_retry"):
+            spent = state.setdefault("legacy_author_spent", {})
+            keys = _legacy_spend_keys(job)
+            if not isinstance(spent, dict) or job["spent"] != {"author": 1} or any(k in spent for k in keys):
+                return {"ok": True, "continue": False}
+            for key in keys:
+                spent[key] = job["input_hash"]
+            retained = state.get("retained_legacy_author")
+            if retained and retained["input_hash"] == job["input_hash"]:
+                del state["retained_legacy_author"]
         job["spent"][phase] = job["spent"].get(phase, 0) + 1
         if phase == "scout":
             state["discovery"]["spent"] = job["spent"][phase]

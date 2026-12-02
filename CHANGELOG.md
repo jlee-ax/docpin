@@ -2,6 +2,15 @@
 
 [한국어](CHANGELOG.ko.md)
 
+## 0.1.41 - 2026-12-03
+
+- A requested retry for a failed **Theoretical foundations** draft can wait
+  while DocPin works on another task. The retry uses the original theory and
+  source passages and still requires independent review. For a failure from
+  before 0.1.40, the owner can request recovery after a new job has replaced
+  the old one if two local journal snapshots confirm the original failure and
+  its replacement.
+
 ## 0.1.40 - 2026-12-03
 
 - In **History → Theoretical foundations**, a draft that fails output validation
