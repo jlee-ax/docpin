@@ -123,7 +123,7 @@
     "app/paper_agent/history_relation_input_epoch.py": "57b30cdebbca345cba08ff2de64ac65f3204c471a94b61dbdf2115d01848a45d",
     "app/paper_agent/history_relation_store.py": "a5bcac85331b7cfa7273603b7b23f96bbd329b42856ada08c8b713b9dd346e70",
     "app/paper_agent/history_relation_streams.py": "d9d8e7c3d2f5b5fc6c4be82dc15cb4b39314f3cdc3af5fdb5440dd1e462e4d43",
-    "app/paper_agent/history_release.json": "ee55cc828f365f51086958b59ca7ddeb9d78b609b6bcdebe724f157943d5d9c7",
+    "app/paper_agent/history_release.json": "89b00eaa8e898855820a6011a4164c92bdc7226198e5549773ff6be93c4ee855",
     "app/paper_agent/history_retention.py": "be96285b1346c7dd127ede9bd0cadde9f94818281ed506f7262d10690df5a79f",
     "app/paper_agent/history_semantic_epoch.py": "ff2a9d2b4cc737220c9d44c23fc4f9d8da3bfae38437cb09e9e38b1905f23ffb",
     "app/paper_agent/history_sqlite.py": "ef2e416f668f257b2920654654bf56f3fbc8e6e8fed146bfc111ec4ef1df5c66",
@@ -258,7 +258,7 @@
     "app/vendor/pdfjs/pdf.worker.min.mjs": "1baa1844c89c80a5b2797c916e75ab29254be46d8e9cb53cb6364d7aad84be36",
     "app/vendor/thinking-orbs/LICENSE": "915a283980628a0ca9e7b423ebafc6f3a0fa1e630ff17d34e59034808d92011c",
     "assets/docpin-brand.png": "a8c7769fd7a14f2aca01893f94e2dfa2a732d2d4f4d957498ced9aefe9f7ca63",
-    "docpin-release.json": "5967a802dbf4f96678878556e95a49ee460e7b4bc1a6312b3e4c15fa78b587bf",
+    "docpin-release.json": "16cfa7a0cc0915ab652d91c6fd257c319016174f1bd0afb44f22add5bda42628",
     "docpin.ps1": "3adc63c3bfeac4d079226824eae96d3f2f5a2e6997e90f752cbb31ccabbb4481",
     "docpin.sh": "40bb95312eb1c24d4a630f513e08e1d053a7e2a1ab718cb7420b613f2539ae49",
     "licenses/APACHE-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
@@ -266,7 +266,7 @@
     "skills/manage/SKILL.md": "d3710e86a3e9e5199098a5986e3825496007987f4ac14c59006d8f309d5bdb2e",
     "skills/setup/SKILL.md": "449e47fd4f413250d5631307ed64ebd14b636d7f45910273a40abc718ba27033"
   },
-  "payload_sha256": "91fef774a7f73222f3d8e384e85525e185f0fedc3a174bd1f745163363e50ff2",
+  "payload_sha256": "71d1dbc83615658e45461fcb4894c3eabebe483b6622a6a3f8a15d052bd36bd0",
   "product": "docpin",
   "schema": 1,
   "version": "0.1.39"

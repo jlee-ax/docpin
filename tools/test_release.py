@@ -23,6 +23,22 @@ class ReleaseChecks(unittest.TestCase):
     def test_current_package(self):
         validate(self.files, self.inventory)
 
+    def test_fresh_history_activation_and_restart(self):
+        # An existing active SQLite store skips release-marker admission.
+        # Exercise the cold path with app code, not just ZIP inventories.
+        probe = """from pathlib import Path
+import sys
+from paper_agent import history_authority as history
+root = Path(sys.argv[1])
+modes, policy = history.load_history_runtime(root, {})
+assert modes == history.PRODUCTION_HISTORY_CUTOVER
+assert (policy.node_limit, policy.edge_limit) == (20000, 60000)
+assert (root / 'history.sqlite3').is_file()
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            for _ in range(2):
+                subprocess.run([sys.executable, "-B", "-c", probe, tmp], cwd=PLUGIN / "app", check=True)
+
     def test_unsafe_paths(self):
         for name in ("../x", "/x", "a//b", "a/./b", "C:/x", "a\\b", "a\x00b"):
             with self.subTest(name=name), self.assertRaises(ValueError):
