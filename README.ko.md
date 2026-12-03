@@ -5,7 +5,7 @@
   <a href="#설치">설치</a> ·
   <a href="#evidence-실행-아키텍처">아키텍처</a> ·
   <a href="docs/INSTALL.ko.md">사용 안내</a> ·
-  <a href="https://github.com/jlee-ax/docpin/releases/tag/v0.1.42">v0.1.42</a> ·
+  <a href="https://github.com/jlee-ax/docpin/releases/tag/v0.1.43">v0.1.43</a> ·
   <a href="README.md">English</a>
 </p>
 
@@ -24,7 +24,7 @@
 DocPin은 로컬 PDF 리더, 호스트의 Pi 에이전트 런타임, 연구 저장소로 구성된
 Codex 플러그인입니다.
 
-**릴리스 노트:** [0.1.42 변경 사항과 검증 범위](CHANGELOG.ko.md).
+**릴리스 노트:** [0.1.43 변경 사항과 검증 범위](CHANGELOG.ko.md).
 
 ## Evidence 실행 아키텍처
 
@@ -143,7 +143,7 @@ Intel Mac, Windows ARM, 원격 Docker와 다중 사용자 호스팅은 이번 �
 **Codex CLI**가 설치된 환경에서 실행합니다.
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.42
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.43
 codex plugin add docpin@docpin
 ```
 

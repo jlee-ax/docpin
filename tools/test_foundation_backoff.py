@@ -85,7 +85,7 @@ class FoundationTransportBackoff(unittest.TestCase):
             review_job = self.api.claim()
             self.assertEqual(review_job["proposal_hash"], saved["proposal_hash"])
             with self.fault("complete", after_commit=True):
-                self.api.run_job(review_job, fixture.review(False))
+                self.api.run_job(review_job, fixture.scope_review(review_job, False))
             state = self.api.state()
             self.assertEqual(state["job"]["status"], "complete")
             self.assertEqual(state["job"]["spent"], {"author": 1, "review": 1})

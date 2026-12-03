@@ -99,6 +99,25 @@ def review(approved):
                          "reason": "The dependence is supported." if approved else "The proposed use does not follow."}]}
 
 
+def scope_review(job, approved, nodes=(A,), outcome="different", assessment=None):
+    (packet,) = host.author_packets(job["packets"])
+    assessment = assessment or ("verified" if approved else "unsupported")
+    uses = []
+    for node in nodes:
+        record = next(r for r in packet["evidence"] if r["evidence_id"] == node)
+        uses.append({"node_id": node, "support": "supported", "explanation": TEXT[node],
+                     "references": [record["spans"][0]["id"]]})
+    if assessment == "unsupported":
+        uses[0].update(support="insufficient", explanation="The observed passage does not establish the claimed dependence.")
+        outcome = "insufficient"
+    result = review(approved)
+    result["reviews"][0]["review_basis"] = {"assessment": assessment, "uses": uses, "comparisons": [
+        {"left": nodes[0], "right": nodes[1], "outcome": outcome,
+         "reason": "Compare the extension estimate with the grid error bound."}
+    ] if len(nodes) > 1 else []}
+    return result
+
+
 def identity(job):
     return {k: job[k] for k in ("scope_id", "input_hash", "lease_id")}
 
@@ -220,7 +239,8 @@ class FoundationRecovery(LegacyRetryHTTP, unittest.TestCase):
         self.fresh()
         state = self.state()
         job = state["job"]
-        del job["quote_selection_version"]
+        for field in ("quote_selection_version", "scope_review_version", "prior_uses", "prior_receipts"):
+            del job[field]
         job["input_hash"] = previous_input_hash(job)
         server.atomic_write_json(self.path, state)
         self.assertTrue(self.post("dispatch", **identity(job), phase="author")["continue"])
@@ -269,11 +289,12 @@ class FoundationRecovery(LegacyRetryHTTP, unittest.TestCase):
                     self.assertNotEqual(retry["lease_id"], job["lease_id"])
                     self.assertEqual(retry["author_recovery_rule"], "unknown_span")
                     self.assertFalse(self.post("dispatch", **identity(job), phase="author")["continue"])
-                    new_prompts, _ = self.run_job(retry, proposal(retry, scope), review(approved))
+                    nodes = (A, B) if scope == "shared" else (A,)
+                    new_prompts, _ = self.run_job(retry, proposal(retry, scope), scope_review(retry, approved, nodes))
                     self.assertIsNone(self.claim())
                 self.assertNotEqual(new_prompts[0], prompts[0])
                 self.assertNotIn("MADE-UP-PASSAGE", "".join(new_prompts))
-                self.assertIn(worker.REVIEW_INSTRUCTIONS, new_prompts[1])
+                self.assertIn(worker.SCOPE_REVIEW_INSTRUCTIONS, new_prompts[1])
                 self.assertEqual(self.packets.call_count, materializations)
                 state = self.state()
                 self.assertEqual(state["job"]["spent"], {"author": 2, "review": 1})
@@ -585,7 +606,7 @@ class FoundationRecovery(LegacyRetryHTTP, unittest.TestCase):
         queued_state = self.state()
         # Obtain a real, separately reviewed receipt on this same synthetic input.
         another_job = self.fresh()
-        self.run_job(another_job, proposal(another_job), review(True))
+        self.run_job(another_job, proposal(another_job), scope_review(another_job, True))
         later = self.state()["entries"][ROOT]
         self.assertEqual(later["status"], "approved")
         queued_state["entries"][ROOT] = later

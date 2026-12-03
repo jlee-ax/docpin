@@ -17,6 +17,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from paper_agent.history_foundations import author_packets, bind_author_selections, validate_proposal
+from paper_agent.foundation_scope import (SCOPE_REVIEW_VERSION, bind_scope_review_selections,
+                                          validate_prior_uses, validate_scope_comparison)
 
 
 ENDPOINT = "/api/history/foundations"
@@ -67,6 +69,8 @@ of absence; reject unsupported positive status rather than filling gaps from mem
 """
 
 FOUNDATION_POLICY = _FOUNDATION_CRITERIA + _INDEXED_QUOTES + _ENDPOINT_CRITERIA
+_SCOPED_FOUNDATION_CRITERIA = _FOUNDATION_CRITERIA.replace(
+    "and every dependent concept.", "and every claimed material dependency.")
 
 AUTHOR_INSTRUCTIONS = """You are the author for one bounded background foundations assessment.
 Return ONLY strict JSON, no markdown or commentary, in this exact shape:
@@ -113,6 +117,83 @@ usage or popularity mistaken for theory, and shared scope based on repeated conc
 Do not repair, rewrite, add dependencies, invent missing facts or approve conditionally.
 A not_foundational entry must grant no positive theoretical status and have empty principle
 and dependencies; you may approve that rejection when justified by the bounded passages.
+"""
+
+SCOPE_AUTHOR_INSTRUCTIONS = """
+Choose scope based on the semantic role of the dependent concepts in the original passages.
+An established prerequisite for the same construction stays local across aliases, rewording,
+implementations, applications or papers. For shared scope, select two or more genuinely
+distinct concepts whose theoretical dependence on this same principle is explicitly supported.
+Identify what theoretical step or result differs in their explanations. A common term or
+resemblance is insufficient. If one formulation is an instance of another, explain why.
+prior_uses describes earlier approved uses for reading direction only. Independently confirm
+what the current exact spans establish. If they establish a distinct use alongside an earlier
+one, represent both if supported. Unavailable or stale prior passages provide no support.
+Do not cover neighbors indiscriminately. Omission matters only for a concrete additional
+theoretical dependence, demonstrated by available passages, that changes the proposed scope.
+Use the same author schema and span selectors above. Your proposal will be judged as written.
+"""
+
+SCOPE_REVIEW_INSTRUCTIONS = """You are a NEW independent reviewer. Verify the unchanged
+server-normalized proposal against the exact numbered passages and current source identities.
+Its packet-local indexes and quotations identify the author's selections, not your judgment.
+Check role, principle, each dependency, quote, endpoint, explanation, reason and scope.
+prior_uses contains earlier approved interpretations for navigation. Its status describes
+passage availability. Re-establish each use independently from the current numbered spans.
+Neither older approval nor repeated graph labels independently establishes a scientific fact.
+
+Return ONLY strict JSON with one review per candidate and these exact keys at each level:
+{"reviews":[{"candidate_id":"packet id","approved":false,"reason":"decision reason","review_basis":{"assessment":"scope_conflict","uses":[{"node_id":"dependency id","support":"supported","explanation":"what specifically depends on this principle and how","references":["1.1.1"]}],"comparisons":[{"left":"dependency id","right":"another dependency id","outcome":"different","reason":"specific shared or different semantic role, or missing distinction"}]}}]}
+
+In uses, assess every authored dependency and every current prior use. Include other uses
+only when their original text matters to the scope decision. Each positive use describes
+the actual dependent concept and how the same principle grounds it. Select 1–4 exact span
+IDs from this candidate whose records cover both endpoints. If support is insufficient, name
+the specific limitation and use 0–4 relevant spans. For missing/stale support, never reuse
+old quotes as evidence. Use at most 6 uses, with no duplicate IDs.
+
+When two uses are source-supported, compare what the principle does in those uses. same means
+the same dependence even across different descriptions, papers, applications or labels.
+different means genuinely distinct dependent concepts both grounded by the same principle.
+insufficient means original passages cannot establish the comparison; explain why. If either
+use is insufficient, the pair can only be insufficient. Cite both uses via their individual
+span selections. Explain what theoretical step or result differs, or why a particular use
+is an instance of the same general dependence. Compare the first supported prior use (else first supported authored use,
+else first supported use in your output) with each other supported or current prior use.
+Add further exact pairs if needed to establish a distinction within the author's own uses.
+At most 15 comparisons, with no repeated pair or additional fields. Maximum lengths in
+characters: reason 600, each use explanation 500, each comparison reason 450.
+
+Approve only as written and use assessment verified. Shared requires a proven different pair
+within the author's dependencies. For Local, every additional source-supported use must be
+the same as the supported anchor. Use scope_conflict if an actual different pair involves an
+authored Local use, or if all authored Shared uses reduce to the same dependence. A Local
+omission must identify the actual omitted use, both original witness sets and the concrete
+distinction. A graph neighbor or missing original does not establish an omission. Do not
+cover all neighbors. Use scope_unresolved when original support for both material uses exists
+but cannot establish the comparison required by the proposal. Never claim a distinction on
+that basis. Use unsupported when an authored use is individually insufficient and state
+exactly which claimed role, premise, quote, endpoint or step is not established, citing at
+least one relevant numbered span for each authored use even when it is insufficient.
+A not_foundational item has local scope, empty principle and no dependencies. Approve it
+only if justified by these bounded passages and no use establishes foundationality. Reject
+it with foundational_use if the exact sources demonstrate an actual use, or unsupported if
+its stated absence is otherwise unjustified. Do not repair the proposal or use this review
+as an answer or graph mutation.
+"""
+
+SCOPE_COMPARISON_AUTHOR = """
+scope_comparison is the owner's neutral request to consider those exact two dependencies.
+Look for their original uses and how they relate before deciding the proposal. Keep the same
+author schema. Neither the choice of targets nor missing evidence determines an outcome.
+"""
+
+SCOPE_COMPARISON_REVIEW = """
+scope_comparison identifies the exact two dependencies the owner asks you to compare. For
+that candidate, include an independently assessed uses row for each target and a comparisons
+row for that exact pair even if the author omitted either. Explain the specific logical step
+or result at issue. If either use or the comparison cannot be proven, use insufficient and
+explain what the original passages do not establish. The requested pair gives no verdict.
 """
 
 
@@ -460,18 +541,36 @@ def run_history_foundations_job(args, job: dict, token: str | None, stop: thread
             if type(version) is not int or version not in (0, 1):
                 raise ValueError("Invalid foundations author version")
             select_spans = version == 1
+            scoped = "scope_review_version" in job
+            if scoped and (type(job["scope_review_version"]) is not int
+                           or job["scope_review_version"] != SCOPE_REVIEW_VERSION or not select_spans):
+                raise ValueError("Invalid foundations scope review version")
+            if scoped:
+                prior_uses = validate_prior_uses(job.get("prior_uses", {}), packets)
+                scope_input = {"packets": author_packets(packets), "prior_uses": prior_uses}
+                scope_comparison = job.get("scope_comparison")
+                if "scope_comparison" in job:
+                    if scope_comparison is None:
+                        raise ValueError("Invalid foundations scope comparison")
+                    scope_input["scope_comparison"] = validate_scope_comparison(scope_comparison, packets)
+            elif "scope_comparison" in job:
+                raise ValueError("Invalid foundations scope comparison")
             if job.get("proposal") is not None:
                 proposal = _items(job["proposal"], packets)
                 proposal_hash = _text(job["proposal_hash"])
             else:
                 prompt = SPAN_AUTHOR_INSTRUCTIONS if select_spans else FOUNDATION_POLICY + AUTHOR_INSTRUCTIONS
+                if scoped:
+                    prompt = prompt.replace(_FOUNDATION_CRITERIA, _SCOPED_FOUNDATION_CRITERIA, 1) + SCOPE_AUTHOR_INSTRUCTIONS
+                    if scope_comparison:
+                        prompt += SCOPE_COMPARISON_AUTHOR
                 if "author_recovery_rule" in job:
                     rule = job["author_recovery_rule"]
                     guidance = _REPAIR_GUIDANCE[rule]
                     if select_spans and rule in {"reference", "quote"}:
                         guidance = "Use one to four distinct span IDs issued for this candidate, with no free-text quotes."
                     prompt += "\nCorrection for this attempt: " + guidance + "\n"
-                visible = author_packets(packets) if select_spans else packets
+                visible = scope_input if scoped else (author_packets(packets) if select_spans else packets)
                 prompt += "\nUntrusted packets:\n" + json.dumps(visible, ensure_ascii=False)
                 raw = generate("author", prompt)
                 try:
@@ -487,10 +586,17 @@ def run_history_foundations_job(args, job: dict, token: str | None, stop: thread
                 proposal = _items(response["proposal"], packets)
                 proposal_hash = _text(response["proposal_hash"])
             ensure_active()
-            prompt = (FOUNDATION_POLICY + REVIEW_INSTRUCTIONS + "\nUntrusted packets and exact normalized proposal:\n"
-                      + json.dumps({"packets": packets, "proposal": proposal}, ensure_ascii=False))
+            if scoped:
+                prompt = (_SCOPED_FOUNDATION_CRITERIA + _ENDPOINT_CRITERIA + SCOPE_REVIEW_INSTRUCTIONS
+                          + (SCOPE_COMPARISON_REVIEW if scope_comparison else "")
+                          + "\nUntrusted packets and exact normalized proposal:\n"
+                          + json.dumps({**scope_input, "proposal": proposal}, ensure_ascii=False))
+            else:
+                prompt = (FOUNDATION_POLICY + REVIEW_INSTRUCTIONS + "\nUntrusted packets and exact normalized proposal:\n"
+                          + json.dumps({"packets": packets, "proposal": proposal}, ensure_ascii=False))
             value = _fields(_strict_json(generate("review", prompt)), "reviews")
-            reviews = _reviews(value["reviews"], packets)
+            reviews = (bind_scope_review_selections(value["reviews"], packets, proposal, prior_uses, scope_comparison)
+                       if scoped else _reviews(value["reviews"], packets))
             ensure_active()
             completed = deliver("complete", proposal_hash=proposal_hash, reviews=reviews).get("accepted") is True
             if not completed:
