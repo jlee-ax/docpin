@@ -13628,19 +13628,26 @@ class ViewerHandler(BaseHTTPRequestHandler):
             try:
                 recovery_config = None
                 legacy_snapshot = None
-                if action in ("claim", "retry_failed_author"):
+                scope_snapshot = None
+                if action in ("claim", "retry_failed_author", "reevaluate_scope") or (
+                        action == "dispatch" and (state.get("job") or {}).get("scope_reevaluation")):
                     settings = self.server.agent_settings.snapshot()["settings"]
                     profile = settings["modes"]["background"]
                     expected = {"model": settings["model"], "author": profile["knowledge"], "review": profile["review"]}
                     if action == "claim" and data.get("config") != expected:
                         self.send_json({"ok": True, "job": None}, private=True)
                         return
-                    if action == "retry_failed_author":
+                    if action in ("retry_failed_author", "reevaluate_scope", "dispatch"):
                         recovery_config = expected
-                        if data.get("scope_id") == scope:
+                    if data.get("scope_id") == scope:
+                        if action == "retry_failed_author":
                             legacy_snapshot = read_staged_recovery(
                                 self.config.sources_dir, scope, data.get("input_hash"), data.get("candidate_id"),
                                 current_state=state)
+                        elif action == "reevaluate_scope":
+                            from scripts.foundation_scope_import import read_staged_scope_continuity
+                            scope_snapshot = read_staged_scope_continuity(
+                                self.config.sources_dir, scope, data.get("candidate_id"), data.get("input_hash"))
                 queue_store = history_enrichment_queue(self.config)
                 recovery_only = False
                 owner = history_foundations.ready_recovery(state)
@@ -13707,7 +13714,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
 
                 before = history_foundations.digest(state)
                 result = history_foundations.operation(state, graph, data, eligible=eligible, fetch=fetch,
-                    recovery_config=recovery_config, legacy_snapshot=legacy_snapshot, recovery_only=recovery_only)
+                    recovery_config=recovery_config, legacy_snapshot=legacy_snapshot, scope_snapshot=scope_snapshot,
+                    recovery_only=recovery_only)
                 if action == "dispatch" and result.get("continue") and owner is not None:
                     state["last_owner_dispatch"] = data["lease_id"] + ":" + data["phase"]
                     foundation_dispatch_offer(runtime_key(self.config)).clear()

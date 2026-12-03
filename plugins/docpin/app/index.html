@@ -14832,6 +14832,15 @@
       summary.className = "history-foundation-summary";
       summary.textContent = foundation.reason;
       section.append(title, summary);
+      if (foundation.scope_review_reason && foundation.scope_review_reason !== foundation.reason) {
+        const scopeTitle = document.createElement("h4");
+        scopeTitle.className = "history-inspector-section-label";
+        scopeTitle.textContent = foundation.scope === "shared" ? "Why shared" : "Why local";
+        const rationale = document.createElement("p");
+        rationale.className = "history-foundation-summary";
+        rationale.textContent = foundation.scope_review_reason;
+        section.append(scopeTitle, rationale);
+      }
       const reasons = document.createElement("ul");
       reasons.className = "history-inspector-list";
       foundation.dependencies.forEach((reason) => {

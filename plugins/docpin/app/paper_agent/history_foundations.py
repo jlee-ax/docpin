@@ -1,6 +1,7 @@
 """Optional, source-bound theoretical assessments; never graph/answer authority."""
 from collections import OrderedDict
 import hashlib
+from itertools import permutations
 import json
 import re
 from pathlib import Path
@@ -9,6 +10,7 @@ import time
 import uuid
 
 from paper_agent.history import HistoryStoreError
+from paper_agent.foundation_scope import SCOPE_REVIEW_VERSION, validate_scope_reviews
 from paper_agent.history_sqlite_lenses import SQLiteHistoryLenses
 
 POLICY = "source-reviewed-foundations-v2"
@@ -161,6 +163,10 @@ def view(state, graph):
     waiting = state.get("pending_legacy_author")
     queued_ids = set()
     for retry in (job, waiting):
+        if (isinstance(retry, dict) and retry.get("scope_reevaluation")
+                and retry.get("status") in {"active", "deferred"}):
+            queued_ids.update(i for i, fingerprint in retry["inputs"].items()
+                              if i in candidates and candidates[i]["input"] == fingerprint)
         if (isinstance(retry, dict) and (retry.get("legacy_author_retry") or retry.get("owner_recovery"))
                 and retry.get("status") in {"deferred", "active"}):
             for node_id, fingerprint in retry["inputs"].items():
@@ -174,8 +180,18 @@ def view(state, graph):
         item = entry.get("item")
         if entry.get("status") != "approved" or not item or item["role"] == "not_foundational":
             continue
-        positive.append({"id": node_id, "label": candidates[node_id]["node"]["label"],
-                         "kind": candidates[node_id]["node"]["kind"], **item})
+        row = {"id": node_id, "label": candidates[node_id]["node"]["label"],
+               "kind": candidates[node_id]["node"]["kind"], **item}
+        if entry.get("scope_review_version") == SCOPE_REVIEW_VERSION:
+            shared = item["scope"] == "shared"
+            outcome = "different" if shared else "same"
+            dependencies = {dep["node_id"] for dep in item["dependencies"]}
+            comparisons = entry["review_basis"]["comparisons"]
+            comparison = next((c for c in comparisons if c["outcome"] == outcome
+                    and (dependencies >= {c["left"], c["right"]} if shared
+                         else dependencies & {c["left"], c["right"]})), None)
+            row["scope_review_reason"] = comparison["reason"] if comparison else entry["review"]
+        positive.append(row)
     positive.sort(key=lambda n: (n["role"] != "formal_prerequisite", n["scope"] != "shared",
                                  n["label"].casefold(), n["id"]))
     for rank, row in enumerate(positive[:5], 1):
@@ -314,6 +330,181 @@ def bind_source_assessment(job):
     job["quote_selection_version"] = 1
     job["input_hash"] = digest([POLICY, "source-spans-v1", job["scope_id"], job["config"],
                                 job["packets"], job["inputs"]])
+
+
+def _scope_input_hash(job):
+    parts = [POLICY, "scope-review", job["scope_review_version"], job["scope_id"], job["config"],
+             job["packets"], job["inputs"], job["prior_uses"], job["prior_receipts"],
+             job.get("prior_input_hash"), job.get("prior_review_receipt"), job.get("scope_reassessment_key")]
+    if "scope_comparison" in job:
+        parts.append(job["scope_comparison"])
+    return digest(parts)
+
+
+def _prior_positive(entry, candidate_id):
+    if (not isinstance(entry, dict) or entry.get("status") != "approved"
+            or not isinstance(entry.get("receipt"), str) or not re.fullmatch(r"[a-f0-9]{64}", entry["receipt"])):
+        return False
+    item = entry.get("item")
+    if (not isinstance(item, dict) or item.get("candidate_id") != candidate_id
+            or set(item) != {"candidate_id", "role", "scope", "principle", "reason", "dependencies"}
+            or item.get("role") not in ("formal_prerequisite", "explanatory_principle")
+            or item.get("scope") not in ("local", "shared")):
+        return False
+    deps = item.get("dependencies")
+    if not isinstance(deps, list) or not 1 <= len(deps) <= 3:
+        return False
+    fields = {"source_id", "generation", "evidence_id"}
+    try:
+        _text(item.get("principle"), 300)
+        _text(item.get("reason"), 600)
+        seen = set()
+        for dep in deps:
+            if not isinstance(dep, dict) or set(dep) != {"node_id", "label", "explanation", "references"}:
+                return False
+            node = _text(dep["node_id"], 120)
+            if node == candidate_id or node in seen:
+                return False
+            seen.add(node)
+            _text(dep["label"], 600)
+            _text(dep["explanation"], 500)
+            refs = dep["references"]
+            if not isinstance(refs, list) or not 1 <= len(refs) <= 4:
+                return False
+            for ref in refs:
+                if not isinstance(ref, dict) or set(ref) != fields | {"quote"}:
+                    return False
+                for field in fields:
+                    _text(ref[field], 200)
+                _text(ref["quote"], 450)
+    except (KeyError, TypeError, ValueError):
+        return False
+    return True
+
+
+def _terminal_reviewed_entry(snapshot, scope, candidate_id):
+    if (not isinstance(snapshot, dict) or snapshot.get("scope") != scope
+            or snapshot.get("policy") != POLICY):
+        return None
+    job, entries = snapshot.get("job"), snapshot.get("entries")
+    if (not isinstance(job, dict) or not isinstance(entries, dict)
+            or job.get("status") != "complete" or job.get("kind") == "discovery"
+            or job.get("scope_id") != scope or job.get("dispatched") != "review"):
+        return None
+    inputs, spent, config = job.get("inputs"), job.get("spent"), job.get("config")
+    if (not isinstance(inputs, dict) or candidate_id not in inputs or not 1 <= len(inputs) <= BATCH
+            or not isinstance(spent, dict) or set(spent) != {"author", "review"}
+            or any(type(n) is not int or n not in (1, 2) for n in spent.values())
+            or not isinstance(config, dict) or set(config) != {"model", "author", "review"}
+            or any(not isinstance(v, str) or not 0 < len(v) <= 100 for v in config.values())
+            or any(not isinstance(job.get(k), str) for k in ("lease_id", "input_hash", "proposal_hash"))):
+        return None
+    votes = []
+    for node, fingerprint in inputs.items():
+        entry = entries.get(node)
+        if (not isinstance(entry, dict) or entry.get("input") != fingerprint
+                or entry.get("model") != config or entry.get("status") not in ("approved", "rejected")
+                or not isinstance(entry.get("review"), str) or "scope_review_version" in entry):
+            return None
+        vote = {"candidate_id": node, "approved": entry["status"] == "approved", "reason": entry["review"]}
+        if entry.get("receipt") != digest([job["input_hash"], job["proposal_hash"], vote]):
+            return None
+        votes.append(vote)
+    completion = {"action": "complete", "scope_id": scope, "lease_id": job["lease_id"],
+                  "input_hash": job["input_hash"], "proposal_hash": job["proposal_hash"]}
+    if any(digest({**completion, "reviews": order}) == job.get("completion_hash") for order in permutations(votes)):
+        return entries[candidate_id]
+    return None
+
+
+def archived_accepted_entry(snapshot, *, scope, candidate_id):
+    """Read a positive assessment from a separately verified private legacy journal."""
+    if (not isinstance(snapshot, dict) or snapshot.get("scope") != scope or snapshot.get("policy") != POLICY
+            or not isinstance(snapshot.get("entries"), dict)
+            or type(snapshot.get("calls")) is not int or snapshot["calls"] < 2
+            or type(snapshot.get("version")) is not int or snapshot["version"] < 1):
+        return None
+    entry = snapshot["entries"].get(candidate_id)
+    if (not _prior_positive(entry, candidate_id)
+            or set(entry) != {"input", "status", "item", "review", "model", "seconds", "receipt"}
+            or not isinstance(entry["input"], str) or not re.fullmatch(r"[a-f0-9]{64}", entry["input"])
+            or not isinstance(entry["model"], dict) or set(entry["model"]) != {"model", "author", "review"}
+            or not isinstance(entry["seconds"], dict)
+            or not {"review"} <= entry["seconds"].keys() <= {"author", "review"}
+            or any(type(value) not in (int, float) or not 0 <= value <= 330
+                   for value in entry["seconds"].values())):
+        return None
+    try:
+        _text(entry["review"], 600)
+        for value in entry["model"].values():
+            _text(value, 100)
+    except ValueError:
+        return None
+    job = snapshot.get("job")
+    if (isinstance(job, dict) and job.get("status") == "complete"
+            and isinstance(job.get("inputs"), dict) and candidate_id in job["inputs"]):
+        return _terminal_reviewed_entry(snapshot, scope, candidate_id)
+    return entry
+
+
+def _remember_positive(state, candidate_id, entry):
+    if _prior_positive(entry, candidate_id):
+        state.setdefault("accepted_prior_uses", {})[candidate_id] = entry
+
+
+def _latest_positive(state, candidate_id):
+    entry = state["entries"].get(candidate_id)
+    if not _prior_positive(entry, candidate_id):
+        entry = state.get("accepted_prior_uses", {}).get(candidate_id)
+    return entry if _prior_positive(entry, candidate_id) else None
+
+
+def project_prior_uses(state, graph, packets):
+    projected, receipts = {}, {}
+    for packet in packets:
+        candidate_id = packet["id"]
+        entry = _latest_positive(state, candidate_id)
+        if entry is None:
+            continue
+        peers = {dep["id"] for dep in packet["dependencies"]}
+        active_peers = {dep["id"] for dep in graph["candidates"][candidate_id]["peers"]}
+        fields = ("source_id", "generation", "evidence_id")
+        records = {tuple(record[k] for k in fields): record for record in packet["evidence"]}
+        uses = []
+        for dep in entry["item"]["dependencies"]:
+            node = dep["node_id"]
+            status = "current" if node in peers else "unavailable" if node in active_peers else "stale"
+            endpoints = set()
+            missing = False
+            for ref in dep["references"]:
+                source = graph["sources"].get(ref["source_id"], {})
+                record = records.get(tuple(ref[k] for k in fields))
+                if source.get("artifact_generation") != ref["generation"]:
+                    status = "stale"
+                elif not record:
+                    missing = True
+                elif ref["quote"] not in record["text"]:
+                    status = "stale"
+                else:
+                    endpoints.update(record["node_ids"])
+            if status == "current":
+                if missing:
+                    status = "unavailable"
+                elif not {candidate_id, node} <= endpoints:
+                    status = "stale"
+            uses.append({"node_id": node, "principle": entry["item"]["principle"],
+                         "explanation": dep["explanation"], "status": status,
+                         "references": dep["references"] if status == "current" else []})
+        projected[candidate_id] = uses
+        receipts[candidate_id] = entry["receipt"]
+    return projected, receipts
+
+
+def _bind_scope_assessment(state, graph, job):
+    job["quote_selection_version"] = 1
+    job["scope_review_version"] = SCOPE_REVIEW_VERSION
+    job["prior_uses"], job["prior_receipts"] = project_prior_uses(state, graph, job["packets"])
+    job["input_hash"] = _scope_input_hash(job)
 
 
 def validate_proposal(items, packets):
@@ -466,6 +657,56 @@ def make_packet(candidate, fetch):
                 or any(len(r) > 3 for r in refs_by_node.values()) or chars >= 16000}
 
 
+def _include_prior_passages(packet, candidate, sources, entry, fetch):
+    """Fill remaining packet budget using exact remembered IDs still witnessed by the graph."""
+    if entry is None or not packet["evidence"]:
+        return
+    root = packet["id"]
+    peers = {p["id"]: p for p in candidate["peers"]}
+    present = {dep["id"] for dep in packet["dependencies"]}
+    evidence = packet["evidence"]
+    fields = ("source_id", "generation", "evidence_id")
+    records = {tuple(r[k] for k in fields): r for r in evidence}
+    remaining = 16000 - sum(len(r["text"]) for r in evidence)
+
+    def refs(item):
+        return {(r["source_id"], r["generation"], eid) for r in item["source_refs"] for eid in r["evidence_ids"]}
+
+    root_refs = refs(candidate["node"])
+    for dep in entry["item"]["dependencies"]:
+        peer_id = dep["node_id"]
+        if peer_id not in peers:
+            continue
+        peer = peers[peer_id]
+        links = [e for e in candidate["edges"] if peer_id in (e["source"], e["target"])]
+        joint = set().union(*(refs(e) for e in links))
+        peer_refs = refs(peer)
+        for ref in dep["references"]:
+            key = tuple(ref[k] for k in fields)
+            if sources.get(key[0], {}).get("artifact_generation") != key[1]:
+                continue
+            members = ({root} if key in root_refs or key in joint else set()) | (
+                {peer_id} if key in peer_refs or key in joint else set())
+            if not members:
+                continue
+            record = records.get(key)
+            if record is None and len(evidence) < 21 and remaining > 0:
+                text = fetch(*key)
+                if isinstance(text, str) and text.strip():
+                    bounded = text[:min(3500, remaining)]
+                    record = dict(zip(fields, key), index=len(evidence), text=bounded, node_ids=[])
+                    records[key] = record
+                    evidence.append(record)
+                    remaining -= len(bounded)
+            if record is None:
+                continue
+            record["node_ids"] = sorted(set(record["node_ids"]) | members)
+            if peer_id not in present and peer_id in members:
+                packet["dependencies"].append({"id": peer_id, "label": peer["label"],
+                    "relation": ", ".join(sorted({e["relation"] for e in links}))})
+                present.add(peer_id)
+
+
 def _legacy_spend_keys(job):
     # A differently grouped batch or profile must not renew a candidate's budget.
     return [digest([node_id, fingerprint]) for node_id, fingerprint in job["inputs"].items()]
@@ -537,6 +778,71 @@ def _source_reassessment(prior, packet):
     return job
 
 
+def _scope_reassessment(state, graph, target, bound_hash, config, fetch, *, archived_entry=None, compare_node_ids=None):
+    """Reconstruct the native source-span assessment without relying on a removed packet."""
+    candidates = graph["candidates"]
+    entry = state["entries"].get(target)
+    if (target not in candidates or not _current(entry, candidates[target])
+            or entry.get("status") not in ("approved", "rejected") or entry.get("model") != config
+            or "scope_review_version" in entry or not isinstance(entry.get("receipt"), str)
+            or not re.fullmatch(r"[a-f0-9]{64}", entry["receipt"])):
+        return None
+    # A later job may own the ordinary slot. A displaced owner reassessment
+    # can still use the exact .42 committed input and its retained predecessor.
+    active = state.get("job")
+    if (active and active.get("status") in {"active", "deferred"} and active.get("kind") != "discovery"
+            and target in active.get("inputs", {}) and not active.get("scope_reevaluation")):
+        return None
+    origin = None
+    for prior in (active, state.get("scope_review_origins", {}).get(target)):
+        if (isinstance(prior, dict) and prior.get("input_hash") == bound_hash
+                and type(prior.get("quote_selection_version")) is int and prior["quote_selection_version"] == 1
+                and "scope_review_version" not in prior
+                and _terminal_reviewed_entry({**state, "job": prior}, state["scope"], target) == entry):
+            origin = prior
+            break
+    fingerprint = candidates[target]["input"]
+    packet = make_packet(candidates[target], fetch)
+    if compare_node_ids is not None:
+        packet_peers = {dep["id"] for dep in packet["dependencies"]}
+        if (not isinstance(compare_node_ids, list) or len(compare_node_ids) != 2
+                or any(not isinstance(i, str) or i not in packet_peers for i in compare_node_ids)
+                or compare_node_ids[0] == compare_node_ids[1]):
+            return None
+    if origin is not None:
+        if any(i not in candidates or candidates[i]["input"] != fp for i, fp in origin["inputs"].items()):
+            return None
+        packets = [packet if i == target else make_packet(candidates[i], fetch) for i in origin["inputs"]]
+        if digest([POLICY, "source-spans-v1", state["scope"], config, packets, origin["inputs"]]) != bound_hash:
+            return None
+    else:
+        previous = state.get("retained_quote_failure")
+        registration = state.get("source_reassessments", {}).get(digest([target, fingerprint]))
+        if (not _old_quote_failure(previous, state["scope"]) or previous.get("config") != config
+                or previous["inputs"].get(target) != fingerprint
+                or registration != {"previous": previous["input_hash"], "assessment": bound_hash}
+                or _source_reassessment(previous, packet)["input_hash"] != bound_hash):
+            return None
+    if not packet["evidence"] or not any(target in r["node_ids"] for r in packet["evidence"]):
+        return None
+    generations = sorted({(r["source_id"], r["generation"]) for r in packet["evidence"]})
+    key = digest([state["scope"], target, generations, SCOPE_REVIEW_VERSION])
+    if key in state.get("scope_reassessments", {}):
+        return None
+    planning = state
+    if (_prior_positive(archived_entry, target) and not _prior_positive(entry, target)
+            and not _prior_positive(state.get("accepted_prior_uses", {}).get(target), target)):
+        planning = {**state, "accepted_prior_uses": {**state.get("accepted_prior_uses", {}), target: archived_entry}}
+    job = {"scope_reevaluation": True, "scope_reassessment_key": key, "scope_id": state["scope"],
+           "config": config, "packets": [packet], "inputs": {target: fingerprint}, "spent": {},
+           "dispatched": None, "author_recovery_version": 1, "prior_input_hash": bound_hash,
+           "prior_review_receipt": entry["receipt"]}
+    if compare_node_ids is not None:
+        job["scope_comparison"] = {target: compare_node_ids}
+    _bind_scope_assessment(planning, graph, job)
+    return job, origin, planning.get("accepted_prior_uses", {}).get(target)
+
+
 def live_job(job, now=None):
     now = time.time() if now is None else now
     return bool(job and job.get("status") == "active" and job.get("boot") == _BOOT
@@ -552,13 +858,14 @@ def ready_recovery(state, now=None):
     for candidate in (job, state.get("pending_legacy_author")):
         if (isinstance(candidate, dict) and isinstance(candidate.get("input_hash"), str)
                 and candidate.get("status") in {"active", "deferred"}
-                and (candidate.get("owner_recovery") or candidate.get("legacy_author_retry")
+                and (candidate.get("owner_recovery") or candidate.get("scope_reevaluation") or candidate.get("legacy_author_retry")
                      or candidate.get("author_recovery_rule")) and retry_due(candidate, now)):
             return candidate["input_hash"]
     return None
 
 
-def operation(state, graph, data, *, eligible, fetch, now=None, recovery_config=None, legacy_snapshot=None, recovery_only=False):
+def operation(state, graph, data, *, eligible, fetch, now=None, recovery_config=None,
+              legacy_snapshot=None, scope_snapshot=None, recovery_only=False):
     """Called under the app queue lock; caller durably writes before returning."""
     now = time.time() if now is None else now
     action = data.get("action")
@@ -568,8 +875,10 @@ def operation(state, graph, data, *, eligible, fetch, now=None, recovery_config=
               "select": common | {"candidate_ids"},
               "fail": common, "defer": common, "transport_error": common | {"phase"},
               "author_invalid": common | {"rule"},
-              "retry_failed_author": {"action", "scope_id", "input_hash", "candidate_id"}}
-    if action not in fields or set(data) != fields[action]:
+              "retry_failed_author": {"action", "scope_id", "input_hash", "candidate_id"},
+              "reevaluate_scope": {"action", "scope_id", "input_hash", "candidate_id"}}
+    if (action not in fields or (set(data) != fields[action]
+            and not (action == "reevaluate_scope" and set(data) == fields[action] | {"compare_node_ids"}))):
         raise ValueError("foundation_operation_invalid")
     candidates = graph["candidates"]
     job = state.get("job")
@@ -583,12 +892,18 @@ def operation(state, graph, data, *, eligible, fetch, now=None, recovery_config=
                 entry = {"input": fingerprint, "status": status, "author_recovery_version": 1}
                 if rule is not None:
                     entry["author_invalid_rule"] = rule
-                state["entries"][i] = entry
+                if not job.get("scope_reevaluation"):
+                    _remember_positive(state, i, state["entries"].get(i))
+                    state["entries"][i] = entry
         job["status"] = "failed"
         state["version"] += 1
 
     def job_current():
         if job.get("kind") == "discovery" and job["cohort"] != graph["cohort"]:
+            return False
+        if "scope_review_version" in job and (
+                type(job["scope_review_version"]) is not int or job["scope_review_version"] != SCOPE_REVIEW_VERSION
+                or _scope_input_hash(job) != job["input_hash"]):
             return False
         return all(i in candidates and candidates[i]["input"] == value for i, value in job["inputs"].items())
 
@@ -603,7 +918,34 @@ def operation(state, graph, data, *, eligible, fetch, now=None, recovery_config=
             state["retained_legacy_author"] = previous
         if previous is not replacement and _old_quote_failure(previous, state["scope"]):
             state["retained_quote_failure"] = previous
+        if (previous and previous is not replacement and previous.get("status") == "complete"
+                and previous.get("quote_selection_version") == 1 and "scope_review_version" not in previous):
+            for i in previous["inputs"]:
+                if _terminal_reviewed_entry(state, state["scope"], i) is not None:
+                    state.setdefault("scope_review_origins", {})[i] = previous
         state["job"] = replacement
+
+    if action == "reevaluate_scope":
+        target, bound_hash = data["candidate_id"], data["input_hash"]
+        if (data["scope_id"] != state["scope"] or not isinstance(target, str)
+                or not isinstance(bound_hash, str) or not re.fullmatch(r"[a-f0-9]{64}", bound_hash)
+                or ("compare_node_ids" in data and data["compare_node_ids"] is None)
+                or state.get("pending_legacy_author") is not None
+                or (job and job.get("scope_reevaluation") and job.get("status") in {"active", "deferred"}
+                    and target in job["inputs"])):
+            return {"ok": True, "accepted": False}
+        planned = _scope_reassessment(state, graph, target, bound_hash, recovery_config, fetch,
+                                      archived_entry=scope_snapshot, compare_node_ids=data.get("compare_node_ids"))
+        if planned is None:
+            return {"ok": True, "accepted": False}
+        fresh, origin, accepted = planned
+        if origin is not None:
+            state.setdefault("scope_review_origins", {})[target] = origin
+        if accepted is not None:
+            _remember_positive(state, target, accepted)
+        state["pending_legacy_author"] = dict(fresh, status="deferred")
+        state["version"] += 1
+        return {"ok": True, "accepted": True}
 
     if action == "retry_failed_author":
         target, bound_hash = data["candidate_id"], data["input_hash"]
@@ -706,6 +1048,16 @@ def operation(state, graph, data, *, eligible, fetch, now=None, recovery_config=
         # Finish any active/deferred owner above. An authorized restoration has
         # priority over starting a new discovery or unrelated batch.
         pending = state.pop("pending_legacy_author", None)
+        if isinstance(pending, dict) and pending.get("scope_reevaluation") is True:
+            state["version"] += 1
+            target = next(iter(pending["inputs"]))
+            planned = _scope_reassessment(state, graph, target, pending["prior_input_hash"], config, fetch,
+                                          compare_node_ids=pending.get("scope_comparison", {}).get(target))
+            if pending["config"] != config or planned is None or planned[0]["input_hash"] != pending["input_hash"]:
+                return {"ok": True, "job": None}
+            job = dict(pending, lease_id=uuid.uuid4().hex, boot=_BOOT, status="active", expires=now + 330)
+            replace_job(job)
+            return {"ok": True, "job": _job_payload(job)}
         if isinstance(pending, dict) and pending.get("owner_recovery") is True:
             state["version"] += 1
             prior = state.get("retained_quote_failure")
@@ -744,6 +1096,9 @@ def operation(state, graph, data, *, eligible, fetch, now=None, recovery_config=
             changed = [i for i, candidate in candidates.items() if known.get(i) != candidate["input"]]
             state.update(cohort=graph["cohort"], scheduled=[], changed=changed,
                          known={i: candidate["input"] for i, candidate in candidates.items()})
+            for i, entry in state["entries"].items():
+                if i not in candidates:
+                    _remember_positive(state, i, entry)
             state["entries"] = {i: entry for i, entry in state["entries"].items() if i in candidates}
             state["discovery"] = {"cohort": graph["cohort"], "status": "pending", "selected": [], "spent": 0}
             state["version"] += 1
@@ -775,10 +1130,14 @@ def operation(state, graph, data, *, eligible, fetch, now=None, recovery_config=
         if not chosen:
             return {"ok": True, "job": None}
         packets = [make_packet(candidates[i], fetch) for i in chosen]
+        for packet in packets:
+            i = packet["id"]
+            _include_prior_passages(packet, candidates[i], graph["sources"], _latest_positive(state, i), fetch)
         state["scheduled"].extend(chosen)
         usable = []
         for packet in packets:
             if not packet["evidence"] or not any(packet["id"] in r["node_ids"] for r in packet["evidence"]):
+                _remember_positive(state, packet["id"], state["entries"].get(packet["id"]))
                 state["entries"][packet["id"]] = {"input": candidates[packet["id"]]["input"], "status": "unavailable"}
             else:
                 usable.append(packet)
@@ -789,7 +1148,7 @@ def operation(state, graph, data, *, eligible, fetch, now=None, recovery_config=
                "status": "active", "expires": now + 330, "config": config, "packets": usable,
                "inputs": {p["id"]: candidates[p["id"]]["input"] for p in usable},
                "spent": {}, "dispatched": None, "author_recovery_version": 1}
-        bind_source_assessment(job)
+        _bind_scope_assessment(state, graph, job)
         replace_job(job)
         return {"ok": True, "job": _job_payload(job)}
     if (not job or any(data[k] != job[k] for k in ("lease_id", "scope_id", "input_hash"))
@@ -841,12 +1200,31 @@ def operation(state, graph, data, *, eligible, fetch, now=None, recovery_config=
         job["status"] = "deferred"
         state["version"] += 1
         return {"ok": True, "continue": False}
+    if (job.get("scope_reevaluation") and (action == "complete" or (
+            action == "dispatch" and data["phase"] == "review" and not job["dispatched"]))
+            and any(make_packet(candidates[p["id"]], fetch) != p for p in job["packets"])):
+        job["status"] = "obsolete"
+        state["version"] += 1
+        return {"ok": True, "continue": False}
     if action == "check":
         return {"ok": True, "continue": True}
     if action == "dispatch":
         phase = next_phase()
         if data["phase"] != phase or job["dispatched"] or job["spent"].get(phase, 0) >= 2:
             return {"ok": True, "continue": False}
+        if phase == "author" and job.get("scope_reevaluation") and not job["spent"]:
+            target = next(iter(job["inputs"]))
+            planned = _scope_reassessment(state, graph, target, job["prior_input_hash"], job["config"], fetch,
+                                          compare_node_ids=job.get("scope_comparison", {}).get(target))
+            if ((recovery_config is not None and job["config"] != recovery_config)
+                    or planned is None or planned[0]["input_hash"] != job["input_hash"]):
+                job["status"] = "obsolete"
+                state["version"] += 1
+                return {"ok": True, "continue": False}
+            state.setdefault("scope_reassessments", {})[job["scope_reassessment_key"]] = {
+                "previous": job["prior_input_hash"], "assessment": job["input_hash"],
+                "review": state["entries"][target],
+            }
         if phase == "author" and job.get("owner_recovery") and not job["spent"]:
             target, fingerprint = next(iter(job["inputs"].items()))
             key = digest([target, fingerprint])
@@ -911,20 +1289,31 @@ def operation(state, graph, data, *, eligible, fetch, now=None, recovery_config=
         if not isinstance(reviews, list) or len(reviews) != len(proposals):
             raise ValueError("foundation_review_incomplete")
         seen = set()
+        scoped = job.get("scope_review_version") == SCOPE_REVIEW_VERSION
+        review_fields = {"candidate_id", "approved", "reason"} | ({"review_basis"} if scoped else set())
         for review in reviews:
-            if (not isinstance(review, dict) or set(review) != {"candidate_id", "approved", "reason"}
+            if (not isinstance(review, dict) or set(review) != review_fields
                     or review["candidate_id"] not in proposals or review["candidate_id"] in seen
                     or type(review["approved"]) is not bool):
                 raise ValueError("foundation_review_invalid")
             _text(review["reason"], 600)
             seen.add(review["candidate_id"])
+        if scoped:
+            bases = validate_scope_reviews(reviews, job["packets"], job["proposal"], job["prior_uses"],
+                                           job.get("scope_comparison"))
         for review in reviews:
             i = review["candidate_id"]
-            state["entries"][i] = {"input": job["inputs"][i], "status": "approved" if review["approved"] else "rejected",
+            _remember_positive(state, i, state["entries"].get(i))
+            receipt_review = {**review, "review_basis": bases[i]} if scoped else review
+            entry = {"input": job["inputs"][i], "status": "approved" if review["approved"] else "rejected",
                 "item": proposals[i] if review["approved"] else None,
                 "review": review["reason"], "model": job["config"],
                 "seconds": {**job.get("seconds", {}), "review": now - job.get("started", {}).get("review", now)},
-                "receipt": digest([job["input_hash"], job["proposal_hash"], review])}
+                "receipt": digest([job["input_hash"], job["proposal_hash"], receipt_review])}
+            if scoped:
+                entry.update(scope_review_version=SCOPE_REVIEW_VERSION, review_basis=bases[i])
+            state["entries"][i] = entry
+            _remember_positive(state, i, entry)
         job.update(status="complete", completion_hash=digest(data))
         job.pop("packets", None)
         job.pop("proposal", None)
@@ -938,5 +1327,6 @@ def operation(state, graph, data, *, eligible, fetch, now=None, recovery_config=
 
 def _job_payload(job):
     return {k: job[k] for k in ("kind", "cohort", "catalog", "lease_id", "scope_id", "input_hash", "packets", "config",
-                                "proposal", "proposal_hash", "author_recovery_rule", "quote_selection_version")
+                                "proposal", "proposal_hash", "author_recovery_rule", "quote_selection_version",
+                                "scope_review_version", "prior_uses", "scope_comparison")
             if k in job}

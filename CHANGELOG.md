@@ -2,6 +2,14 @@
 
 [한국어](CHANGELOG.ko.md)
 
+## 0.1.43 - Local qualification
+
+- **History → Theoretical foundations** can assess a dependency for a specific
+  use supported by the selected source passages. Independent review checks the
+  claimed dependency and the boundaries of that use before publication. Restated
+  uses count once. A Shared assessment requires evidence of distinct uses.
+- Existing research and review decisions stay available after an update.
+
 ## 0.1.42 - 2026-12-03
 
 - In **History → Theoretical foundations**, the model selects supporting passages
