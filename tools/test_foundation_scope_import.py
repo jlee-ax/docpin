@@ -84,12 +84,18 @@ class ScopeImport(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.stage()
 
-    @unittest.skipIf(os.name == "nt", "POSIX file access modes")
-    def test_private_staging_permissions(self):
+    def test_staging_owner_protection(self):
         path = self.stage()
-        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
-        path.chmod(0o644)
+        self.assertEqual(self.read(), self.entry)
+        alias = path.with_name("alias.json")
+        os.link(path, alias)
         self.assertIsNone(self.read())
+        alias.unlink()
+        self.assertEqual(self.read(), self.entry)
+        if os.name != "nt":
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            path.chmod(0o644)
+            self.assertIsNone(self.read())
 
 
 if __name__ == "__main__":
