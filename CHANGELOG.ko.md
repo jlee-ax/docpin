@@ -2,7 +2,7 @@
 
 [English](CHANGELOG.md)
 
-## 0.1.43 - 로컬 검증
+## 0.1.43 - 2026-12-03
 
 - **History → Theoretical foundations**에서 선택한 원문이 뒷받침하는 구체적인
   용도에 대해 이론적 의존 관계를 평가할 수 있습니다. 독립 검토는 게시 전에

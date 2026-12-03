@@ -2,7 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
-## 0.1.43 - Local qualification
+## 0.1.43 - 2026-12-03
 
 - **History → Theoretical foundations** can assess a dependency for a specific
   use supported by the selected source passages. Independent review checks the
