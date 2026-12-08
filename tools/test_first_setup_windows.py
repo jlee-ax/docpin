@@ -28,6 +28,7 @@ import docpin_setup_windows as win
 
 SID = "S-1-5-21-123-234-345-1001"
 BOOT = "639001112223334440"
+SCHEDULE_REQUEST_ID = "b" * 32
 
 
 class NativeSetup(unittest.TestCase):
@@ -581,9 +582,18 @@ class Resume(unittest.TestCase):
         self.assertLess(body.index(SID), body.index("CreateNew"))
 
 
+def scheduled_script(*, native_ui=False):
+    binding = {"id": SCHEDULE_REQUEST_ID, "release": "a" * 64, "package_sha256": "d" * 64, "home": r"C:\DocPin",
+               "ports": {"app": 8765, "docling": 5001, "search": 8888}, "user": SID,
+               "expires_at": int(time.time()) + 1800, "native_ui": native_ui}
+    with patch.dict(os.environ, SYSTEMROOT=r"C:\Windows"):
+        xml = win._task_xml(binding, "c" * 64, BOOT)
+    return ET.fromstring(xml).findtext(".//{*}Arguments").split('-Command "', 1)[1][:-1]
+
+
 def temp_cleanup_wrappers():
     bootstrap = (ROOT / "plugins/docpin/docpin.ps1").read_text(encoding="utf-8")
-    return ((bootstrap, "temporary", "exitCode"), (win._RESUME, "work", "code"))
+    return ((bootstrap, "temporary", "exitCode"), (scheduled_script(), "work", "code"))
 
 
 def cleanup_function(script):
@@ -597,7 +607,7 @@ class CleanupContract(unittest.TestCase):
         for script, variable, code in (outer, resumed):
             self.assertIn("Remove-DocPinTemporaryDirectory $" + variable, script.rsplit("} finally {", 1)[1])
             self.assertNotIn("Remove-Item -LiteralPath $" + variable, script)
-            self.assertTrue(script.strip().endswith("exit $" + code))
+            self.assertEqual(script.strip().splitlines()[-1], "exit $" + code)
         self.assertLess(outer[0].index("New-Item -ItemType Directory -Path $temporary"), outer[0].index("$exitCode = 1"))
         self.assertLess(resumed[0].index("$workCreated=$false"), resumed[0].index("-Path $work -ErrorAction Stop"))
         self.assertLess(resumed[0].index("-Path $work -ErrorAction Stop"), resumed[0].index("$workCreated=$true"))
@@ -691,14 +701,8 @@ class NativeTemporaryCleanup(unittest.TestCase):
 class WindowsParser(unittest.TestCase):
     def test_shell_syntax_and_exact_child_receipts(self):
         # Parse only; never register a task, start WSL or run setup in packaging CI.
-        binding = {"id": "b" * 32, "release": "a" * 64, "package_sha256": "d" * 64, "home": r"C:\DocPin",
-                   "ports": {"app": 8765, "docling": 5001, "search": 8888}, "user": SID,
-                   "expires_at": int(time.time()) + 1800}
-        with patch.dict(os.environ, SYSTEMROOT=r"C:\Windows"):
-            xml = win._task_xml(binding, "c" * 64, BOOT)
-            native_xml = win._task_xml({**binding, "native_ui": True}, "c" * 64, BOOT)
-        body = ET.fromstring(xml).findtext(".//{*}Arguments").split('-Command "', 1)[1][:-1]
-        native_body = ET.fromstring(native_xml).findtext(".//{*}Arguments").split('-Command "', 1)[1][:-1]
+        body = scheduled_script()
+        native_body = scheduled_script(native_ui=True)
         script = ("$tokens=$null; $errors=$null; "
                   "$null=[Management.Automation.Language.Parser]::ParseInput($env:DOCPIN_QA_SCRIPT,[ref]$tokens,[ref]$errors); "
                   "if ($errors.Count) { $errors | ForEach-Object { Write-Output $_.Message }; exit 1 }")
@@ -711,7 +715,7 @@ class WindowsParser(unittest.TestCase):
             result = run(script, {"DOCPIN_QA_SCRIPT": task_body})
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         outcome = body.split("    $code=$LASTEXITCODE\n", 1)[1].split("\n} finally {", 1)[0]
-        host = {"ok": True, "state": "restart_pending", "request_id": binding["id"]}
+        host = {"ok": True, "state": "restart_pending", "request_id": SCHEDULE_REQUEST_ID}
         cases = [
             (host, 0, 1, [0, True]),
             (host, 1, 1, [1, False]), (host, 0, 2, [1, False]),

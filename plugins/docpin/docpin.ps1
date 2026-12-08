@@ -51,9 +51,36 @@ function Read-DocPinSetupSettings([string]$Selected, [string]$ManifestHash) {
     }
     if (@($ports | Select-Object -Unique).Count -ne 3) { throw 'DocPin requires three different ports.' }
     if ($null -ne $options.home) {
+        $invalidHome = 'Use an absolute local Windows installation folder.'
         if ($options.home -isnot [string] -or $options.home -notmatch '^[a-zA-Z]:\\' -or
-            $options.home -match '[\x00-\x1F]' -or [IO.Path]::GetFullPath($options.home) -ine $options.home) {
-            throw 'Use an absolute local Windows installation folder.'
+            $options.home -match '[\x00-\x1F/]|\\\\|[ .](?:\\|$)') { throw $invalidHome }
+        $full = [IO.Path]::GetFullPath($options.home)
+        $comparison = [StringComparison]::OrdinalIgnoreCase
+        if (-not [string]::Equals($full,$options.home,$comparison)) {
+            # .NET Framework expands existing 8.3 names, even before a new installation folder.
+            $prefix = [IO.Path]::GetPathRoot($full)
+            $entered = $options.home.Substring(3).Split([char]'\')
+            $expanded = $full.Substring($prefix.Length).Split([char]'\')
+            if (-not [string]::Equals($prefix,$options.home.Substring(0,3),$comparison) -or
+                $entered.Count -ne $expanded.Count -or
+                ([IO.DriveInfo]::new($prefix)).DriveType -notin @('Fixed','Removable','Ram')) { throw $invalidHome }
+            $fs = New-Object -ComObject Scripting.FileSystemObject
+            for ($i=0; $i -lt $entered.Count; $i++) {
+                $prefix = [IO.Path]::Combine($prefix,$expanded[$i])
+                $changed = -not [string]::Equals($entered[$i],$expanded[$i],$comparison)
+                try { $attrs = [IO.File]::GetAttributes($prefix) }
+                catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] {
+                    if ($changed -or $entered[$i] -match '~[0-9]+(?:\.[^.]{1,3})?$') { throw $invalidHome }
+                    continue
+                }
+                if (($attrs -band [IO.FileAttributes]::ReparsePoint) -or
+                    -not ($attrs -band [IO.FileAttributes]::Directory)) { throw $invalidHome }
+                if ($changed) {
+                    $folder = $fs.GetFolder($prefix)
+                    if (-not [string]::Equals($folder.Name,$expanded[$i],$comparison) -or
+                        -not [string]::Equals($folder.ShortName,$entered[$i],$comparison)) { throw $invalidHome }
+                }
+            }
         }
     }
     return $options

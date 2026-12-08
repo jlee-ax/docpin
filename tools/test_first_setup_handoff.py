@@ -132,6 +132,9 @@ class ExistingWindowsSetup(unittest.TestCase):
 @unittest.skipUnless(os.name == "nt", "requires Windows PowerShell and Windows file paths")
 class NativeSettings(unittest.TestCase):
     def test_settings_preserve_explicit_choices_and_cannot_authorize_installation(self):
+        import ctypes
+        from ctypes import wintypes
+
         manifest = hashlib.sha256((PLUGIN / "docpin-release.json").read_bytes()).hexdigest()
         script = (PLUGIN / "docpin.ps1").read_text(encoding="utf-8")
         parser = re.search(r"^function Read-DocPinSetupSettings\([^\n]*\n.*?^\}", script, re.M | re.S).group()
@@ -139,12 +142,40 @@ class NativeSettings(unittest.TestCase):
             root = Path(work)
             good = {"schema": 1, "release_manifest_sha256": manifest, "home": str(root / "연구 [A] & notes"),
                     "port": 61172, "docling_port": 61173, "search_port": 61174}
-            cases = [good, {**good, "home": None}, {**good, "schema": True}, {**good, "schema": "1"},
-                     {**good, "port": True}, {**good, "port": 1023}, {**good, "docling_port": 65536},
-                     {**good, "search_port": good["port"]}, {**good, "home": "..\\elsewhere"},
-                     {**good, "home": r"\\server\share"}, {**good, "home": str(root) + "\nmisleading text"},
-                     {**good, "release_manifest_sha256": "f" * 64}, {**good, "docker_decision": "install"},
-                     {k: v for k, v in good.items() if k != "home"}]
+            accepted = [good, {**good, "home": None}]
+            rejected = [{**good, "schema": True}, {**good, "schema": "1"}, {**good, "port": True},
+                        {**good, "port": 1023}, {**good, "docling_port": 65536},
+                        {**good, "search_port": good["port"]}, {**good, "home": "..\\elsewhere"},
+                        {**good, "home": r"\\server\share"}, {**good, "home": str(root) + "\nmisleading text"},
+                        {**good, "release_manifest_sha256": "f" * 64}, {**good, "docker_decision": "install"},
+                        {k: v for k, v in good.items() if k != "home"}]
+            long_dir = root.resolve() / "Directory with a Windows short name"
+            long_dir.mkdir()
+            short_path = ctypes.WinDLL("kernel32", use_last_error=True).GetShortPathNameW
+            short_path.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD]
+            short_path.restype = wintypes.DWORD
+            buffer = ctypes.create_unicode_buffer(32768)
+            length = short_path(str(long_dir), buffer, len(buffer))
+            if not length:
+                raise ctypes.WinError(ctypes.get_last_error())
+            self.assertLess(length, len(buffer))
+            short_dir = Path(buffer.value)
+            self.assertTrue(short_dir.samefile(long_dir))
+            leaf = "연구 [A] & notes"
+            accepted.extend({**good, "home": str(path)} for path in (long_dir / leaf, short_dir / leaf, short_dir))
+            for tail in (r"\.\leaf", r"\..\leaf", r"\\leaf", "/leaf", r"\ending. \leaf", r"\ending."):
+                rejected.append({**good, "home": str(short_dir) + tail})
+            if short_dir != long_dir:  # Volumes with 8.3 names disabled can return the original path.
+                target = root / "junction target"
+                target.mkdir()
+                junction = long_dir / "link"
+                made = windows.run_ps("$null=New-Item -ItemType Junction -Path $env:DP_LINK -Target $env:DP_TARGET",
+                                      {"DP_LINK": str(junction), "DP_TARGET": str(target)})
+                self.assertEqual(made.returncode, 0, made.stderr)
+                (long_dir / "regular-file").write_bytes(b"keep")
+                for relative in (Path("link") / leaf, Path("regular-file"), Path("GHOST~1") / leaf):
+                    rejected.append({**good, "home": str(short_dir / relative)})
+            cases = accepted + rejected
             for i, options in enumerate(cases):
                 (root / f"{i:02}.json").write_text(json.dumps(options, ensure_ascii=False), encoding="utf-8")
             body = r"""
@@ -164,8 +195,13 @@ ConvertTo-Json -InputObject @($items) -Depth 4 -Compress
                                   capture_output=True, timeout=25, encoding="utf-8", errors="replace")
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
             rows = json.loads(proc.stdout)
-            self.assertEqual([r["accepted"] for r in rows], [True, True] + [False] * (len(cases) - 2), rows)
-            self.assertEqual([r["settings"] for r in rows[:2]], cases[:2])
+            self.assertEqual([r["accepted"] for r in rows], [True] * len(accepted) + [False] * len(rejected), rows)
+            self.assertEqual([r["settings"] for r in rows[:len(accepted)]], accepted)
+            self.assertFalse((long_dir / leaf).exists())
+            if short_dir != long_dir:
+                self.assertTrue(junction.is_junction())
+                self.assertEqual(list(target.iterdir()), [])
+                self.assertEqual((long_dir / "regular-file").read_bytes(), b"keep")
 
 
 if __name__ == "__main__":
