@@ -5,6 +5,7 @@ from contextlib import ExitStack
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -370,6 +371,112 @@ class Resume(unittest.TestCase):
         self.assertIn("$slot in 1,2", body)
         self.assertLess(body.index("if ($boot -eq"), body.index("CreateNew"))
         self.assertLess(body.index(SID), body.index("CreateNew"))
+
+
+def temp_cleanup_wrappers():
+    bootstrap = (ROOT / "plugins/docpin/docpin.ps1").read_text(encoding="utf-8")
+    return ((bootstrap, "temporary", "exitCode"), (win._RESUME, "work", "code"))
+
+
+def cleanup_function(script):
+    return re.search(r"^function Remove-DocPinTemporaryDirectory\([^\n]*\n.*?^\}", script, re.M | re.S).group()
+
+
+class CleanupContract(unittest.TestCase):
+    def test_both_owned_workspaces_use_the_same_literal_cleanup(self):
+        outer, resumed = temp_cleanup_wrappers()
+        self.assertEqual(cleanup_function(outer[0]), cleanup_function(resumed[0]))
+        for script, variable, code in (outer, resumed):
+            self.assertIn("Remove-DocPinTemporaryDirectory $" + variable, script.rsplit("} finally {", 1)[1])
+            self.assertNotIn("Remove-Item -LiteralPath $" + variable, script)
+            self.assertTrue(script.strip().endswith("exit $" + code))
+        self.assertLess(outer[0].index("New-Item -ItemType Directory -Path $temporary"), outer[0].index("$exitCode = 1"))
+        self.assertLess(resumed[0].index("$workCreated=$false"), resumed[0].index("-Path $work -ErrorAction Stop"))
+        self.assertLess(resumed[0].index("-Path $work -ErrorAction Stop"), resumed[0].index("$workCreated=$true"))
+        self.assertIn("if ($workCreated) { Remove-DocPinTemporaryDirectory $work }", resumed[0])
+
+
+@unittest.skipUnless(os.name == "nt", "Windows PowerShell and NTFS are required")
+class NativeTemporaryCleanup(unittest.TestCase):
+    def setUp(self):
+        self.stage = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(lambda: shutil.rmtree(self.extended(self.stage)))
+        self.peer = self.stage / "outside"
+        self.peer.mkdir()
+        self.sentinel = self.peer / "keep.txt"
+        self.sentinel.write_bytes(b"outside the owned temporary tree")
+
+    @staticmethod
+    def extended(path):
+        value = str(path)
+        if value.startswith("\\\\?\\"):
+            return value
+        return "\\\\?\\UNC\\" + value[2:] if value.startswith("\\\\") else "\\\\?\\" + value
+
+    def junction(self, destination):
+        # Windows junction creation under this account needs no symlink privilege.
+        short = self.stage / "junction"
+        result = win.run_ps("$null=New-Item -ItemType Junction -Path $env:DP_LINK -Target $env:DP_TARGET",
+                            {"DP_LINK": str(short), "DP_TARGET": str(self.peer)})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        os.replace(self.extended(short), self.extended(destination))
+
+    def run_cleanup(self, wrapper, root, code=0, created=True):
+        original, variable, status = wrapper
+        final = original.rsplit("} finally {", 1)[1]
+        cleanup = next(line.strip() for line in final.splitlines() if "Remove-DocPinTemporaryDirectory $" in line)
+        script = (cleanup_function(original) + "\n$" + variable + "=$env:DP_WORK\n$" + status + "=[int]$env:DP_CODE\n"
+                  "$workCreated=$env:DP_CREATED -eq '1'\n"
+                  "try { ConvertTo-Json -Compress -InputObject @{ok=($" + status + " -eq 0);state='fixture'} }\n"
+                  "finally { " + cleanup + " }\n" + final.strip().splitlines()[-1])
+        return win.run_ps(script, {"DP_WORK": str(root), "DP_CODE": str(code), "DP_CREATED": "1" if created else "0"})
+
+    def test_long_pycache_and_nested_junction_preserve_stdout_exit_and_other_files(self):
+        for index, wrapper in enumerate(temp_cleanup_wrappers()):
+            with self.subTest(variable=wrapper[1]):
+                parent = self.stage / "AC/#!sandbox/Temp"
+                folder = "연구 [A] & 'item' !percent%"
+                name = "docpin-" + ("bootstrap-" if index == 0 else "resume-") + "1" * 32
+                # The observed Codex bootstrap had a 175-character root and a
+                # 262-character leaf. Keep a still longer scheduled-action case.
+                base_length = len(str(parent / folder / name))
+                wanted = 175 if index == 0 else 225
+                root = parent / (folder + "x" * max(0, wanted - base_length)) / name
+                leaf = root / "python/Lib/site-packages/pip/_internal/build_env/__pycache__/installer.cpython-314.pyc"
+                self.assertEqual(len(str(leaf)), max(wanted, base_length) + 87)
+                os.makedirs(self.extended(leaf.parent), exist_ok=True)
+                Path(self.extended(leaf)).write_bytes(b"owned bytecode")
+                self.junction(root / "linked")
+                original_exit = 0 if index == 0 else 7
+                result = self.run_cleanup(wrapper, root, original_exit)
+                self.assertEqual(result.returncode, original_exit, result.stderr)
+                self.assertEqual(json.loads(result.stdout.strip().splitlines()[-1])["ok"], original_exit == 0)
+                self.assertFalse(os.path.lexists(self.extended(root)))
+                self.assertEqual(self.sentinel.read_bytes(), b"outside the owned temporary tree")
+
+    def test_junction_root_and_genuine_cleanup_failure(self):
+        # The scheduled action's finally also runs when creation of its random
+        # workspace fails. The exact cleanup call must leave a preexisting root alone.
+        resume = temp_cleanup_wrappers()[1]
+        self.assertEqual(self.run_cleanup(resume, self.peer, created=False).returncode, 0)
+        self.assertTrue(self.sentinel.is_file())
+        for wrapper in temp_cleanup_wrappers():
+            with self.subTest(variable=wrapper[1]):
+                root = self.stage / "owned"
+                self.junction(root)
+                self.assertEqual(self.run_cleanup(wrapper, root).returncode, 0)
+                self.assertFalse(os.path.lexists(self.extended(root)))
+                self.assertTrue(self.sentinel.is_file())
+                root.mkdir()
+                locked = root / "locked"
+                locked.write_bytes(b"still in use")
+                with locked.open("rb"):
+                    result = self.run_cleanup(wrapper, root)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIs(json.loads(result.stdout.strip().splitlines()[-1])["ok"], False)
+                self.assertTrue(locked.is_file())
+                self.assertEqual(self.run_cleanup(wrapper, root).returncode, 0)
+                self.assertFalse(root.exists())
 
 
 @unittest.skipUnless(os.name == "nt" or shutil.which("pwsh"), "PowerShell is required")

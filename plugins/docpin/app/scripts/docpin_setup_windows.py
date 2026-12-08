@@ -189,6 +189,22 @@ def _freeze_bundle(bundle: Path, release: dict, target: Path, expected_package: 
 # Untrusted paths from the approved JSON are passed as individual .exe arguments.
 _RESUME = r"""
 $ErrorActionPreference='Stop'
+function Remove-DocPinTemporaryDirectory([string]$Path) {
+    if ($Path.StartsWith('\\?\')) { $literal=$Path }
+    elseif ($Path.StartsWith('\\')) { $literal='\\?\UNC\'+$Path.Substring(2) }
+    else { $literal='\\?\'+$Path }
+    try {
+        try { [IO.Directory]::Delete($literal,$true) }
+        catch [IO.DirectoryNotFoundException] { }
+        try { $null=[IO.File]::GetAttributes($literal) }
+        catch [IO.FileNotFoundException] { return }
+        catch [IO.DirectoryNotFoundException] { return }
+        throw 'The temporary setup directory still exists.'
+    } catch {
+        Write-Output (ConvertTo-Json -Compress -InputObject @{ok=$false;error='DocPin could not remove its temporary setup directory.'})
+        throw
+    }
+}
 $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
 if ($identity.User.Value -cne '@SID@') { exit 2 }
 $principal=[Security.Principal.WindowsPrincipal]::new($identity)
@@ -222,8 +238,10 @@ if (-not $claimed) { exit 2 }
 $work=Join-Path ([IO.Path]::GetTempPath()) ('docpin-resume-'+[Guid]::NewGuid().ToString('N'))
 $code=1
 $pending=$false
+$workCreated=$false
 try {
     $null=New-Item -ItemType Directory -Path $work -ErrorAction Stop
+    $workCreated=$true
     foreach ($file in @('request.json','candidate.zip','python.tar.gz')) {
         $src=Join-Path $stage $file
         if (([IO.File]::GetAttributes($src) -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Unexpected setup link' }
@@ -279,7 +297,7 @@ try {
             }
         }
     } finally {
-        if ([IO.Directory]::Exists($work)) { Remove-Item -LiteralPath $work -Recurse -Force }
+        if ($workCreated) { Remove-DocPinTemporaryDirectory $work }
     }
 }
 exit $code

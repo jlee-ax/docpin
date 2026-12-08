@@ -4,7 +4,7 @@ import hashlib
 import io
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import stat
 import subprocess
 import sys
@@ -18,6 +18,7 @@ sys.path.insert(0, str(SCRIPTS))
 import docpin_docker_desktop as desktop
 import docpin_first_setup as first
 import docpin_setup as setup
+import docpin_setup_windows as windows
 from docpin_manage import ManageError
 
 
@@ -52,6 +53,7 @@ class DesktopProbeChecks(unittest.TestCase):
             stack.enter_context(patch.object(desktop, "query", side_effect=query))
             stack.enter_context(patch.object(desktop, "desktop_app",
                                             return_value=Path("/test/Docker.app") if installed else None))
+            stack.enter_context(patch.object(desktop, "windows_installer_running", return_value=False))
             stack.enter_context(patch.object(desktop.shutil, "which", return_value="/test/docker" if cli else None))
             stack.enter_context(patch.object(desktop, "other_docker_settings", return_value=markers))
             result = desktop.probe(env or {})
@@ -210,6 +212,7 @@ class DesktopProbeChecks(unittest.TestCase):
 
 class WindowsUninstallChecks(unittest.TestCase):
     uninstall_key = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Docker Desktop"
+    session_manager = r"SYSTEM\CurrentControlSet\Control\Session Manager"
     stems = ("Docker Desktop Installer.exe", "Docker.Core.dll", "Newtonsoft.Json.dll", "NLog.dll")
 
     def setUp(self):
@@ -222,20 +225,28 @@ class WindowsUninstallChecks(unittest.TestCase):
         self.enterContext(patch.object(desktop, "os", self.win))
         self.enterContext(patch.object(desktop.toolchain, "os", self.win))
         self.enterContext(patch.object(desktop.toolchain, "sys", SimpleNamespace(platform="win32")))
-        self.keys = {}
+        self.pending = {}
+        self.keys = {("machine", self.session_manager): self.pending}
 
         def open_key(hive, name):
             if (hive, name) not in self.keys:
                 raise FileNotFoundError(name)
-            return nullcontext(self.keys[hive, name])
+            value = self.keys[hive, name]
+            if isinstance(value, OSError):
+                raise value
+            return nullcontext(value)
 
         def install_location(value, name):
+            if isinstance(value, dict):
+                if name not in value:
+                    raise FileNotFoundError(name)
+                return value[name]
             self.assertEqual(name, "InstallLocation")
             if value is None:
                 raise FileNotFoundError(name)
             return str(value), 1
 
-        registry = SimpleNamespace(HKEY_CURRENT_USER="user", HKEY_LOCAL_MACHINE="machine", REG_SZ=1,
+        registry = SimpleNamespace(HKEY_CURRENT_USER="user", HKEY_LOCAL_MACHINE="machine", REG_SZ=1, REG_MULTI_SZ=7,
                                    OpenKey=open_key, QueryValueEx=install_location)
         self.enterContext(patch.dict(sys.modules, {"winreg": registry}))
         def fixture_path(value):
@@ -297,10 +308,11 @@ class WindowsUninstallChecks(unittest.TestCase):
             with self.subTest(hive=hive, key=key), patch.dict(self.keys, {(hive, key): None}):
                 with self.assertRaises(ManageError):
                     desktop.probe(self.env)
-        for code in (2, 1):
-            with self.subTest(process_check=code), self.assertRaises(ManageError):
-                self.ps.return_value = command_result(code)
-                desktop.probe(self.env)
+        self.ps.return_value = command_result(2)
+        self.assertEqual(desktop.probe(self.env).state, "unavailable")
+        self.ps.return_value = command_result(1)
+        with self.assertRaises(ManageError):
+            desktop.probe(self.env)
 
     def test_residue_does_not_mask_foreign_pipe_or_remote_context(self):
         self.retired_files(self.system)
@@ -327,9 +339,143 @@ class WindowsUninstallChecks(unittest.TestCase):
         app = other / "Docker Desktop.exe"
         app.touch()
         self.keys["machine", self.uninstall_key] = other
+        self.keys["machine", r"SYSTEM\CurrentControlSet\Services\com.docker.service"] = None
         self.assertEqual(desktop.desktop_app(), app)
         self.assertEqual(desktop.probe(self.env).state, "stopped")
+        launch = self.enterContext(patch.object(self.win, "startfile", create=True))
+        verify = self.enterContext(patch.object(desktop, "verify_windows"))
+        desktop.start_desktop()
+        launch.assert_called_once_with(str(app))
+        self.ps.return_value = command_result(2)
+        self.assertEqual(desktop.probe(self.env).state, "unavailable")
+        with patch.object(desktop.shutil, "which", return_value="docker.exe"), patch.object(desktop, "query", side_effect=[
+                command_result(stdout="npipe:////./pipe/dockerDesktopLinuxEngine"),
+                command_result(1, stderr="Cannot find the file"), command_result(stdout="desktop-linux")]):
+            self.assertEqual(desktop.probe(self.env).state, "unavailable")
+        # A separate installer can also arrive during signature validation.
+        self.ps.return_value = command_result()
+        self.assertEqual(desktop.probe(self.env).state, "stopped")
+        verify.side_effect = lambda path: setattr(self.ps, "return_value", command_result(2))
+        with self.assertRaisesRegex(ManageError, "close the running"):
+            desktop.start_desktop()
+        self.assertEqual(launch.call_count, 1)
+
+    def test_reboot_replacements_in_both_queues_block_before_vendor_changes(self):
+        self.retired_files(self.system)
+        user = PureWindowsPath(r"C:\Users\Owner\AppData\Local\Programs\DockerDesktop")
+        system = PureWindowsPath(r"C:\Program Files\Docker\Docker")
+        real_check = desktop.check_windows_pending_renames
+        def fixture_roots(roots):
+            self.assertEqual(roots, [self.user, self.system])
+            real_check([user, system])
+        self.enterContext(patch.object(desktop, "check_windows_pending_renames", side_effect=fixture_roots))
+        self.enterContext(patch.object(desktop, "host_environment", return_value=self.env))
+        stage = r"\??\C:\Windows\Temp\staged.tmp"
+        app = "!\\??\\" + str(user / "Docker Desktop.exe").upper()
+        for field in ("PendingFileRenameOperations", "PendingFileRenameOperations2"):
+            for operations in ([stage, app], [str(system), ""], [stage, str(user)],
+                               ["\\\\?\\" + str(system / "resources/bin/docker.exe")],
+                               [stage, "", stage, app]):
+                with self.subTest(field=field, operations=operations), patch.dict(self.pending, {field: (operations, 7)}):
+                    with self.assertRaisesRegex(ManageError, "pending Windows restart") as caught:
+                        desktop.require_missing_engine(lambda: None)
+                    self.assertNotIn("staged.tmp", str(caught.exception))
+        safe = [stage, r"\??\C:\Windows\Temp\elsewhere.exe", str(user.parent / "DockerDesktop-old/docker.exe"), "",
+                str(system / "tmp-delete" / ("Docker Desktop Installer.exe." + "a" * 32))]
+        for operations in (safe, safe + [""], safe + ["", ""], [""], []):
+            with patch.dict(self.pending, {"PendingFileRenameOperations": (operations, 7)}):
+                desktop.require_missing_engine(lambda: None)
+        for bad in ((["private-relative-path", ""], 7), ([stage], 1), (["", app], 7)):
+            with self.subTest(bad=bad), patch.dict(self.pending, {"PendingFileRenameOperations": bad}):
+                with self.assertRaisesRegex(ManageError, "Could not verify") as caught:
+                    desktop.require_missing_engine(lambda: None)
+                self.assertNotIn("private-relative-path", str(caught.exception))
+        with patch.dict(self.keys, {("machine", self.session_manager): PermissionError("private path")}):
+            with self.assertRaisesRegex(ManageError, "Could not verify"):
+                desktop.probe(self.env)
+        # A queue entry arriving after signature validation but before launch
+        # must also stop the already-approved installer.
+        def download(folder, platform, check):
+            installer = folder / "Docker Desktop Installer.exe"
+            installer.touch()
+            return installer
+        def mark_phase(phase):
+            if phase == "docker_installer":
+                self.pending["PendingFileRenameOperations2"] = ([stage, app], 7)
+        with patch.object(desktop, "download", side_effect=download), patch.object(desktop, "verify_windows"), \
+                patch.object(desktop.subprocess, "run") as launch:
+            with self.assertRaisesRegex(ManageError, "pending Windows restart"):
+                desktop.install_desktop(self.stage, "win32-x64", lambda: None, mark_phase)
+            launch.assert_not_called()
+
+    def test_clean_missing_and_healthy_alternative_do_not_require_pending_rename_access(self):
+        self.keys["machine", self.session_manager] = PermissionError()
+        self.assertEqual(desktop.probe(self.env).state, "missing")
+        self.retired_files(self.system)
+        self.enterContext(patch.object(desktop.shutil, "which", return_value="fixture-docker.exe"))
+        self.ps.reset_mock()
+        self.enterContext(patch.object(desktop, "query", side_effect=[
+            command_result(stdout="npipe:////./pipe/alternate-engine"),
+            command_result(stdout='{"OSType":"linux","ServerVersion":"29.5.2"}'), command_result(stdout="2.20.0")]))
+        self.assertEqual(desktop.probe(self.env).state, "ready")
         self.ps.assert_not_called()
+
+    def test_approved_install_waits_for_vendor_exit_and_launches_in_the_same_request(self):
+        self.retired_files(self.system)
+        self.enterContext(patch.object(first.manager, "host_environment", return_value=self.env))
+        self.enterContext(patch.object(desktop, "host_environment", return_value=self.env))
+        self.enterContext(patch.object(first.manager, "check_ports"))
+        self.enterContext(patch.object(first.toolchain, "platform_key", return_value="win32-x64"))
+        self.enterContext(patch.object(first, "user_key", return_value="fixture owner"))
+        self.enterContext(patch.object(windows, "boot_id", return_value="fixture boot"))
+        for function in ("register_resume", "unregister_resume", "wsl_action"):
+            self.enterContext(patch.object(windows, function, return_value=None))
+        self.enterContext(patch.object(first, "window_status", return_value={
+            "installation_id": "c" * 32, "url": "http://127.0.0.1:8765/"}))
+        def download(folder, platform, check):
+            installer = folder / "Docker Desktop Installer.exe"
+            installer.write_bytes(b"fixture")
+            return installer
+        self.enterContext(patch.object(desktop, "download", side_effect=download))
+        verify = self.enterContext(patch.object(desktop, "verify_windows"))
+        finishing = []
+        def native_install(args, **kwargs):
+            self.assertEqual(args[1:], ["install", "--user", "--backend=wsl-2"])
+            self.user.mkdir(parents=True)
+            (self.user / "Docker Desktop.exe").touch()
+            finishing.extend([2, 2, 0])
+            return command_result()
+        vendor = self.enterContext(patch.object(desktop.subprocess, "run", side_effect=native_install))
+        self.ps.side_effect = lambda *args, **kwargs: command_result(finishing.pop(0) if finishing else 0)
+        sleep = self.enterContext(patch.object(desktop.time, "sleep"))
+        launch = self.enterContext(patch.object(self.win, "startfile", create=True,
+                                                side_effect=lambda path: self.assertEqual(finishing, [])))
+        self.enterContext(patch.object(desktop, "wait_ready"))
+        app = Mock(return_value=0)
+        home = self.stage / "DocPin"
+        release = {"payload_sha256": "a" * 64, "package_sha256": "b" * 64}
+        ports = {"app": 8765, "docling": 5001, "search": 8888}
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(first.run(home, self.stage, release, ports, None, None, None, False, app), 0)
+            nonce = json.loads(output.getvalue().splitlines()[-1])["request_id"]
+            self.assertEqual(first.run(home, self.stage, release, ports, None, "install", nonce, False, app), 0)
+        final = json.loads(output.getvalue().splitlines()[-1])
+        self.assertEqual((final["state"], final["request_id"]), ("open_in_codex", nonce))
+        self.assertEqual([call.args[0].name for call in verify.call_args_list],
+                         ["Docker Desktop Installer.exe", "Docker Desktop.exe"])
+        vendor.assert_called_once()
+        self.assertEqual(sleep.call_count, 2)
+        launch.assert_called_once_with(str(self.user / "Docker Desktop.exe"))
+        app.assert_called_once()
+
+    def test_post_install_wait_honors_cancellation_and_timeout(self):
+        self.ps.return_value = command_result(2)
+        with self.assertRaises(InterruptedError):
+            desktop.wait_windows_installer_exit(Mock(side_effect=InterruptedError()))
+        self.ps.assert_not_called()
+        with self.assertRaisesRegex(ManageError, "close the running"):
+            desktop.wait_windows_installer_exit(lambda: None, timeout=0)
+        self.ps.assert_called_once()
 
     def test_unrecognized_entries_are_never_an_uninstall_receipt(self):
         files = self.retired_files(self.system)
@@ -473,7 +619,8 @@ class OfficialInstallerChecks(unittest.TestCase):
             except (ManageError, subprocess.CalledProcessError):
                 status = "failed"
             self.assertEqual(list(root.iterdir()), [])
-            return status, operations, phases, authenticode.call_count
+            signatures = sum("Get-AuthenticodeSignature" in call.args[0] for call in authenticode.call_args_list)
+            return status, operations, phases, signatures
 
     def test_mac_install_checks_vendor_and_gatekeeper_and_detaches(self):
         status, commands, phases, _ = self.exercise_installer("darwin-arm64")

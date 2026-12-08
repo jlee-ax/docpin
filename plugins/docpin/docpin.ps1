@@ -19,6 +19,22 @@ function Get-ArchiveSha256([string]$Path) {
     try { return [BitConverter]::ToString($algorithm.ComputeHash($stream)).Replace('-', '').ToLowerInvariant() }
     finally { $stream.Dispose(); $algorithm.Dispose() }
 }
+function Remove-DocPinTemporaryDirectory([string]$Path) {
+    if ($Path.StartsWith('\\?\')) { $literal=$Path }
+    elseif ($Path.StartsWith('\\')) { $literal='\\?\UNC\'+$Path.Substring(2) }
+    else { $literal='\\?\'+$Path }
+    try {
+        try { [IO.Directory]::Delete($literal,$true) }
+        catch [IO.DirectoryNotFoundException] { }
+        try { $null=[IO.File]::GetAttributes($literal) }
+        catch [IO.FileNotFoundException] { return }
+        catch [IO.DirectoryNotFoundException] { return }
+        throw 'The temporary setup directory still exists.'
+    } catch {
+        Write-Output (ConvertTo-Json -Compress -InputObject @{ok=$false;error='DocPin could not remove its temporary setup directory.'})
+        throw
+    }
+}
 $native = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
 if ($native -ne 'AMD64') { throw 'DocPin supports Windows x64 and Apple Silicon macOS only.' }
 if (-not $DocPinHome) {
@@ -53,6 +69,6 @@ try {
     & (Join-Path $temporary 'python/python.exe') @arguments
     $exitCode = $LASTEXITCODE
 } finally {
-    Remove-Item -LiteralPath $temporary -Recurse -Force
+    Remove-DocPinTemporaryDirectory $temporary
 }
 exit $exitCode
