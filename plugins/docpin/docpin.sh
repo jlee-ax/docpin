@@ -21,7 +21,10 @@ sha=95eb8c87d16af37c54e9765e31d8c56c0d8ffa9968ea0f704f73a9b83f84e9f9
 url='https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10%2B20261026-aarch64-apple-darwin-install_only_stripped.tar.gz'
 temporary=$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/docpin-bootstrap.XXXXXXXX")
 temporary=$(CDPATH= cd -- "$temporary" && pwd -P)
-trap '/bin/rm -rf -- "$temporary"' EXIT HUP INT TERM
+trap '/bin/rm -rf -- "$temporary"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 archive="$temporary/python.tar.gz"
 cache="$home.runtime/archives/$sha"
 if [ -f "$cache" ] && [ "$(/usr/bin/shasum -a 256 "$cache" | /usr/bin/awk '{print $1}')" = "$sha" ]; then

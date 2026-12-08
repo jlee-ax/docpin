@@ -6,7 +6,11 @@ param(
     [int]$DoclingPort = 5001,
     [int]$SearchPort = 8888,
     [switch]$Open,
-    [switch]$Cancel
+    [switch]$Cancel,
+    [ValidateSet('install','later','cancel','opened')]
+    [string]$DockerDecision,
+    [ValidatePattern('^[0-9a-f]{32}$')]
+    [string]$RequestId
 )
 $ErrorActionPreference = 'Stop'
 function Get-ArchiveSha256([string]$Path) {
@@ -44,6 +48,8 @@ try {
     if ($DocPinHome) { $arguments += @('--home', [IO.Path]::GetFullPath($DocPinHome)) }
     if ($Open) { $arguments += '--open' }
     if ($Cancel) { $arguments += '--cancel' }
+    if ($DockerDecision) { $arguments += @('--docker-decision', $DockerDecision) }
+    if ($RequestId) { $arguments += @('--request-id', $RequestId) }
     & (Join-Path $temporary 'python/python.exe') @arguments
     $exitCode = $LASTEXITCODE
 } finally {

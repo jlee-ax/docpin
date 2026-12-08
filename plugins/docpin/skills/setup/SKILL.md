@@ -22,15 +22,41 @@ updates, then starts. For installation without launch use `install`. Plugin
 installation alone grants neither app installation nor permission to start.
 Explain downloads and disk requirements before first setup.
 
-Docker is shared: never silently install, upgrade or uninstall it. If unavailable,
-guide the user through the official Docker Desktop installer, license agreement,
-OS permissions and Linux-engine startup. Windows WSL may require a restart.
-Then resume the same command. Do not bypass terms, elevate privileges without
-approval, kill a port occupant or change the user's Docker context.
+Run `setup` first. An existing compatible local Linux engine is reused; a
+stopped Docker Desktop can be started by fresh setup. Only
+`state=docker_consent_required` calls for a Docker installation decision. Ask
+in this chat whether to install Docker Desktop for DocPin's document analysis
+and search. Offer **Install Docker Desktop** and **Not now**. On Windows say
+that WSL 2 may need installation or an update and a restart, and that the same
+user's next sign-in can finish setup and open DocPin in their default browser
+even if Codex is closed. Leave the Docker license and OS permission dialogs to
+the user. An installation request by itself does not answer this question.
+
+After the user's explicit choice, continue this request yourself. Use the same
+native bootstrap, home, ports and browser choice, with the exact returned
+request ID. On macOS append `--docker-decision install --request-id <id>` to
+`setup`; on Windows append `-DockerDecision install -RequestId <id>` to
+`-Action setup`. Substitute `later` for a negative answer, or `cancel` if
+the user stops an approved prerequisite. A client-side timeout is not a second
+approval: follow the original process while it is running. Do not run another
+installer. Show significant setup phases and wait for the result.
+
+On `restart_pending`, tell the user to restart Windows when convenient and
+sign back in to the same account. Its one-time continuation takes over. On
+`open_in_codex`, show the returned verified loopback URL in the in-app browser.
+Reuse the existing tab for that URL if present. Once the DocPin page is visible,
+acknowledge it with the same native setup command, decision `opened` and request
+ID. If opening fails, use the same verified URL from setup again. For
+`verify_open_window`, check the requested browser for the exact URL and reuse
+its tab. If that browser has no such tab, open the verified address and
+acknowledge the visible page in the same way. On
+`opened_in_browser` or `already_completed`, the handoff is already
+accounted for. An unresolved prerequisite or a pending restart is not a running
+DocPin installation.
 
 Use `start` only on a launch request, then `status`. Open only the controller's
 verified loopback URL in the in-app browser. For a requested default browser,
-add `--open` on macOS or `-Open` on Windows. No automatic OS startup is installed.
+add `--open` on macOS or `-Open` on Windows. DocPin does not start at every login.
 Pi/OpenAI sign-in remains user-owned, distinct from Codex login; authorization
 happens on OpenAI, never by pasting credentials into chat.
 
