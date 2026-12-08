@@ -1,8 +1,9 @@
 """Windows prerequisite, staging and task contract checks; never installs software."""
 from __future__ import annotations
 
-from contextlib import ExitStack
+from contextlib import ExitStack, redirect_stdout
 import hashlib
+import io
 import json
 import os
 import re
@@ -13,7 +14,7 @@ import sys
 import tempfile
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -27,6 +28,109 @@ import docpin_setup_windows as win
 
 SID = "S-1-5-21-123-234-345-1001"
 BOOT = "639001112223334440"
+
+
+class NativeSetup(unittest.TestCase):
+    def test_native_open_clock_is_captured_before_picker_and_bootstrap(self):
+        script = (ROOT / "plugins/docpin/docpin.ps1").read_text(encoding="utf-8")
+        entry = next(line.strip() for line in script.splitlines() if "$setupEntryNs = " in line)
+        self.assertIn("Stopwatch]::GetTimestamp()", entry)
+        self.assertIn("Stopwatch]::Frequency", entry)
+        self.assertLess(script.index(entry), script.index("$picker.ShowDialog()"))
+        self.assertLess(script.index(entry), script.index(r"System32\tar.exe"))
+        self.assertIn("if ($InteractiveSetup) { $arguments += @('--interactive-setup', '--native-entry-ns', $setupEntryNs) }", script)
+        if os.name == "nt":
+            before = time.monotonic_ns()
+            result = win.run_ps(entry + "\n[Console]::WriteLine($setupEntryNs)")
+            after = time.monotonic_ns()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(before <= int(result.stdout.strip()) <= after)
+
+    def test_unlinked_elevated_logon_cannot_register_a_standard_continuation(self):
+        # The Windows 11 RID-500 observer and its Explorer both reported Default + elevated.
+        # Standard users and both sides of a split admin token can use a least-privilege logon task.
+        for values, permitted in (((1, 1), False), ((1, 0), True), ((2, 1), True), ((3, 0), True),
+                                  ((0, 0), False), ((2, 0), False), ((1, 2), False)):
+            with self.subTest(values=values), patch.object(win, "_token_dwords", return_value=values) as query:
+                if permitted:
+                    win.require_standard_resume()
+                else:
+                    with self.assertRaises(manager.ManageError):
+                        win.require_standard_resume()
+                query.assert_called_once_with(18, 20)
+
+    def test_existing_port_confirmation_names_all_choices_and_defaults_to_no(self):
+        requested = {"app": 61172, "docling": 61173, "search": 61174}
+        saved = {"app": 8765, "docling": 5001, "search": 8888}
+        for answer in (6, 7):
+            with patch.object(win, "_message_box", return_value=answer) as box:
+                self.assertIs(win.confirm_existing_ports(r"D:\Research", requested, saved), answer == 6)
+                text, flags = box.call_args.args
+                self.assertEqual(flags, 0x124)
+                for fragment in (r"D:\Research", "DocPin: requested 61172, saved 8765",
+                                 "Document analysis: requested 61173, saved 5001", "Search: requested 61174, saved 8888"):
+                    self.assertIn(fragment, text)
+
+    def test_custom_handoff_reads_only_product_manifest_and_validates_typed_choices(self):
+        default = {"app": 8765, "docling": 5001, "search": 8888}
+        with patch.object(win.toolchain, "digest", return_value="c"*64) as digest:
+            self.assertNotIn("settings", win.setup_handoff(None, default))
+            self.assertIn("error", win.setup_handoff(r"..\relative", default))
+            self.assertIn("error", win.setup_handoff(None, {**default, "app": True}))
+            self.assertIn("error", win.setup_handoff(None, {**default, "search": 5001}))
+            digest.assert_not_called()
+            result = win.setup_handoff(None, {**default, "search": 61174})
+            self.assertEqual(result["settings"]["search_port"], 61174)
+            self.assertIsNone(result["settings"]["home"])
+            digest.assert_called_once_with(Path(win.__file__).resolve().parents[2] / "docpin-release.json")
+            digest.side_effect = OSError("fixture manifest unavailable")
+            unavailable = win.setup_handoff(r"D:\Research", default)
+            self.assertIn("Settings.cmd", unavailable["launcher"])
+            self.assertIn("error", unavailable)
+            self.assertNotIn("settings", unavailable)
+
+    def test_only_yes_in_the_default_no_dialog_grants_consent(self):
+        for response, expected in ((6, True), (7, False), (2, False), (1, None)):
+            with self.subTest(response=response), patch.object(win, "_message_box", return_value=response) as box:
+                if expected is None:
+                    with self.assertRaises(manager.ManageError):
+                        win.confirm_desktop_install(True)
+                else:
+                    self.assertIs(win.confirm_desktop_install(True), expected)
+                message, flags = box.call_args.args
+                self.assertEqual(flags, 0x124)
+                for term in ("Docker Desktop", "analyze documents", "search", "WSL 2", "same Windows account",
+                             "default browser", "Codex is closed", "previous Docker Desktop"):
+                    self.assertIn(term, message)
+
+    def test_process_token_uses_query_only_and_rejects_inconclusive_results(self):
+        kernel, security = Mock(), Mock()
+        kernel.GetCurrentProcess.return_value = 500
+        def open_token(process, access, handle):
+            self.assertEqual((process, access), (500, 8))
+            handle._obj.value = 600
+            return True
+        security.OpenProcessToken.side_effect = open_token
+        for flag, short, success in ((0, False, True), (1, False, True), (2, False, True),
+                                     (0, True, True), (0, False, False)):
+            def query(token, kind, data, size, length):
+                self.assertEqual((token.value, kind), (600, 29))
+                data._obj.value = flag
+                length._obj.value = size - bool(short)
+                return success
+            security.GetTokenInformation.side_effect = query
+            with self.subTest(flag=flag, short=short, success=success), ExitStack() as mocks:
+                mocks.enter_context(patch.object(win.ctypes, "WinDLL", side_effect=[kernel, security], create=True))
+                mocks.enter_context(patch.object(win.ctypes, "WinError", side_effect=OSError("query failed"), create=True))
+                mocks.enter_context(patch.object(win.ctypes, "get_last_error", return_value=5, create=True))
+                if success and not short and flag in (0, 1):
+                    self.assertIs(win.is_app_container(), bool(flag))
+                else:
+                    with self.assertRaises((manager.ManageError, OSError)):
+                        win.is_app_container()
+            self.assertEqual(kernel.CloseHandle.call_args.args[0].value, 600)
+            kernel.CloseHandle.assert_called_once()
+            kernel.CloseHandle.reset_mock()
 
 
 class Wsl(unittest.TestCase):
@@ -186,6 +290,91 @@ class Resume(unittest.TestCase):
                                   "arguments": xml.findtext(".//{*}Arguments")}
         return self.task.return_value
 
+    def inspect_claim(self, transition):
+        next_boot = str(int(BOOT) + 1)
+        self.request.update(schema=1, phase="uninstall_restart", resume_registered=True, resume_count=0,
+                            native_ui=True, boot=BOOT, open_browser=True, created_at=int(time.time()) - 1)
+        live = self.observe_task()
+        root = first_setup.toolchain.initialize(self.home)
+        manager.write_json(root / "first-setup.json", self.request)
+        win.boot_id.return_value = next_boot
+        def claim():
+            subprocess.run([sys.executable, "-B", "-c",
+                            "import sys; from pathlib import Path\nwith Path(sys.argv[1]).open('xb') as f: f.write(sys.argv[2].encode('ascii'))",
+                            str(self.stage / "claimed.1"), next_boot], check=True, timeout=8)
+        if not transition:
+            claim()
+        samples, removals, changed = [], [], []
+        def task(binding, xml=None, *, inspect=False):
+            state = 4 if changed else 3
+            if not inspect:
+                removals.append(state)
+                return None
+            samples.append(state)
+            if transition and not changed:
+                # The genuine logon creates its file in a separate process
+                # immediately after the scheduler sampled the old ready state.
+                changed.append(True)
+                claim()
+            return {**live, "state": state}
+        self.task.side_effect = task
+        self.stack.enter_context(patch.object(first_setup, "user_key", return_value=SID))
+        self.stack.enter_context(patch.object(first_setup.toolchain, "platform_key", return_value="win32-x64"))
+        notice = self.stack.enter_context(patch.object(win, "notify_resume_result"))
+        app = Mock(side_effect=AssertionError("an observer started the installer"))
+        output = io.StringIO()
+        def observe():
+            with redirect_stdout(output):
+                return first_setup.run(self.home, self.bundle, self.release, self.request["ports"], None,
+                                       None, None, True, app, interactive=True)
+        if transition:
+            self.assertEqual(observe(), 0)
+            result = json.loads(output.getvalue().splitlines()[-1])
+            self.assertEqual((result["state"], result["request_id"]), ("setup_in_progress", self.request["id"]))
+            self.assertEqual((samples, removals), ([3, 4], []))
+            self.assertEqual((self.stage / "claimed.1").read_bytes(), next_boot.encode("ascii"))
+            self.assertTrue((self.stage / "candidate.zip").exists())
+            self.assertTrue(first_setup.read_request(root)["resume_registered"])
+            notice.assert_called_once_with("setup_in_progress")
+        else:
+            with self.assertRaisesRegex(manager.ManageError, "continuation is unavailable"):
+                observe()
+            self.assertEqual((samples, removals), ([3], [3]))
+            self.assertEqual(first_setup.read_request(root)["phase"], "failed")
+            self.assertFalse(self.stage.exists())
+            notice.assert_not_called()
+        app.assert_not_called()
+
+    def test_ready_observation_cannot_remove_a_new_running_claim(self):
+        self.inspect_claim(True)
+
+    def test_abandoned_claim_with_still_ready_task_is_unavailable(self):
+        self.inspect_claim(False)
+
+    def test_expiry_during_real_stage_inspection_removes_only_same_nonce(self):
+        deadline = int(time.time()) + 2
+        self.request.update(schema=1, phase="uninstall_restart", resume_registered=True, resume_count=0,
+                            native_ui=True, boot=BOOT, open_browser=True, created_at=deadline-60, expires_at=deadline)
+        self.observe_task()
+        neighbour = self.stage.with_name("b" * 32)
+        neighbour.mkdir()
+        sentinel = neighbour / "keep"
+        sentinel.write_bytes(b"different request")
+        root = first_setup.toolchain.initialize(self.home)
+        manager.write_json(root / "first-setup.json", self.request)
+        inspect = win.resume_available
+        def cross_deadline(request):
+            time.sleep(max(0, deadline - time.time()) + .02)
+            return inspect(request)
+        self.stack.enter_context(patch.object(win, "resume_available", side_effect=cross_deadline))
+        self.stack.enter_context(patch.object(first_setup, "user_key", return_value=SID))
+        with redirect_stdout(io.StringIO()):
+            result = first_setup.inspect_resume(self.home, self.release, self.request["ports"], self.request["id"])
+        self.assertEqual((result["state"], result["request_id"]), ("expired", self.request["id"]))
+        self.assertEqual(first_setup.read_request(root)["phase"], "expired")
+        self.assertFalse(self.stage.exists())
+        self.assertEqual(sentinel.read_bytes(), b"different request")
+
     def test_check_requires_live_bound_task_and_intact_archives(self):
         live = self.observe_task()
         self.assertTrue(win.resume_available(self.request))
@@ -290,6 +479,25 @@ class Resume(unittest.TestCase):
             original = target.read_bytes()
             target.write_bytes(b"replaced cache")
             self.assertEqual(saved.read("app/scripts/docpin_setup.py"), original)
+
+    def test_only_original_native_approval_adds_logon_notices_after_claim_checks(self):
+        legacy = win._binding(self.request)
+        self.assertNotIn("native_ui", legacy)
+        xml = win._task_xml(legacy, "c" * 64, BOOT)
+        self.assertNotIn("System.Windows.Forms", xml)
+        self.request["native_ui"] = True
+        live = self.observe_task()
+        self.assertTrue(win.resume_available(self.request))
+        self.assertTrue(json.loads((self.stage / "request.json").read_bytes())["native_ui"])
+        body = live["arguments"].split('-Command "', 1)[1][:-1]
+        self.assertNotIn('"', body)
+        self.assertNotIn("@NATIVE", body)
+        self.assertNotIn("YesNo", body)
+        self.assertIn("Save your work and restart Windows again", body)
+        self.assertIn("could not finish after the restart", body)
+        self.assertLess(body.index("if (-not $claimed)"), body.index("System.Windows.Forms"))
+        self.assertLess(body.index("Remove-DocPinTemporaryDirectory $work"), body.index("System.Windows.Forms"))
+        self.assertNotEqual(win._source(legacy), win._source(win._binding(self.request)))
 
     def test_mismatch_and_cancellation_do_not_register(self):
         original_request = dict(self.request)
@@ -488,7 +696,9 @@ class WindowsParser(unittest.TestCase):
                    "expires_at": int(time.time()) + 1800}
         with patch.dict(os.environ, SYSTEMROOT=r"C:\Windows"):
             xml = win._task_xml(binding, "c" * 64, BOOT)
+            native_xml = win._task_xml({**binding, "native_ui": True}, "c" * 64, BOOT)
         body = ET.fromstring(xml).findtext(".//{*}Arguments").split('-Command "', 1)[1][:-1]
+        native_body = ET.fromstring(native_xml).findtext(".//{*}Arguments").split('-Command "', 1)[1][:-1]
         script = ("$tokens=$null; $errors=$null; "
                   "$null=[Management.Automation.Language.Parser]::ParseInput($env:DOCPIN_QA_SCRIPT,[ref]$tokens,[ref]$errors); "
                   "if ($errors.Count) { $errors | ForEach-Object { Write-Output $_.Message }; exit 1 }")
@@ -497,8 +707,9 @@ class WindowsParser(unittest.TestCase):
                 return win.run_ps(script, env)
             return subprocess.run([shutil.which("pwsh"), "-NoProfile", "-NonInteractive", "-Command", script],
                                   capture_output=True, text=True, env={**os.environ, **env}, timeout=30)
-        result = run(script, {"DOCPIN_QA_SCRIPT": body})
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for task_body in (body, native_body):
+            result = run(script, {"DOCPIN_QA_SCRIPT": task_body})
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         outcome = body.split("    $code=$LASTEXITCODE\n", 1)[1].split("\n} finally {", 1)[0]
         host = {"ok": True, "state": "restart_pending", "request_id": binding["id"]}
         cases = [

@@ -1,11 +1,13 @@
 """Windows prerequisites and the consent-bound, interactive Docker setup continuation."""
 from __future__ import annotations
 
+import ctypes
+from ctypes import wintypes
 from datetime import datetime, timezone
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 import shutil
 import subprocess
@@ -25,6 +27,149 @@ NONCE = re.compile(r"[0-9a-f]{32}")
 MIN_WSL = (2, 1, 5)
 TASK_FOLDER = "DocPin First Setup"
 FILES = ("request.json", "candidate.zip", "python.tar.gz", "claimed.1", "claimed.2")
+
+
+def _token_dwords(*fields):
+    """Query fixed-size values from this process's primary token, using TOKEN_QUERY only."""
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    security = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel.GetCurrentProcess.argtypes = []
+    kernel.GetCurrentProcess.restype = wintypes.HANDLE
+    security.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    security.OpenProcessToken.restype = wintypes.BOOL
+    security.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+                                             ctypes.POINTER(wintypes.DWORD)]
+    security.GetTokenInformation.restype = wintypes.BOOL
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel.CloseHandle.restype = wintypes.BOOL
+    token = wintypes.HANDLE()
+    if not security.OpenProcessToken(kernel.GetCurrentProcess(), 0x0008, ctypes.byref(token)):  # TOKEN_QUERY
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        values = []
+        for field in fields:
+            value, size = wintypes.DWORD(), wintypes.DWORD()
+            if not security.GetTokenInformation(token, field, ctypes.byref(value), ctypes.sizeof(value), ctypes.byref(size)):
+                raise ctypes.WinError(ctypes.get_last_error())
+            if size.value != ctypes.sizeof(value):
+                raise manager.ManageError("Windows returned incomplete process token information")
+            values.append(value.value)
+        return values
+    finally:
+        kernel.CloseHandle(token)
+
+
+def is_app_container() -> bool:
+    flag, = _token_dwords(29)  # TokenIsAppContainer
+    if flag not in (0, 1):
+        raise manager.ManageError("Windows returned an invalid AppContainer token result")
+    return bool(flag)
+
+
+def require_standard_resume():
+    elevation_type, elevated = _token_dwords(18, 20)  # TokenElevationType, TokenElevation
+    if (elevation_type, elevated) == (1, 1):  # Default + elevated: no linked standard token
+        raise manager.ManageError("This Windows account runs with administrator privileges at sign-in. "
+                                  "DocPin needs a standard sign-in to continue Docker installation after a restart. "
+                                  "Open DocPin Setup from a Windows account with a standard desktop session.")
+    if (elevation_type, elevated) not in ((1, 0), (2, 1), (3, 0)):
+        raise manager.ManageError("Windows could not verify a standard sign-in for restarting Docker setup")
+
+
+def setup_handoff(home, ports):
+    defaults = {"app": 8765, "docling": 5001, "search": 8888}
+    ports = {name: default if ports[name] is None else ports[name] for name, default in defaults.items()}
+    if not home and ports == defaults:
+        return {"state": "windows_user_setup_required", "launcher": "DocPin Setup.cmd",
+                "message": "Open the installed DocPin plugin folder in File Explorer and choose DocPin Setup.cmd."}
+    guidance = {"state": "windows_user_setup_required", "launcher": "DocPin Setup with Settings.cmd",
+                "message": "Save the settings object as a JSON file, then open DocPin Setup with Settings.cmd "
+                           "in the installed DocPin plugin folder and select that file."}
+    folder = str(home) if home else None
+    if folder is not None and (not re.match(r"^[a-zA-Z]:\\", folder) or re.search(r"[\x00-\x1f]", folder)
+                               or ".." in PureWindowsPath(folder).parts or str(PureWindowsPath(folder)) != folder):
+        return {**guidance, "message": "Correct the installation folder and request setup again.",
+                "error": "Use an absolute local Windows installation folder."}
+    if (any(type(port) is not int or not 1024 <= port <= 65535 for port in ports.values())
+            or len(set(ports.values())) != 3):
+        return {**guidance, "message": "Correct the ports and request setup again.",
+                "error": "The three setup ports must be distinct integers from 1024 to 65535."}
+    # Read only the manifest beside the running product. Never resolve the requested home in this process.
+    manifest = Path(__file__).resolve().parents[2] / "docpin-release.json"
+    try:
+        digest = toolchain.digest(manifest)
+    except OSError:
+        return {**guidance, "message": "Check the installed DocPin plugin and request setup again.",
+                "error": "The installed DocPin release manifest could not be read."}
+    settings = {"schema": 1, "release_manifest_sha256": digest, "home": folder,
+                "port": ports["app"], "docling_port": ports["docling"], "search_port": ports["search"]}
+    return {**guidance, "settings": settings}
+
+
+def _message_box(message, flags):
+    show = ctypes.WinDLL("user32", use_last_error=True).MessageBoxW
+    show.argtypes = [wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.UINT]
+    show.restype = ctypes.c_int
+    answer = show(None, message, "DocPin Setup", flags)
+    if not answer:
+        raise ctypes.WinError(ctypes.get_last_error())
+    return answer
+
+
+def confirm_desktop_install(previous_uninstall):
+    message = ("Install Docker Desktop for your Windows account so DocPin can analyze documents and run search?\n\n"
+               "DocPin will use the official Docker installer and prepare WSL 2 if needed. "
+               "Windows or Docker may ask you to approve a change or accept terms. "
+               "If a restart is needed, sign back in to the same Windows account. Setup will continue and "
+               "open DocPin in your default browser, even if Codex is closed.")
+    if previous_uninstall:
+        message += "\n\nWindows needs a restart to finish removing the previous Docker Desktop installation."
+    return _yes_no(message)
+
+
+def _yes_no(message):
+    answer = _message_box(message, 0x004 | 0x020 | 0x100)  # MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2
+    if answer not in (6, 7, 2):  # IDYES, IDNO, IDCANCEL
+        raise manager.ManageError("Windows could not confirm your setup choice")
+    return answer == 6
+
+
+def notify_restart(previous_uninstall):
+    reason = (" to finish removing the previous Docker Desktop installation" if previous_uninstall
+              else " to continue installing DocPin")
+    _message_box("Save your work and restart Windows" + reason + ". Setup will continue when you sign back in. "
+                 "To cancel before restarting, open this DocPin installer again with the same settings.", 0x040)
+
+
+def confirm_cancel_restart(home):
+    return _yes_no(f"Cancel the DocPin setup waiting for a Windows restart?\n\nInstallation folder: {home}\n\n"
+                   "Yes cancels the scheduled continuation. No keeps it so setup can finish when you restart "
+                   "and sign back in to the same Windows account.")
+
+
+def notify_resume_result(state):
+    messages = {
+        "setup_in_progress": "The original DocPin setup is continuing. It will open DocPin in the default browser when it is ready.",
+        "complete": "The original DocPin setup has finished and opened DocPin in your browser.",
+        "cancelled": "The original DocPin setup was cancelled.",
+        "superseded": "Another setup request has replaced the original DocPin setup.",
+    }
+    _message_box(messages[state], 0x040)
+
+
+def confirm_existing_ports(home, requested, saved):
+    labels = (("app", "DocPin"), ("docling", "Document analysis"), ("search", "Search"))
+    lines = [f"{label}: requested {requested[key]}, saved {saved[key]}" for key, label in labels]
+    return _yes_no(f"Continue with the saved ports for this existing DocPin installation?\n\n"
+                   f"Installation folder: {home}\n\n" + "\n".join(lines))
+
+
+def notify_window(url):
+    _message_box("DocPin is running. If its browser window is closed, open " + url, 0x040)
+
+
+def notify_failure(detail):
+    _message_box("DocPin setup could not finish.\n\n" + str(detail)[:1600], 0x010)
 
 
 def _ps_value(expression: str) -> str:
@@ -140,6 +285,8 @@ def _stage_path(nonce: str) -> Path:
 def _binding(request) -> dict:
     keys = ("id", "user", "release", "package_sha256", "home", "expires_at", "ports")
     value = {key: request.get(key) for key in keys}
+    if request.get("native_ui") is True:
+        value["native_ui"] = True
     if (any(not isinstance(value[key], str) for key in ("id", "user", "release", "package_sha256", "home")) or
             not NONCE.fullmatch(value["id"]) or not SID.fullmatch(value["user"]) or
             not manager.HEX.fullmatch(value["release"]) or not manager.HEX.fullmatch(value["package_sha256"]) or
@@ -196,6 +343,11 @@ function Remove-DocPinTemporaryDirectory([string]$Path) {
     try {
         try { [IO.Directory]::Delete($literal,$true) }
         catch [IO.DirectoryNotFoundException] { }
+        catch [IO.IOException], [System.UnauthorizedAccessException] {
+            # .NET can unlink a nested junction and report an error with only the empty root left.
+            try { [IO.Directory]::Delete($literal,$false) }
+            catch [IO.DirectoryNotFoundException] { }
+        }
         try { $null=[IO.File]::GetAttributes($literal) }
         catch [IO.FileNotFoundException] { return }
         catch [IO.DirectoryNotFoundException] { return }
@@ -235,7 +387,7 @@ foreach ($slot in 1,2) {
     break
 }
 if (-not $claimed) { exit 2 }
-$work=Join-Path ([IO.Path]::GetTempPath()) ('docpin-resume-'+[Guid]::NewGuid().ToString('N'))
+@NATIVE_TRY@$work=Join-Path ([IO.Path]::GetTempPath()) ('docpin-resume-'+[Guid]::NewGuid().ToString('N'))
 $code=1
 $pending=$false
 $workCreated=$false
@@ -300,8 +452,26 @@ try {
         if ($workCreated) { Remove-DocPinTemporaryDirectory $work }
     }
 }
-exit $code
+@NATIVE_NOTICE@exit $code
 """.strip()
+
+
+_NATIVE_RESUME_NOTICE = """} catch {
+    $code=1
+    Write-Error -ErrorRecord $_ -ErrorAction Continue
+}
+if ($code -ne 0 -or $pending) {
+    Add-Type -AssemblyName System.Windows.Forms
+    if ($code -ne 0) {
+        $text='DocPin setup could not finish after the restart. Check the messages in the setup window.'
+        $icon=[System.Windows.Forms.MessageBoxIcon]::Error
+    } else {
+        $text='Save your work and restart Windows again. DocPin setup will continue when you sign back in.'
+        $icon=[System.Windows.Forms.MessageBoxIcon]::Information
+    }
+    $null=[System.Windows.Forms.MessageBox]::Show($text,'DocPin Setup',[System.Windows.Forms.MessageBoxButtons]::OK,$icon)
+}
+"""
 
 
 def _source(binding):
@@ -330,7 +500,9 @@ def _task_xml(binding, cfg_hash, boot):
         ET.SubElement(settings, key).text = value
     action = ET.SubElement(ET.SubElement(task, "Actions", Context="Owner"), "Exec")
     ET.SubElement(action, "Command").text = ps_command()
-    script = _RESUME
+    native_ui = binding.get("native_ui") is True
+    script = _RESUME.replace("@NATIVE_TRY@", "try {\n" if native_ui else "")
+    script = script.replace("@NATIVE_NOTICE@", _NATIVE_RESUME_NOTICE if native_ui else "")
     fields = {"SID": binding["user"], "EXPIRES": str(binding["expires_at"]), "BOOT": boot,
               "ID": binding["id"], "CFG": cfg_hash, "SOURCE": _source(binding)}
     for name, value in fields.items():
@@ -412,18 +584,17 @@ def _stage_config(stage, binding):
 def resume_available(request) -> bool:
     """Check the real task and the bytes its action will authenticate, without modifying either."""
     binding = _binding(request)
-    live = _task(binding, inspect=True)
     stage = _stage_path(binding["id"])
     try:
-        return _can_resume(stage, binding, request, live)
+        return _can_resume(stage, binding, request)
     except FileNotFoundError:
         # Task cleanup may race a new setup's read-only check.
         return False
 
 
-def _can_resume(stage, binding, request, live):
+def _can_resume(stage, binding, request):
     record = _stage_config(stage, binding)
-    if (not live or live.get("eligible") is not True or not record or time.time() >= binding["expires_at"] or
+    if (not record or time.time() >= binding["expires_at"] or
             not isinstance(record.get("registration_boot"), str) or
             not re.fullmatch(r"[0-9]{15,19}", record["registration_boot"])):
         return False
@@ -431,19 +602,35 @@ def _can_resume(stage, binding, request, live):
     expected = ET.fromstring(_task_xml(binding, cfg_hash, record["registration_boot"]))
     command = expected.findtext(".//{*}Command")
     arguments = expected.findtext(".//{*}Arguments")
-    if (not isinstance(live.get("command"), str) or not isinstance(live.get("arguments"), str) or
-            live["command"].casefold() != command.casefold() or live["arguments"].replace("\r\n", "\n") != arguments):
-        return False
     for name, field, limit in (("python.tar.gz", "python_sha256", 100 * 1024**2),
                                ("candidate.zip", "candidate_sha256", 560 * 1024**2)):
         path = stage / name
         if not path.is_file() or not 0 < path.stat().st_size <= limit or toolchain.digest(path) != record.get(field):
             return False
-    first, second = stage / "claimed.1", stage / "claimed.2"
-    if live.get("state") == 4:  # TASK_STATE_RUNNING
-        return True
-    if second.exists():
+    # The task becomes running before it can create a claim. Observe claim
+    # files first so a new claim can never be paired with an earlier ready state.
+    can_wait = _can_wait_for_logon(stage, request)
+    for _ in range(3):  # Two logon slots can change during the inspection.
+        live = _task(binding, inspect=True)
+        if (not live or live.get("eligible") is not True or not isinstance(live.get("command"), str)
+                or not isinstance(live.get("arguments"), str) or live["command"].casefold() != command.casefold()
+                or live["arguments"].replace("\r\n", "\n") != arguments):
+            return False
+        if live.get("state") == 4:  # Running with the authenticated action and files.
+            return True
+        if live.get("state") not in (2, 3):
+            return False
+        after = _can_wait_for_logon(stage, request)
+        if after == can_wait:
+            return can_wait
+        can_wait = after
+    raise manager.ManageError("The Windows setup claims kept changing during inspection")
+
+
+def _can_wait_for_logon(stage, request):
+    if (stage / "claimed.2").exists():
         return False
+    first = stage / "claimed.1"
     if first.exists():
         # A forcibly stopped launcher might not execute finally. A spent claim
         # can wait for another boot only after a genuine Docker restart handoff.

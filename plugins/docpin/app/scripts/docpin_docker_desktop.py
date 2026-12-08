@@ -49,17 +49,17 @@ def windows_path_type(path: Path) -> int | None:
     return stat.S_IFMT(info.st_mode)
 
 
-def windows_uninstall_residue(root: Path) -> bool:
+def windows_uninstall_residue(root: Path) -> str | None:
     with os.scandir(root) as entries:
         entry = next(entries, None)
         if entry is None:
-            return True
+            return "empty"
         if (root != toolchain.windows_system_docker_root() or entry.name != "tmp-delete"
                 or next(entries, None) is not None):
-            return False
+            return None
     retired = root / "tmp-delete"
     if windows_path_type(retired) != stat.S_IFDIR:
-        return False
+        return None
     # The official all-users uninstaller can leave these four renamed files
     # after its successful exit. They are never opened, executed or removed.
     names = {"Docker Desktop Installer.exe", "Docker.Core.dll", "Newtonsoft.Json.dll", "NLog.dll"}
@@ -69,17 +69,26 @@ def windows_uninstall_residue(root: Path) -> bool:
             name, _, suffix = entry.name.rpartition(".")
             if (name not in names or name in found or not re.fullmatch(r"[0-9a-f]{32}", suffix)
                     or windows_path_type(retired / entry.name) != stat.S_IFREG):
-                return False
+                return None
             found.add(name)
-    return not found or found == names
+    if not found:
+        return "empty"
+    return "retired" if found == names else None
 
 
 WINDOWS_INSTALLER_BUSY = "Finish and close the running Docker Desktop installer or uninstaller before continuing setup"
 PENDING_RENAME_UNKNOWN = "Could not verify pending Windows file operations for the Docker Desktop installation"
+UNINSTALL_RESTART = "Restart Windows to finish the previous Docker Desktop uninstall before installing it again"
+
+
+class WindowsUninstallRestart(ManageError):
+    """The absent app's verified retired system directory is awaiting deletion at boot."""
 
 
 def windows_rename_path(value: str, targets) -> PureWindowsPath:
     value = value.replace("/", "\\")
+    if value.startswith(("*1\\??\\", "*2\\??\\")):
+        value = value[2:]
     for prefix in ("\\??\\", "\\\\?\\", "\\DosDevices\\"):
         if value.casefold().startswith(prefix.casefold()):
             value = value[len(prefix):]
@@ -101,14 +110,16 @@ def windows_rename_path(value: str, targets) -> PureWindowsPath:
     return path
 
 
-def check_windows_pending_renames(roots):
+def check_windows_pending_renames(roots, retired_system_root) -> bool:
     import winreg
     targets = [PureWindowsPath(root) for root in roots]
+    retired = PureWindowsPath(retired_system_root) if retired_system_root is not None else None
+    restart = False
     try:
         try:
             key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager")
         except FileNotFoundError:
-            return
+            return False
         with key as opened:
             for field in ("PendingFileRenameOperations", "PendingFileRenameOperations2"):
                 try:
@@ -128,15 +139,20 @@ def check_windows_pending_renames(roots):
                     if not isinstance(raw, str) or not raw:
                         raise ManageError(PENDING_RENAME_UNKNOWN)
                     path = windows_rename_path(raw.removeprefix("!") if i % 2 else raw, targets)
+                    if path == retired and i % 2 == 0 and i + 1 < len(paths) and paths[i + 1] == "":
+                        # Check both queues for conflicts before allowing a restart.
+                        restart = True
+                        continue
                     for root in targets:
                         if path == root or (path.is_relative_to(root) and path.suffix.lower() == ".exe"
                                             and not path.is_relative_to(root / "tmp-delete")):
                             raise ManageError("A pending Windows restart will change a Docker installation path")
     except (OSError, ValueError, KeyError):
         raise ManageError(PENDING_RENAME_UNKNOWN) from None
+    return restart
 
 
-def check_windows_docker_absent(roots, residue):
+def check_windows_docker_absent(roots, residue, retired_system_root):
     import winreg
     for service in ("com.docker.service", "docker"):
         try:
@@ -144,8 +160,8 @@ def check_windows_docker_absent(roots, residue):
                 raise ManageError("An existing Docker service needs attention before installation")
         except FileNotFoundError:
             pass
-    if residue:
-        check_windows_pending_renames(roots)
+    if residue and check_windows_pending_renames(roots, retired_system_root):
+        raise WindowsUninstallRestart(UNINSTALL_RESTART)
 
 
 def windows_installer_running() -> bool:
@@ -182,6 +198,7 @@ def desktop_app() -> Path | None:
     roots, incomplete = toolchain.windows_docker_roots()
     unreadable = False
     residue = False
+    retired_system_root = None
     for root in roots:
         try:
             kind = windows_path_type(root)
@@ -191,8 +208,11 @@ def desktop_app() -> Path | None:
                 app = root / "Docker Desktop.exe"
                 if windows_path_type(app) == stat.S_IFREG:
                     return app
-                if windows_uninstall_residue(root):
+                footprint = windows_uninstall_residue(root)
+                if footprint:
                     residue = True
+                    if footprint == "retired":
+                        retired_system_root = root
                     continue
             incomplete = True
         except OSError:
@@ -201,15 +221,18 @@ def desktop_app() -> Path | None:
         raise ManageError("Could not inspect a Docker Desktop installation directory. Check its permissions")
     if incomplete:
         raise ManageError("An incomplete Docker Desktop installation needs attention")
-    check_windows_docker_absent(roots, residue)
+    check_windows_docker_absent(roots, residue, retired_system_root)
     return None
 
 
 def inactive_desktop() -> Engine:
-    app = desktop_app()
+    try:
+        state = Engine("stopped" if desktop_app() else "missing")
+    except WindowsUninstallRestart as pending:
+        state = Engine("uninstall_restart", str(pending))
     if os.name == "nt" and windows_installer_running():
         return Engine("unavailable", WINDOWS_INSTALLER_BUSY)
-    return Engine("stopped" if app else "missing")
+    return state
 
 
 def query(argv, env, timeout=12):
@@ -305,7 +328,7 @@ def probe(inherited: dict) -> Engine:
                 context.stdout.strip() in {"default", "desktop-linux"} and
                 desktop_endpoint(endpoint)):
             state = inactive_desktop()
-            if state.state != "missing":
+            if state.state not in ("missing", "uninstall_restart"):
                 return state
         return Engine("unavailable", "The selected local Docker engine is unavailable; check its state and permissions")
     info = json.loads(result.stdout)
@@ -390,13 +413,14 @@ class EngineBecameReady(Exception):
     """A local engine became available while the user was arranging installation."""
 
 
-def require_missing_engine(check):
+def require_missing_engine(check, *, allow_uninstall_restart=False):
     check()
     observed = probe(host_environment())
     if observed.state == "ready":
         raise EngineBecameReady()
-    if observed.state != "missing":
-        raise ManageError(observed.detail or "The Docker environment changed during setup")
+    if observed.state == "missing" or (allow_uninstall_restart is True and observed.state == "uninstall_restart"):
+        return observed.state
+    raise ManageError(observed.detail or "The Docker environment changed during setup")
 
 
 def detach_installer(mount: Path):

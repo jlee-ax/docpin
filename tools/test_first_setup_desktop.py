@@ -216,6 +216,7 @@ class WindowsUninstallChecks(unittest.TestCase):
     stems = ("Docker Desktop Installer.exe", "Docker.Core.dll", "Newtonsoft.Json.dll", "NLog.dll")
 
     def setUp(self):
+        self.enterContext(patch.object(windows, "require_standard_resume"))
         self.stage = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.user = self.stage / "LocalAppData/Programs/DockerDesktop"
         self.system = self.stage / "Program Files/Docker/Docker"
@@ -360,20 +361,73 @@ class WindowsUninstallChecks(unittest.TestCase):
             desktop.start_desktop()
         self.assertEqual(launch.call_count, 1)
 
-    def test_reboot_replacements_in_both_queues_block_before_vendor_changes(self):
-        self.retired_files(self.system)
+    def pending_roots(self):
         user = PureWindowsPath(r"C:\Users\Owner\AppData\Local\Programs\DockerDesktop")
         system = PureWindowsPath(r"C:\Program Files\Docker\Docker")
         real_check = desktop.check_windows_pending_renames
-        def fixture_roots(roots):
+        def fixture_roots(roots, retired):
             self.assertEqual(roots, [self.user, self.system])
-            real_check([user, system])
+            self.assertIn(retired, (None, self.system))
+            return real_check([user, system], system if retired == self.system else None)
         self.enterContext(patch.object(desktop, "check_windows_pending_renames", side_effect=fixture_roots))
         self.enterContext(patch.object(desktop, "host_environment", return_value=self.env))
+        return user, system
+
+    def test_only_deletion_of_the_verified_retired_system_root_can_request_a_restart(self):
+        files = self.retired_files(self.system)
+        user, system = self.pending_roots()
+        field = "PendingFileRenameOperations"
+        second = "PendingFileRenameOperations2"
+        native = "\\??\\"
+        # Both actual prefixes occurred on this eight-delete Windows 11 queue.
+        deleted = [system / "tmp-delete" / f.name for f in files] + [system / "tmp-delete", system,
+                  PureWindowsPath(r"C:\Other\removed.tmp"), PureWindowsPath(r"C:\Other\earlier.exe")]
+        entries = [part for i, path in enumerate(deleted) for part in
+                   (("*2" if i == 7 else "*1") + native + str(path), "")]
+        for name in (field, second):
+            with patch.dict(self.pending, {name: (entries, 7)}):
+                self.assertEqual(desktop.probe(self.env), desktop.Engine("uninstall_restart", desktop.UNINSTALL_RESTART))
+                self.assertEqual(desktop.require_missing_engine(lambda: None, allow_uninstall_restart=True),
+                                 "uninstall_restart")
+                for options in ({}, {"allow_uninstall_restart": False}, {"allow_uninstall_restart": "yes"}):
+                    with self.assertRaisesRegex(ManageError, "Restart Windows"):
+                        desktop.require_missing_engine(lambda: None, **options)
+                self.ps.return_value = command_result(2)
+                self.assertEqual(desktop.probe(self.env).state, "unavailable")
+                self.ps.return_value = command_result()
+                for key in (self.uninstall_key, r"SYSTEM\CurrentControlSet\Services\com.docker.service"):
+                    with patch.dict(self.keys, {("machine", key): None}), self.assertRaises(ManageError):
+                        desktop.require_missing_engine(lambda: None, allow_uninstall_restart=True)
+                with patch.object(desktop.shutil, "which", return_value="docker.exe"), patch.object(
+                        desktop, "query", side_effect=[command_result(stdout="npipe:////./pipe/docker_engine"),
+                        command_result(1, stderr="Cannot find the file"), command_result(stdout="default")]):
+                    self.assertEqual(desktop.probe(self.env).state, "unavailable")
+        root = str(system)
+        app = str(user / "Docker Desktop.exe")
+        stage = r"\??\C:\Other\staged.tmp"
+        for marker in ("*1", "*2"):
+            delete = [marker + native + root, ""]
+            for conflict in ([stage, "!" + marker + native + app], [stage, marker + native + root],
+                             [marker + native + root, stage], [marker + native + app, ""],
+                             [marker + native + str(user), ""], [marker + native + root],
+                             ["*3" + native + root, ""], ["*1bad" + native + root, ""]):
+                for names in ((field, second), (second, field)):
+                    with self.subTest(prefix=marker, conflict=conflict, queues=names), patch.dict(self.pending, {
+                            names[0]: (delete, 7), names[1]: (conflict, 7)}), self.assertRaises(ManageError):
+                        desktop.require_missing_engine(lambda: None, allow_uninstall_restart=True)
+        for item in files:
+            item.unlink()
+        with patch.dict(self.pending, {field: (["*1" + native + root, ""], 7)}), self.assertRaises(ManageError):
+            desktop.require_missing_engine(lambda: None, allow_uninstall_restart=True)
+        self.assertEqual(desktop.require_missing_engine(lambda: None), "missing")
+
+    def test_reboot_replacements_in_both_queues_block_before_vendor_changes(self):
+        self.retired_files(self.system)
+        user, system = self.pending_roots()
         stage = r"\??\C:\Windows\Temp\staged.tmp"
         app = "!\\??\\" + str(user / "Docker Desktop.exe").upper()
         for field in ("PendingFileRenameOperations", "PendingFileRenameOperations2"):
-            for operations in ([stage, app], [str(system), ""], [stage, str(user)],
+            for operations in ([stage, app], [stage, str(user)],
                                ["\\\\?\\" + str(system / "resources/bin/docker.exe")],
                                [stage, "", stage, app]):
                 with self.subTest(field=field, operations=operations), patch.dict(self.pending, {field: (operations, 7)}):
