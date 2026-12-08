@@ -1,8 +1,11 @@
 """Offline first-setup prerequisite checks. No host engine or OS installer is used."""
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext, redirect_stdout
 import hashlib
+import io
 import json
+import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import tempfile
@@ -13,6 +16,7 @@ from unittest.mock import MagicMock, Mock, patch
 SCRIPTS = Path(__file__).resolve().parents[1] / "plugins/docpin/app/scripts"
 sys.path.insert(0, str(SCRIPTS))
 import docpin_docker_desktop as desktop
+import docpin_first_setup as first
 import docpin_setup as setup
 from docpin_manage import ManageError
 
@@ -66,9 +70,14 @@ class DesktopProbeChecks(unittest.TestCase):
             config = Path(stage)
             settings = config / "config.json"
             original_exists = Path.exists
+            original_stat = Path.stat
             def exists(path):
                 return original_exists(path) if path == settings else False
-            with patch.object(Path, "exists", autospec=True, side_effect=exists):
+            def stat_fixture(path):
+                if path == settings:
+                    return original_stat(path)
+                raise FileNotFoundError(path)
+            with patch.object(Path, "exists", autospec=True, side_effect=exists), patch.object(Path, "stat", stat_fixture):
                 for contents, expected in (("{}", False), ('{"currentContext":"desktop-linux"}', False),
                                            ('{"currentContext":"outside"}', True), ("broken", True)):
                     with self.subTest(contents=contents):
@@ -197,6 +206,172 @@ class DesktopProbeChecks(unittest.TestCase):
         with patch.object(Path, "is_symlink", autospec=True, side_effect=lambda path: path == system), \
                 patch.object(Path, "resolve", autospec=True, side_effect=lambda path: target if path == system else path):
             self.assertFalse(desktop.desktop_endpoint("unix:///var/run/docker.sock"))
+
+
+class WindowsUninstallChecks(unittest.TestCase):
+    uninstall_key = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Docker Desktop"
+    stems = ("Docker Desktop Installer.exe", "Docker.Core.dll", "Newtonsoft.Json.dll", "NLog.dll")
+
+    def setUp(self):
+        self.stage = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.user = self.stage / "LocalAppData/Programs/DockerDesktop"
+        self.system = self.stage / "Program Files/Docker/Docker"
+        self.env = {"LOCALAPPDATA": str(self.stage / "LocalAppData"), "PROGRAMFILES": str(self.stage / "Program Files"),
+                    "PATH": str(self.stage), "DOCKER_CONFIG": str(self.stage / "cli-config")}
+        self.win = SimpleNamespace(**{**vars(os), "name": "nt", "environ": self.env})
+        self.enterContext(patch.object(desktop, "os", self.win))
+        self.enterContext(patch.object(desktop.toolchain, "os", self.win))
+        self.enterContext(patch.object(desktop.toolchain, "sys", SimpleNamespace(platform="win32")))
+        self.keys = {}
+
+        def open_key(hive, name):
+            if (hive, name) not in self.keys:
+                raise FileNotFoundError(name)
+            return nullcontext(self.keys[hive, name])
+
+        def install_location(value, name):
+            self.assertEqual(name, "InstallLocation")
+            if value is None:
+                raise FileNotFoundError(name)
+            return str(value), 1
+
+        registry = SimpleNamespace(HKEY_CURRENT_USER="user", HKEY_LOCAL_MACHINE="machine", REG_SZ=1,
+                                   OpenKey=open_key, QueryValueEx=install_location)
+        self.enterContext(patch.dict(sys.modules, {"winreg": registry}))
+        def fixture_path(value):
+            if str(value).startswith("\\\\.\\pipe\\"):
+                return self.stage / str(value).rsplit("\\", 1)[1]
+            return Path(value)
+        self.enterContext(patch.object(desktop, "Path", side_effect=fixture_path))
+        self.ps = self.enterContext(patch.object(desktop, "run_ps", return_value=command_result()))
+        self.enterContext(patch.object(desktop.shutil, "which", return_value=None))
+        self.enterContext(patch.object(desktop, "query", side_effect=AssertionError("unexpected Docker CLI query")))
+
+    def retired_files(self, root):
+        retired = root / "tmp-delete"
+        retired.mkdir(parents=True)
+        files = []
+        for i, stem in enumerate(self.stems):
+            suffix = "26e96b42297143149e08725a229f8e0b" if i == 0 else f"{i:032x}"
+            file = retired / f"{stem}.{suffix}"
+            file.write_bytes(stem.encode())
+            files.append(file)
+        return files
+
+    def test_closed_official_uninstaller_reaches_real_consent_and_preserves_the_four_files(self):
+        # Windows 11, 4.97.0 official all-users uninstall: no user install,
+        # registration, service, pipe or pending rename. Its four retired files persist.
+        files = self.retired_files(self.system)
+        original = {p: p.read_bytes() for p in files}
+        self.enterContext(patch.object(first.manager, "host_environment", return_value=self.env))
+        self.enterContext(patch.object(first.manager, "check_ports"))
+        self.enterContext(patch.object(first.toolchain, "platform_key", return_value="win32-x64"))
+        self.enterContext(patch.object(first, "user_key", return_value="fixture owner"))
+        install = self.enterContext(patch.object(desktop, "install_desktop"))
+        app = Mock(side_effect=AssertionError("application install before consent"))
+        home = self.stage / "DocPin"
+        release = {"payload_sha256": "a" * 64, "package_sha256": "b" * 64}
+        ports = {"app": 8765, "docling": 5001, "search": 8888}
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(first.run(home, self.stage, release, ports, None, None, None, False, app), 0)
+        result = json.loads(output.getvalue().splitlines()[-1])
+        self.assertEqual((result["state"], result["platform"]), ("docker_consent_required", "win32-x64"))
+        self.assertEqual(first.read_request(first.toolchain.tools_home(home))["phase"], "awaiting_consent")
+        self.assertEqual({p: p.read_bytes() for p in files[0].parent.iterdir()}, original)
+        self.assertFalse(self.user.exists())
+        # If the installer is now running, even the matching affirmative reply stops.
+        self.ps.return_value = command_result(2)
+        with redirect_stdout(io.StringIO()), self.assertRaisesRegex(ManageError, "close the running"):
+            first.run(home, self.stage, release, ports, None, "install", result["request_id"], False, app)
+        install.assert_not_called()
+        app.assert_not_called()
+
+    def test_empty_roots_registration_service_and_live_installer(self):
+        self.user.mkdir(parents=True)
+        self.system.mkdir(parents=True)
+        self.assertEqual(desktop.probe(self.env).state, "missing")
+        self.assertIn("GetProcessesByName('Docker Desktop Installer')", self.ps.call_args.args[0])
+        for hive, key in (("user", self.uninstall_key), ("machine", self.uninstall_key),
+                          ("machine", r"SYSTEM\CurrentControlSet\Services\com.docker.service"),
+                          ("machine", r"SYSTEM\CurrentControlSet\Services\docker")):
+            with self.subTest(hive=hive, key=key), patch.dict(self.keys, {(hive, key): None}):
+                with self.assertRaises(ManageError):
+                    desktop.probe(self.env)
+        for code in (2, 1):
+            with self.subTest(process_check=code), self.assertRaises(ManageError):
+                self.ps.return_value = command_result(code)
+                desktop.probe(self.env)
+
+    def test_residue_does_not_mask_foreign_pipe_or_remote_context(self):
+        self.retired_files(self.system)
+        for extra in ({"DOCKER_HOST": "ssh://remote"}, {"DOCKER_CONTEXT": "other"}):
+            self.assertEqual(desktop.probe({**self.env, **extra}).state, "unavailable")
+        real_stat = Path.stat
+        for absent_in_fixture in ("cli-config/config.json", "docker_engine", "dockerDesktopLinuxEngine"):
+            def denied(path, *args, **kwargs):
+                if path == self.stage / absent_in_fixture:
+                    raise PermissionError("fixture ACL")
+                return real_stat(path, *args, **kwargs)
+            with self.subTest(denied=absent_in_fixture), patch.object(Path, "stat", denied):
+                self.assertEqual(desktop.probe(self.env).state, "unavailable")
+        (self.stage / "docker_engine").touch()
+        self.assertEqual(desktop.probe(self.env).state, "unavailable")
+        self.ps.assert_not_called()
+
+    def test_later_complete_registered_location_wins_over_earlier_partial_root(self):
+        self.user.mkdir(parents=True)
+        (self.user / "resources").mkdir()
+        self.retired_files(self.system)
+        other = self.stage / "custom"
+        other.mkdir()
+        app = other / "Docker Desktop.exe"
+        app.touch()
+        self.keys["machine", self.uninstall_key] = other
+        self.assertEqual(desktop.desktop_app(), app)
+        self.assertEqual(desktop.probe(self.env).state, "stopped")
+        self.ps.assert_not_called()
+
+    def test_unrecognized_entries_are_never_an_uninstall_receipt(self):
+        files = self.retired_files(self.system)
+        retired = files[0].parent
+        for extra in (self.system / "resources", retired / "unknown.txt", retired / "Docker Desktop Installer.exe",
+                      retired / ("NLog.dll." + "f" * 32)):
+            with self.subTest(extra=extra.name):
+                extra.touch()
+                with self.assertRaisesRegex(ManageError, "incomplete"):
+                    desktop.probe(self.env)
+                extra.unlink()
+        files[0].unlink()
+        with self.assertRaisesRegex(ManageError, "incomplete"):
+            desktop.probe(self.env)
+        files[0].mkdir()
+        with self.assertRaisesRegex(ManageError, "incomplete"):
+            desktop.probe(self.env)
+        self.assertFalse(self.user.exists())
+        self.retired_files(self.user)
+        # Only the machine's official uninstall directory qualifies.
+        files[0].rmdir()
+        files[0].touch()
+        with self.assertRaisesRegex(ManageError, "incomplete"):
+            desktop.probe(self.env)
+        self.ps.assert_not_called()
+
+    def test_access_errors_and_reparse_points_cannot_establish_absence(self):
+        files = self.retired_files(self.system)
+        real_lstat = Path.lstat
+        for target in (self.system, files[0].parent, files[0]):
+            for inaccessible in (True, False):
+                def lstat(path):
+                    if path != target:
+                        return real_lstat(path)
+                    if inaccessible:
+                        raise PermissionError("fixture ACL")
+                    info = real_lstat(path)
+                    return SimpleNamespace(st_mode=info.st_mode, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT)
+                with self.subTest(path=target, inaccessible=inaccessible), patch.object(Path, "lstat", lstat):
+                    with self.assertRaises(ManageError):
+                        desktop.probe(self.env)
+        self.ps.assert_not_called()
 
 
 class OfficialInstallerChecks(unittest.TestCase):

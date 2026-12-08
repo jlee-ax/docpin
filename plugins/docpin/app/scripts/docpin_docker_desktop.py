@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import tempfile
 import time
@@ -37,13 +38,87 @@ INSTALLERS = {
 }
 
 
+def windows_path_type(path: Path) -> int | None:
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    if getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        return stat.S_IFLNK
+    return stat.S_IFMT(info.st_mode)
+
+
+def windows_uninstall_residue(root: Path) -> bool:
+    with os.scandir(root) as entries:
+        entry = next(entries, None)
+        if entry is None:
+            return True
+        if (root != toolchain.windows_system_docker_root() or entry.name != "tmp-delete"
+                or next(entries, None) is not None):
+            return False
+    retired = root / "tmp-delete"
+    if windows_path_type(retired) != stat.S_IFDIR:
+        return False
+    # The official all-users uninstaller can leave these four renamed files
+    # after its successful exit. They are never opened, executed or removed.
+    names = {"Docker Desktop Installer.exe", "Docker.Core.dll", "Newtonsoft.Json.dll", "NLog.dll"}
+    found = set()
+    with os.scandir(retired) as entries:
+        for entry in entries:
+            name, _, suffix = entry.name.rpartition(".")
+            if (name not in names or name in found or not re.fullmatch(r"[0-9a-f]{32}", suffix)
+                    or windows_path_type(retired / entry.name) != stat.S_IFREG):
+                return False
+            found.add(name)
+    return not found or found == names
+
+
+def check_windows_docker_absent():
+    import winreg
+    for service in ("com.docker.service", "docker"):
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, "SYSTEM\\CurrentControlSet\\Services\\" + service):
+                raise ManageError("An existing Docker service needs attention before installation")
+        except FileNotFoundError:
+            pass
+    result = run_ps("if ([System.Diagnostics.Process]::GetProcessesByName('Docker Desktop Installer').Length) {exit 2}",
+                    timeout=12)
+    if result.returncode == 2:
+        raise ManageError("Finish and close the running Docker Desktop installer or uninstaller before continuing setup")
+    if result.returncode:
+        raise ManageError("Could not check whether the Docker Desktop installer is running")
+
+
 def desktop_app() -> Path | None:
-    for root in toolchain.docker_roots():
-        app = root / "Docker Desktop.exe" if os.name == "nt" else root
-        if (os.name == "nt" and app.is_file()) or (os.name != "nt" and app.is_dir()):
-            return app
-        if root.exists():
-            raise ManageError("An incomplete Docker Desktop installation needs attention")
+    if os.name != "nt":
+        for app in toolchain.docker_roots():
+            if app.is_dir():
+                return app
+            if app.exists():
+                raise ManageError("An incomplete Docker Desktop installation needs attention")
+        return None
+
+    roots, incomplete = toolchain.windows_docker_roots()
+    unreadable = False
+    for root in roots:
+        try:
+            kind = windows_path_type(root)
+            if kind is None:
+                continue
+            if kind == stat.S_IFDIR:
+                app = root / "Docker Desktop.exe"
+                if windows_path_type(app) == stat.S_IFREG:
+                    return app
+                if windows_uninstall_residue(root):
+                    continue
+            incomplete = True
+        except OSError:
+            unreadable = True
+    if unreadable:
+        raise ManageError("Could not inspect a Docker Desktop installation directory. Check its permissions")
+    if incomplete:
+        raise ManageError("An incomplete Docker Desktop installation needs attention")
+    check_windows_docker_absent()
     return None
 
 
@@ -83,20 +158,30 @@ def other_docker_settings(env: dict) -> bool:
     settings = config / "config.json"
     # Docker's uninstaller can leave CLI preferences. Only a selected non-Desktop
     # context affects the decision. Never include the contents in logs or events.
-    if not env.get("DOCKER_CONTEXT") and settings.exists():
+    if not env.get("DOCKER_CONTEXT"):
         try:
-            if not settings.is_file() or settings.stat().st_size > 1024 * 1024:
+            info = settings.stat()
+            if not stat.S_ISREG(info.st_mode) or info.st_size > 1024 * 1024:
                 return True
             value = json.loads(settings.read_bytes())
             if not isinstance(value, dict) or value.get("currentContext", "") not in ("", "default", "desktop-linux"):
                 return True
+        except FileNotFoundError:
+            pass
         except (ValueError, OSError):
             return True
     if os.name == "nt":
-        markers = [Path(r"\\.\pipe\docker_engine"), Path(r"\\.\pipe\dockerDesktopLinuxEngine")]
-    else:
-        markers = [Path("/var/run/docker.sock"), Path.home() / ".docker/run/docker.sock",
-                   Path.home() / ".colima/default/docker.sock", Path.home() / ".orbstack/run/docker.sock"]
+        for name in (r"\\.\pipe\docker_engine", r"\\.\pipe\dockerDesktopLinuxEngine"):
+            try:
+                Path(name).stat()
+            except FileNotFoundError:
+                continue
+            except OSError:
+                return True  # A busy or inaccessible pipe cannot establish absence.
+            return True
+        return False
+    markers = [Path("/var/run/docker.sock"), Path.home() / ".docker/run/docker.sock",
+               Path.home() / ".colima/default/docker.sock", Path.home() / ".orbstack/run/docker.sock"]
     return any(p.exists() for p in markers)
 
 

@@ -222,21 +222,30 @@ def prepare(home: Path, manifest: Path, python_archive: Path | None = None) -> d
         return environment(home, manifest, {})
 
 
-def docker_roots() -> list[Path]:
-    if os.name != "nt":
-        return [Path("/Applications/Docker.app"), Path.home() / "Applications/Docker.app"]
-    roots = [Path(os.environ["LOCALAPPDATA"]) / "Programs/DockerDesktop",
-             Path(os.environ["PROGRAMFILES"]) / "Docker/Docker"]
+def windows_system_docker_root() -> Path:
+    return Path(os.environ["PROGRAMFILES"]) / "Docker/Docker"
+
+
+def windows_docker_roots() -> tuple[list[Path], bool]:
     import winreg
+    roots = [Path(os.environ["LOCALAPPDATA"]) / "Programs/DockerDesktop", windows_system_docker_root()]
+    registered = False
     for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
         try:
             with winreg.OpenKey(hive, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Docker Desktop") as key:
+                registered = True
                 location, kind = winreg.QueryValueEx(key, "InstallLocation")
             if kind == winreg.REG_SZ and isinstance(location, str) and Path(location).is_absolute():
                 roots.append(Path(location))
         except FileNotFoundError:
             pass
-    return list(dict.fromkeys(roots))
+    return list(dict.fromkeys(roots)), registered
+
+
+def docker_roots() -> list[Path]:
+    if os.name == "nt":
+        return windows_docker_roots()[0]
+    return [Path("/Applications/Docker.app"), Path.home() / "Applications/Docker.app"]
 
 
 def docker_environment(inherited: dict) -> dict:
