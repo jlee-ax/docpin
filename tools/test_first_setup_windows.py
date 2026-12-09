@@ -41,11 +41,15 @@ class NativeSetup(unittest.TestCase):
         self.assertLess(script.index(entry), script.index(r"System32\tar.exe"))
         self.assertIn("if ($InteractiveSetup) { $arguments += @('--interactive-setup', '--native-entry-ns', $setupEntryNs) }", script)
         if os.name == "nt":
-            before = time.monotonic_ns()
+            # Stopwatch and perf_counter_ns use QueryPerformanceCounter on Windows.
+            # Python 3.12 uses GetTickCount64 for monotonic_ns.
+            before = time.perf_counter_ns()
             result = win.run_ps(entry + "\n[Console]::WriteLine($setupEntryNs)")
-            after = time.monotonic_ns()
+            after = time.perf_counter_ns()
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertTrue(before <= int(result.stdout.strip()) <= after)
+            entry_ns = int(result.stdout.strip())
+            self.assertLessEqual(before, entry_ns)
+            self.assertLessEqual(entry_ns, after)
 
     def test_unlinked_elevated_logon_cannot_register_a_standard_continuation(self):
         # The Windows 11 RID-500 observer and its Explorer both reported Default + elevated.
