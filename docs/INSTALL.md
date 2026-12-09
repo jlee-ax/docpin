@@ -2,9 +2,7 @@
 
 [DocPin](../README.md) / Installation · [한국어](INSTALL.ko.md)
 
-Install the plugin in Codex, let setup prepare the local app, then connect your
-model account. You do not need to clone this repository or install system Python
-and Node yourself.
+Register the plugin in Codex, then ask for setup once. Setup prepares private Python, Node and Pi runtimes and the local app. Connect your model account when DocPin opens.
 
 ## Before you start
 
@@ -12,7 +10,7 @@ and Node yourself.
 | --- | --- |
 | Computer | Apple Silicon Mac or Windows x64 |
 | Codex | A desktop build with plugin support, signed in under your OS user |
-| Docker | A running local Linux engine; on Windows, Docker Desktop with WSL2/Linux containers |
+| Docker | Setup reuses a local Linux engine or offers to install Docker Desktop if Docker is missing. Windows uses WSL 2. |
 | Resources | Recommended 16 GiB RAM, about 8 GiB available to Docker, and 10 GiB free disk after Docker setup; research needs extra storage |
 | Model account | An eligible OpenAI account; connection inside DocPin is separate from Codex sign-in |
 
@@ -27,24 +25,20 @@ working with confidential documents.
 
 ## 1. Register the plugin and run setup
 
-The following commands require the Codex CLI. Register the release-pinned
-repository and install its plugin:
+Run these commands with the Codex CLI to register DocPin 0.1.44.
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.43
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.44
 codex plugin add docpin@docpin
 ```
 
-Both the marketplace and plugin are named **DocPin**. This installs from GitHub;
-DocPin is not yet in the official plugin directory. Review the installation and
-startup requests in Codex, then run the installed plugin's **setup** skill.
-Installing the plugin alone does not start the app. If the desktop list is stale,
-finish active work and reopen Codex. A CLI receipt alone does not confirm that the
-desktop app has loaded the plugin.
+Your GitHub account needs read access to the private repository.
 
-Setup checks the package and download hashes, prepares dedicated runtimes, checks
-Docker, and downloads digest-pinned parser and search images. It then installs and
-starts the app. System PATH, Python and Node are not replaced.
+Ask Codex to **run DocPin setup**. On Mac, continue in the Codex chat. On Windows, open the folder Codex shows you in File Explorer and run **DocPin Setup.cmd**.
+
+Setup starts an existing, stopped Docker Desktop. If Docker is missing, setup asks permission before it launches the signed official installer. Review operating-system prompts and Docker’s agreement where they appear. If Windows restarts to enable WSL 2, sign back in to the **same Windows account**. The approved setup resumes automatically. You can use DocPin without installing a separate Linux distribution such as Ubuntu.
+
+When the local engine and Compose are ready, setup downloads the pinned document analysis and search images. It opens the local DocPin address once the services are ready and DocPin responds.
 
 **What you should see:** setup reports the installation it used and opens its
 verified local address. The default is `http://127.0.0.1:8765`; use the returned
@@ -94,8 +88,9 @@ knowledge is added. It is not ready merely because a PDF has opened.
 
 | What you see | What to do |
 | --- | --- |
-| Docker is missing or stopped | Complete its official installation or start the engine, then rerun setup. |
-| A license, OS permission or Windows WSL/restart prompt | Review it yourself. DocPin does not accept licenses or bypass permissions for you. |
+| Docker installation consent or engine startup notice | To approve installation, follow the Docker prompts. The current setup continues when the engine responds. |
+| Windows asks for permission and a restart to enable WSL 2 | Approve the feature change, restart and sign back in to the same account. The original setup resumes. |
+| Docker is reported as incomplete after removal | Check the Windows per-user Docker installation. The uninstaller can leave files behind. DocPin preserves unrecognized remnants. |
 | A port is occupied | Choose unused ports. Do not stop an unrelated process to reclaim the defaults. |
 | An installation folder already has unrelated files | Keep those files and choose a separate app folder. |
 | The plugin is installed, but the app is not open | Run the plugin's setup skill; plugin registration and app startup are separate. |
@@ -148,19 +143,18 @@ override applies only to that process.
 <details>
 <summary>Check a manually downloaded release ZIP</summary>
 
-Normal installation uses the repository marketplace. The ZIP on the
-[release page](https://github.com/jlee-ax/docpin/releases/tag/v0.1.43) is a portable
-plugin package, not a signed native OS installer. The release includes a SHA256
-file. The [file inventory](../release-inventory.json) lists the packaged files.
+The SHA-256 for the DocPin 0.1.44 plugin ZIP is
+`d508794ef444b9c40214ac1c91fb1b5ed3a51ebe789321c98fed4d4c44273521`.
+Compare it with the output of the command for your platform. [File inventory](../release-inventory.json) · [Release v0.1.44](https://github.com/jlee-ax/docpin/releases/tag/v0.1.44)
 
 ```sh
 # macOS
-shasum -a 256 docpin-0.1.43.zip
+shasum -a 256 docpin-0.1.44.zip
 ```
 
 ```powershell
 # Windows
-Get-FileHash .\docpin-0.1.43.zip -Algorithm SHA256
+Get-FileHash .\docpin-0.1.44.zip -Algorithm SHA256
 ```
 
 Compare the output with the SHA256 file from the same official release. A checksum

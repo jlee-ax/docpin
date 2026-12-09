@@ -2,6 +2,16 @@
 
 [English](CHANGELOG.md)
 
+## 0.1.44 - 2026-12-09
+
+- Apple Silicon Mac과 Windows x64에서 **DocPin Setup**으로 DocPin을 시작할 수
+  있습니다. Docker가 없으면 먼저 설치 여부를 묻고, 승인 후 서명을 확인한 공식
+  Docker Desktop 설치 프로그램을 실행합니다.
+- WSL 2 활성화에 재부팅이 필요하면 같은 Windows 계정으로 다시 로그인할 때
+  설치가 자동으로 이어집니다.
+- 0.1.43에서 업데이트한 뒤 이전 버전으로 복구해도 기존 PDF, 주석, 저장된 답변과
+  History 참조를 그대로 열 수 있는지 확인했습니다.
+
 ## 0.1.43 - 2026-12-03
 
 - **History → Theoretical foundations**에서 선택한 원문이 뒷받침하는 구체적인

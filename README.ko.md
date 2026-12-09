@@ -5,7 +5,7 @@
   <a href="#설치">설치</a> ·
   <a href="#evidence-실행-아키텍처">아키텍처</a> ·
   <a href="docs/INSTALL.ko.md">사용 안내</a> ·
-  <a href="https://github.com/jlee-ax/docpin/releases/tag/v0.1.43">v0.1.43</a> ·
+  <a href="https://github.com/jlee-ax/docpin/releases/tag/v0.1.44">게시된 릴리스 v0.1.44</a> ·
   <a href="README.md">English</a>
 </p>
 
@@ -24,7 +24,7 @@
 DocPin은 로컬 PDF 리더, 호스트의 Pi 에이전트 런타임, 연구 저장소로 구성된
 Codex 플러그인입니다.
 
-**릴리스 노트:** [0.1.43 변경 사항과 검증 범위](CHANGELOG.ko.md).
+**릴리스 노트:** [0.1.44 변경 사항과 검증 범위](CHANGELOG.ko.md).
 
 ## Evidence 실행 아키텍처
 
@@ -123,8 +123,8 @@ Library는 원문 활성화·보관을 관리합니다. Research Vault는 모델
 
 **Apple Silicon macOS · Windows x64**
 
-DocPin은 로컬 앱을 설치하고 관리하는 Codex 플러그인입니다.
-플러그인을 지원하는 Codex 데스크톱과 로컬 Linux Docker 엔진이 필요합니다.
+DocPin은 연구자의 컴퓨터에서 문서 분석·검색 서비스를 실행하는 Codex 플러그인입니다.
+플러그인을 지원하는 Codex 데스크톱과 Codex CLI를 준비하세요. [데스크톱 다운로드](https://chatgpt.com/download/) · [Codex CLI 설치](https://learn.chatgpt.com/docs/codex/cli)
 
 <details>
 <summary>권장 사양과 지원 범위</summary>
@@ -138,23 +138,21 @@ Intel Mac, Windows ARM, 원격 Docker와 다중 사용자 호스팅은 이번 �
 
 </details>
 
-### 1. 플러그인 등록
-
-**Codex CLI**가 설치된 환경에서 실행합니다.
+아래 명령으로 DocPin 0.1.44를 등록하세요.
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.43
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.44
 codex plugin add docpin@docpin
 ```
 
-### 2. 로컬 앱 설정
+Codex에 **“DocPin의 setup을 실행해 주세요”**라고 한 번 요청하세요. Mac에서는 Codex 대화에서
+진행하고, Windows에서는 Codex가 안내한 폴더에서 **DocPin Setup.cmd**를 엽니다. 설치기는
+실행 중인 로컬 Docker 엔진을 재사용합니다. Docker가 없으면 설치 여부를 묻고, 승인하면
+공식 Docker Desktop 설치 프로그램을 실행합니다.
 
-Codex에서 설치된 플러그인의 **setup** 스킬을 실행합니다. 패키지를 검증하고 전용
-Python·Node·Pi 런타임을 준비한 뒤 Docker를 확인하고 DocPin을 엽니다.
-시스템 Python·Node는 바꾸지 않습니다. Docker 설치, OS 권한과 약관 동의는 사용자
-확인이 필요합니다.
-
-### 3. 계정 연결
+화면에 표시되는 Docker 약관과 운영체제 권한을 확인하세요. Windows에서 WSL 2를 활성화하려고
+재부팅한 경우에는 같은 Windows 계정으로 로그인하면 설치가 자동으로 이어집니다.
+문서 분석·검색 서비스가 준비되면 DocPin이 열립니다.
 
 안내에 따라 DocPin의 Pi/OpenAI 인증을 완료합니다. Codex 로그인과는 별도입니다.
 기본 설치 경로에서는 제공자 API 키를 직접 입력할 필요가 없습니다.
@@ -162,8 +160,7 @@ Python·Node·Pi 런타임을 준비한 뒤 Docker를 확인하고 DocPin을 엽
 
 [설치 안내](docs/INSTALL.ko.md) · [문제 해결](docs/TROUBLESHOOTING.md)
 
-플러그인 등록만으로 앱이 실행되지는 않습니다. 현재 설치 경로는 GitHub이며
-공식 플러그인 디렉터리에는 아직 등록되지 않았습니다.
+현재 배포 경로는 GitHub입니다. 공식 플러그인 디렉터리 등록은 별도입니다.
 
 ## 실행 구조와 데이터
 
