@@ -25,11 +25,14 @@ MAX_EXPANDED = 768 * 1024 * 1024
 def platform_key() -> str:
     machine = platform.machine().lower()
     if sys.platform == "darwin":
-        # A shell launched under Rosetta still bootstraps the native ARM runtime.
-        arm = subprocess.run(["/usr/sbin/sysctl", "-n", "hw.optional.arm64"],
-                             capture_output=True, text=True, timeout=5)
-        if arm.returncode == 0 and arm.stdout.strip() == "1":
+        if machine == "arm64":
             return "darwin-arm64"
+        if machine == "x86_64":
+            # Rosetta reports x86_64, so confirm the underlying ARM hardware.
+            arm = subprocess.run(["/usr/sbin/sysctl", "-n", "hw.optional.arm64"],
+                                 capture_output=True, text=True, timeout=5)
+            if arm.returncode == 0 and arm.stdout.strip() == "1":
+                return "darwin-arm64"
     elif sys.platform == "win32":
         native = os.environ.get("PROCESSOR_ARCHITEW6432", os.environ.get("PROCESSOR_ARCHITECTURE", machine)).lower()
         if native in {"amd64", "x86_64"} and machine in {"amd64", "x86_64"}:

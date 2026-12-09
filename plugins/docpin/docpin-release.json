@@ -170,7 +170,7 @@
     "scripts/docpin_setup_probe.mjs": "f16a715e48782463e876592be001fb3ef4eef01ba242cfe68635455770ca40c0",
     "scripts/docpin_setup_windows.py": "65eaf6bb0a03ee2f92f0adc9ef74ce0add6791510a4158f77c5d031932138815",
     "scripts/docpin_toolchain.json": "6f68beda4ca9dce65c27320fddcaefd4b9cdce91830da1beabcb3488fcef20d7",
-    "scripts/docpin_toolchain.py": "8ea039c3591f973a748bb322498997856dc4187d4a95d43e7fa503cf5a5cf829",
+    "scripts/docpin_toolchain.py": "71452c8648dc75b39366e3daccde619a02df24b6a0a0db8b447e847585019762",
     "scripts/external_source_fetch.py": "d95631240cdec36dbfe0b95c15a326d18280f6536cf1d7858658bbd2c578e7d8",
     "scripts/file_lock.py": "456f51b1b0d8d9ccb4ffa64b54d6acbd2ead5c6f78aacef3a2250dba01d27115",
     "scripts/foundation_recovery_import.py": "3723cb19b9d7e27cfdafc062879c783f4f7f4ce80e4616d12ab01ef04e2dd5af",
@@ -258,7 +258,7 @@
     "vendor/pdfjs/pdf.worker.min.mjs": "1baa1844c89c80a5b2797c916e75ab29254be46d8e9cb53cb6364d7aad84be36",
     "vendor/thinking-orbs/LICENSE": "915a283980628a0ca9e7b423ebafc6f3a0fa1e630ff17d34e59034808d92011c"
   },
-  "payload_sha256": "c27b7a39672e70c4f7cd54dff5adb87154d638390ebffbb4bdcd09b75654b02e",
+  "payload_sha256": "d16141792d91aaee5951465411ff527a5963971687bc6c634503f6caf50b0130",
   "pi_version": "0.87.1",
   "product": "docpin",
   "schema": 1,
