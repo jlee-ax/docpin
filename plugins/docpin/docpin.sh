@@ -1,7 +1,18 @@
 #!/bin/sh
 # Native bootstrap: no preinstalled Python, Node, sudo or shell profile edits.
 set -eu
-if [ "$(uname -s)" != Darwin ] || [ "$(/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null || true)" != 1 ]; then
+is_apple_silicon() {
+  [ "$(/usr/bin/uname -s)" = Darwin ] || return 1
+  case "$(/usr/bin/uname -m)" in
+    arm64) return 0 ;;
+    x86_64)
+      # Rosetta reports x86_64, so confirm the underlying ARM hardware.
+      arm64_hardware=$(/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null) && [ "$arm64_hardware" = 1 ]
+      ;;
+    *) return 1 ;;
+  esac
+}
+if ! is_apple_silicon; then
   printf '%s\n' 'DocPin supports Apple Silicon macOS and Windows x64 only.' >&2
   exit 1
 fi
@@ -21,7 +32,10 @@ sha=95eb8c87d16af37c54e9765e31d8c56c0d8ffa9968ea0f704f73a9b83f84e9f9
 url='https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10%2B20261026-aarch64-apple-darwin-install_only_stripped.tar.gz'
 temporary=$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/docpin-bootstrap.XXXXXXXX")
 temporary=$(CDPATH= cd -- "$temporary" && pwd -P)
-trap '/bin/rm -rf -- "$temporary"' EXIT HUP INT TERM
+trap '/bin/rm -rf -- "$temporary"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 archive="$temporary/python.tar.gz"
 cache="$home.runtime/archives/$sha"
 if [ -f "$cache" ] && [ "$(/usr/bin/shasum -a 256 "$cache" | /usr/bin/awk '{print $1}')" = "$sha" ]; then

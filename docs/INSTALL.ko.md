@@ -2,8 +2,7 @@
 
 [DocPin](../README.ko.md) / 설치 안내 · [English](INSTALL.md)
 
-Codex에 플러그인을 추가하고, setup으로 로컬 앱을 준비한 뒤 모델 계정을 연결합니다.
-저장소를 복제하거나 시스템 Python·Node를 직접 설치할 필요는 없습니다.
+Codex에 플러그인을 추가한 뒤 setup을 한 번 요청하면 전용 Python·Node·Pi와 로컬 앱을 준비합니다. 모델 계정은 DocPin이 열린 뒤 연결합니다.
 
 ## 시작 전 준비
 
@@ -11,7 +10,7 @@ Codex에 플러그인을 추가하고, setup으로 로컬 앱을 준비한 뒤 �
 | --- | --- |
 | 컴퓨터 | Apple Silicon Mac 또는 Windows x64 |
 | Codex | 플러그인을 지원하는 데스크톱 앱, 현재 OS 사용자로 로그인 |
-| Docker | 실행 중인 로컬 Linux 엔진. Windows는 Docker Desktop의 WSL2/Linux 컨테이너 |
+| Docker | 로컬 Linux 엔진을 재사용합니다. Docker가 없으면 setup이 공식 Docker Desktop 설치를 제안합니다. Windows에서는 WSL 2를 사용합니다. |
 | 자원 | 권장 RAM 16 GiB, Docker 사용 가능 약 8 GiB, Docker 설치 후 여유 공간 10 GiB. 연구 공간은 별도 |
 | 모델 계정 | 모델 이용이 가능한 OpenAI 계정. DocPin에서의 연결은 Codex 로그인과 별도 |
 
@@ -24,23 +23,20 @@ Intel Mac, Windows ARM, 원격 Docker, 다중 사용자·공개 서버 호스팅
 
 ## 1. 플러그인 등록과 setup
 
-아래 명령은 Codex CLI가 필요합니다. 릴리스 버전이 지정된 저장소를 등록한 뒤
-플러그인을 설치합니다.
+아래 명령을 Codex CLI에서 실행해 DocPin 0.1.44를 등록하세요.
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.43
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.44
 codex plugin add docpin@docpin
 ```
 
-소스와 플러그인 이름은 모두 **DocPin**입니다. GitHub를 통한 설치이며, 공식 플러그인
-디렉터리에는 아직 등록되지 않았습니다. Codex에서 설치·실행 요청을 확인한 뒤
-설치된 플러그인의 **setup** 스킬을 실행합니다. 플러그인 등록만으로 앱이 실행되지는
-않습니다. 목록이 갱신되지 않으면 진행 중인 작업을 끝내고 Codex를 다시 열어 확인하세요.
-CLI 설치 성공만으로 데스크톱에서 플러그인이 로드됐다고 판단할 수는 없습니다.
+비공개 저장소 읽기 권한이 필요합니다.
 
-Setup은 패키지와 다운로드 해시를 확인하고, 전용 런타임을 준비합니다. 이어 Docker를
-확인하고 digest로 고정된 파서·검색 이미지를 내려받아 앱을 설치·실행합니다.
-시스템 PATH·Python·Node는 바꾸지 않습니다.
+Codex에 **“DocPin의 setup을 실행해 주세요”**라고 요청하세요. Mac에서는 Codex 대화에서 진행합니다. Windows에서는 Codex가 안내한 폴더를 탐색기에서 열고 **DocPin Setup.cmd**를 실행하세요.
+
+설치기는 기존 Docker Desktop이 정지해 있으면 시작합니다. Docker가 없으면 먼저 설치 여부를 묻고, 승인하면 서명을 확인한 공식 설치 프로그램을 실행합니다. 운영체제 권한과 Docker 약관은 표시된 창에서 확인하세요. Windows에서 WSL 2 활성화를 위해 재부팅하면 설치를 시작한 **같은 Windows 계정**으로 로그인하세요. 승인한 설치가 자동 재개됩니다. Ubuntu 같은 Linux 배포판을 따로 설치할 필요는 없습니다.
+
+로컬 엔진과 Compose가 준비되면 setup이 지정된 버전의 문서 분석·검색 이미지를 내려받습니다. 두 서비스가 준비되고 DocPin이 응답하면 로컬 주소가 열립니다.
 
 **확인할 결과:** 사용한 설치 위치와 검증된 로컬 주소가 안내되고 앱이 열립니다.
 기본 주소는 `http://127.0.0.1:8765`이며, 다른 포트를 선택했다면 안내된 주소를 사용하세요.
@@ -85,8 +81,9 @@ PDF를 열었다는 것만으로 즉시 준비되지는 않습니다.
 
 | 표시된 상황 | 다음 동작 |
 | --- | --- |
-| Docker가 없거나 꺼져 있음 | 공식 설치를 완료하거나 엔진을 시작한 뒤 setup을 다시 실행하세요. |
-| 약관·OS 권한·Windows WSL 또는 재부팅 안내 | 직접 내용을 확인하세요. DocPin은 약관을 대신 수락하거나 권한을 우회하지 않습니다. |
+| Docker 설치 동의 또는 시작 대기 | 설치하려면 승인하고 Docker 창의 안내를 따르세요. 엔진이 응답하면 진행 중인 setup이 계속됩니다. |
+| Windows에서 WSL 2 승인·재부팅 요청 | Windows 기능 변경을 승인하고 재부팅한 뒤 같은 계정으로 로그인하세요. 첫 설치 요청이 이어집니다. |
+| Docker 제거 후에도 불완전한 설치로 표시됨 | Windows의 사용자별 Docker 폴더에 제거 파일이 남을 수 있습니다. 설치·제거 상태를 먼저 확인하세요. DocPin은 출처가 불분명한 잔여 파일을 보존합니다. |
 | 포트를 이미 사용 중임 | 사용하지 않는 포트를 선택하세요. 다른 프로그램을 강제 종료하지 마세요. |
 | 설치 폴더에 다른 파일이 있음 | 해당 파일을 보존하고 별도 앱 폴더를 선택하세요. |
 | 플러그인은 설치됐지만 앱이 열리지 않음 | 플러그인의 setup 스킬을 실행하세요. 플러그인 등록과 앱 실행은 별도입니다. |
@@ -136,19 +133,18 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<PLUGIN_ROOT>\docpin.ps
 <details>
 <summary>릴리스 ZIP을 직접 내려받았다면</summary>
 
-일반 설치는 GitHub 플러그인 소스를 사용합니다.
-[릴리스 페이지](https://github.com/jlee-ax/docpin/releases/tag/v0.1.43)의 ZIP은 플러그인
-패키지입니다. 같은 릴리스에서 SHA256 파일을 받을 수 있으며, 패키지에 포함된
-파일은 [배포 파일 목록](../release-inventory.json)에서 확인할 수 있습니다.
+아래 명령으로 계산한 값이 DocPin 0.1.44 플러그인 ZIP의 SHA-256인
+`d508794ef444b9c40214ac1c91fb1b5ed3a51ebe789321c98fed4d4c44273521`과 일치하는지 확인하세요.
+이 값은 플러그인 패키지에 해당합니다. [배포 파일 목록](../release-inventory.json) · [릴리스 v0.1.44](https://github.com/jlee-ax/docpin/releases/tag/v0.1.44)
 
 ```sh
 # macOS
-shasum -a 256 docpin-0.1.43.zip
+shasum -a 256 docpin-0.1.44.zip
 ```
 
 ```powershell
 # Windows
-Get-FileHash .\docpin-0.1.43.zip -Algorithm SHA256
+Get-FileHash .\docpin-0.1.44.zip -Algorithm SHA256
 ```
 
 같은 공식 릴리스의 SHA256 값과 대조하세요. 체크섬은 파일 무결성 검사이지 배포자 서명은

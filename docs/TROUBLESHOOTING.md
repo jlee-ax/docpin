@@ -6,7 +6,8 @@ installation without a research question. Keep only minimal redacted diagnostics
 | Symptom | Next step | Avoid |
 | --- | --- | --- |
 | Plugin absent from Codex | Check source registration/install; reopen Codex after active work if stale | Deleting app/research to refresh a plugin list |
-| Docker missing/not ready | Start a supported local Linux engine, complete Docker/WSL prompts, repeat setup | Installing another VM or stopping other containers |
+| Docker missing or starting | Follow the current setup’s Docker prompts. If Windows needs a WSL 2 restart, sign back in to the same account to resume | Starting a second setup while the first is pending |
+| Incomplete Docker installation after a Windows per-user uninstall | Check what the Docker uninstaller left in the user installation folder. DocPin preserves unrecognized remnants | Deleting unrelated Docker data |
 | Port in use | Reuse the owned instance or explicitly select alternate ports | Killing an unknown process |
 | Nonempty unmanaged folder | Confirm correct home and installation record | Overwriting or silently creating another research space |
 | Multiple installations | Choose the intended existing home | Merging folders/copying account files |

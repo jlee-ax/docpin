@@ -25,11 +25,14 @@ MAX_EXPANDED = 768 * 1024 * 1024
 def platform_key() -> str:
     machine = platform.machine().lower()
     if sys.platform == "darwin":
-        # A shell launched under Rosetta still bootstraps the native ARM runtime.
-        arm = subprocess.run(["/usr/sbin/sysctl", "-n", "hw.optional.arm64"],
-                             capture_output=True, text=True, timeout=5)
-        if arm.returncode == 0 and arm.stdout.strip() == "1":
+        if machine == "arm64":
             return "darwin-arm64"
+        if machine == "x86_64":
+            # Rosetta reports x86_64, so confirm the underlying ARM hardware.
+            arm = subprocess.run(["/usr/sbin/sysctl", "-n", "hw.optional.arm64"],
+                                 capture_output=True, text=True, timeout=5)
+            if arm.returncode == 0 and arm.stdout.strip() == "1":
+                return "darwin-arm64"
     elif sys.platform == "win32":
         native = os.environ.get("PROCESSOR_ARCHITEW6432", os.environ.get("PROCESSOR_ARCHITECTURE", machine)).lower()
         if native in {"amd64", "x86_64"} and machine in {"amd64", "x86_64"}:
@@ -222,6 +225,43 @@ def prepare(home: Path, manifest: Path, python_archive: Path | None = None) -> d
         return environment(home, manifest, {})
 
 
+def windows_system_docker_root() -> Path:
+    return Path(os.environ["PROGRAMFILES"]) / "Docker/Docker"
+
+
+def windows_docker_roots() -> tuple[list[Path], bool]:
+    import winreg
+    roots = [Path(os.environ["LOCALAPPDATA"]) / "Programs/DockerDesktop", windows_system_docker_root()]
+    registered = False
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            with winreg.OpenKey(hive, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Docker Desktop") as key:
+                registered = True
+                location, kind = winreg.QueryValueEx(key, "InstallLocation")
+            if kind == winreg.REG_SZ and isinstance(location, str) and Path(location).is_absolute():
+                roots.append(Path(location))
+        except FileNotFoundError:
+            pass
+    return list(dict.fromkeys(roots)), registered
+
+
+def docker_roots() -> list[Path]:
+    if os.name == "nt":
+        return windows_docker_roots()[0]
+    return [Path("/Applications/Docker.app"), Path.home() / "Applications/Docker.app"]
+
+
+def docker_environment(inherited: dict) -> dict:
+    env = dict(inherited)
+    suffix = "resources/bin" if os.name == "nt" else "Contents/Resources/bin"
+    candidates = [root / suffix for root in docker_roots()]
+    if sys.platform == "darwin":
+        candidates.extend([Path.home() / ".docker/bin", Path("/opt/homebrew/bin"), Path("/usr/local/bin")])
+    paths = [env.get("PATH", os.defpath), *(str(p) for p in candidates if p.is_dir())]
+    env["PATH"] = os.pathsep.join(paths)
+    return env
+
+
 def environment(home: Path, manifest: Path, inherited: dict) -> dict:
     spec = load_spec(manifest)
     root = tools_home(home)
@@ -231,12 +271,8 @@ def environment(home: Path, manifest: Path, inherited: dict) -> dict:
     global_config = safe_path(root / "npm-global-config")
     if any(not p.is_file() or p.stat().st_size for p in (config, global_config)):
         raise ManageError("Dedicated npm configs must remain empty")
-    env = dict(inherited)
-    docker = (Path(os.environ.get("PROGRAMFILES", "C:/Program Files")) / "Docker/Docker/resources/bin"
-              if os.name == "nt" else Path("/Applications/Docker.app/Contents/Resources/bin"))
-    paths = [str(python.parent), str(node.parent), inherited.get("PATH", os.defpath)]
-    if docker.is_dir():
-        paths.append(str(docker))
+    env = docker_environment(inherited)
+    paths = [str(python.parent), str(node.parent), env["PATH"]]
     env.update({"PATH": os.pathsep.join(paths),
                 "NPM_CONFIG_CACHE": str(safe_path(root / "npm-cache")),
                 "NPM_CONFIG_USERCONFIG": str(config), "NPM_CONFIG_GLOBALCONFIG": str(global_config),

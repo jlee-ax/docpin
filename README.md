@@ -5,7 +5,7 @@
   <a href="#installation">Install</a> ·
   <a href="#evidence-execution-architecture">Architecture</a> ·
   <a href="docs/INSTALL.md">Documentation</a> ·
-  <a href="https://github.com/jlee-ax/docpin/releases/tag/v0.1.43">v0.1.43</a> ·
+  <a href="https://github.com/jlee-ax/docpin/releases/tag/v0.1.44">Published release v0.1.44</a> ·
   <a href="README.ko.md">한국어</a>
 </p>
 
@@ -24,7 +24,7 @@
 DocPin is a Codex plugin for PDF research, with a local reader, a host-side Pi
 agent runtime and persistent research storage.
 
-**Release notes:** [0.1.43 changes and validation scope](CHANGELOG.md).
+**Release notes:** [0.1.44 changes and validation scope](CHANGELOG.md).
 
 ## Evidence execution architecture
 
@@ -132,8 +132,8 @@ exports research collections while preserving model and account settings.
 
 **Apple Silicon macOS · Windows x64**
 
-DocPin is a Codex plugin that installs and manages a local app. You need a
-plugin-capable Codex desktop app and a local Linux Docker engine.
+DocPin is a Codex plugin that runs document analysis and search on your computer.
+Install a plugin-capable Codex desktop app and the Codex CLI. [Desktop download](https://chatgpt.com/download/) · [Codex CLI setup](https://learn.chatgpt.com/docs/codex/cli)
 
 <details>
 <summary>System requirements and supported scope</summary>
@@ -147,23 +147,21 @@ release's supported scope. Release ZIPs are plugin packages, not signed OS insta
 
 </details>
 
-### 1. Register the plugin
-
-With the **Codex CLI** installed:
+Run these commands to register DocPin 0.1.44.
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.43
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.44
 codex plugin add docpin@docpin
 ```
 
-### 2. Set up the local app
+Ask Codex to **run DocPin setup** once. On Mac, continue in the Codex chat.
+On Windows, open **DocPin Setup.cmd** in the folder Codex shows you. Setup reuses a running
+local Docker engine. If Docker is missing, setup asks permission and then launches the
+official Docker Desktop installer.
 
-Run the installed plugin's **setup** skill in Codex. It verifies the package,
-prepares dedicated Python, Node and Pi runtimes, checks Docker and opens DocPin.
-System Python and Node are not replaced. Docker installation, OS permissions
-and license acceptance require user confirmation.
-
-### 3. Connect your account
+Review any Docker agreement and operating-system permission prompts. If Windows restarts
+to enable WSL 2, sign back in to the same Windows account. The original setup resumes
+automatically and opens DocPin once the document analysis and search services are ready.
 
 Complete DocPin's Pi/OpenAI authorization when prompted, separately from Codex
 sign-in. No provider API key is required by the default setup. Provider access

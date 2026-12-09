@@ -1,2 +1,3 @@
 # Do not change the bytes covered by the release inventory on Windows checkout.
 * -text
+plugins/docpin/*.cmd whitespace=trailing-space,space-before-tab,cr-at-eol

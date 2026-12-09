@@ -2,6 +2,16 @@
 
 [한국어](CHANGELOG.ko.md)
 
+## 0.1.44 - 2026-12-09
+
+- **DocPin Setup** starts DocPin on Apple silicon Macs and Windows x64. If
+  Docker is missing, setup asks for approval before launching the signed
+  official Docker Desktop installer.
+- If enabling WSL 2 requires a restart, setup resumes automatically after the
+  same Windows user signs back in.
+- Verified the update from 0.1.43 and rollback with existing PDFs, annotations,
+  saved answers, and History references.
+
 ## 0.1.43 - 2026-12-03
 
 - **History → Theoretical foundations** can assess a dependency for a specific
