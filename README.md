@@ -11,10 +11,20 @@
   <a href="#installation"><img src="docs/images/badges/macos.png" width="145" height="24" alt="macOS · Apple silicon"></a>
 </p>
 
+<p align="center"><strong>English</strong> · <a href="README.ko.md" lang="ko">한국어</a></p>
+
 DocPin builds a research plan around your question and uses it to guide the search for evidence and the reasoning that follows.<br />
 You can distinguish the findings a paper reports from the conclusions you can draw from its evidence.
 
-[Installation](#installation) · [Features](#features) · [Architecture](#architecture) · [Evaluation](#evaluation) · [FAQ](#faq) · **English** / [한국어](README.ko.md)
+### Contents
+
+- [Installation](#installation)
+- [Data handling](#data-handling)
+- [Features](#features)
+- [Architecture](#architecture)
+- [Evaluation](#evaluation)
+- [FAQ](#faq)
+- [Terms of use](#terms-of-use)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
