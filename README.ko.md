@@ -118,11 +118,32 @@ DocPin은 수식에서 변수가 취할 수 있는 범위, 표의 수치가 측�
 
 ### 연구 목적별 활용 범위
 
-| 연구 모드 | 적합한 작업 | 결과를 활용할 때 확인할 점 |
-| --- | --- | --- |
-| **Quick** | 현재 PDF를 읽으며 개념을 바로 확인하거나, 관련 구절을 찾아 밑줄과 메모를 정리할 때 | 그 해석을 연구의 전제로 쓰려면 **Evidence**에서 원문 근거와 추론에 대한 독립 검토를 받으세요. |
-| **Evidence** | 여러 근거를 결합해 결론을 유도하거나, 조건을 바꿔도 같은 결과가 성립하는지 검토할 때 | 결과를 인용할 때는 원문에서 확인한 사실과 추가 가정이나 계산으로 도출한 결론을 구분하세요. |
-| **History** | 앞선 연구에서 다룬 개념을 따라 관련 문헌을 다시 찾거나, 같은 가정이 연구마다 어떻게 쓰였는지 비교할 때 | 지식 그래프의 연결은 관련 원문을 찾는 단서입니다. 연구 간 공통점과 차이는 각 문헌의 인용 구절을 대조해 판단하세요. |
+<table>
+  <thead>
+    <tr>
+      <th width="136">연구 모드</th>
+      <th>적합한 작업</th>
+      <th>결과를 활용할 때 확인할 점</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><img src="docs/images/badges/mode-quick.png" width="22" height="22" align="middle" alt="">&nbsp;<strong>Quick</strong></td>
+      <td>현재 PDF를 읽으며 개념을 바로 확인하거나, 관련 구절을 찾아 밑줄과 메모를 정리할 때</td>
+      <td>그 해석을 연구의 전제로 쓰려면 <strong>Evidence</strong>에서 원문 근거와 추론에 대한 독립 검토를 받으세요.</td>
+    </tr>
+    <tr>
+      <td><img src="docs/images/badges/mode-evidence.png" width="22" height="22" align="middle" alt="">&nbsp;<strong>Evidence</strong></td>
+      <td>여러 근거를 결합해 결론을 유도하거나, 조건을 바꿔도 같은 결과가 성립하는지 검토할 때</td>
+      <td>결과를 인용할 때는 원문에서 확인한 사실과 추가 가정이나 계산으로 도출한 결론을 구분하세요.</td>
+    </tr>
+    <tr>
+      <td><img src="docs/images/badges/mode-history.png" width="22" height="22" align="middle" alt="">&nbsp;<strong>History</strong></td>
+      <td>앞선 연구에서 다룬 개념을 따라 관련 문헌을 다시 찾거나, 같은 가정이 연구마다 어떻게 쓰였는지 비교할 때</td>
+      <td>지식 그래프의 연결은 관련 원문을 찾는 단서입니다. 연구 간 공통점과 차이는 각 문헌의 인용 구절을 대조해 판단하세요.</td>
+    </tr>
+  </tbody>
+</table>
 
 ### 문헌 연구 사례
 
@@ -132,19 +153,19 @@ DocPin은 수식에서 변수가 취할 수 있는 범위, 표의 수치가 측�
       <td width="33%" valign="top">
         <strong>Quick</strong><br />
         <a href="docs/media/research-examples/01-Quick-Reading-Notes-Shorter-Transitions.gif"><img src="docs/media/research-examples/01-Quick-Reading-Notes-Shorter-Transitions.gif" alt="원문 검색 결과와 선택한 구절에 저장한 메모" width="100%"></a><br />
-        <a href="docs/media/research-examples/01-Quick-Reading-Notes-Shorter-Transitions.gif"><strong>문서 질의응답과 주석 편집</strong></a><br />
+        <a href="docs/media/research-examples/01-Quick-Reading-Notes-Shorter-Transitions.gif"><img src="docs/images/badges/mode-quick.png" width="19" height="19" align="middle" alt="">&nbsp;<strong>문서 질의응답과 주석 편집</strong></a><br />
         현재 문서와 최근 대화를 바탕으로 답을 얻고 관련 구절로 이동할 수 있습니다. 밑줄과 메모는 직접 편집하거나 에이전트에게 추가·수정을 요청할 수 있습니다.
       </td>
       <td width="33%" valign="top">
         <strong>Evidence</strong><br />
         <a href="docs/media/research-examples/02-Evidence-Simulator-Follow-Up.gif"><img src="docs/media/research-examples/02-Evidence-Simulator-Follow-Up.gif" alt="실험값에서 도출한 임계값과 계산 근거" width="100%"></a><br />
-        <a href="docs/media/research-examples/02-Evidence-Simulator-Follow-Up.gif"><strong>원문 근거를 결합한 결과 유도</strong></a><br />
+        <a href="docs/media/research-examples/02-Evidence-Simulator-Follow-Up.gif"><img src="docs/images/badges/mode-evidence.png" width="19" height="19" align="middle" alt="">&nbsp;<strong>원문 근거를 결합한 결과 유도</strong></a><br />
         원문에서 확인한 전제와 연구자가 추가한 가정을 구분해 새로운 조건에서의 결론을 유도합니다. 정량적 결과는 수식·측정값부터 중간 계산까지 확인할 수 있습니다.
       </td>
       <td width="33%" valign="top">
         <strong>Evidence</strong><br />
         <a href="docs/media/research-examples/03-Evidence-Neal-Positivity.gif"><img src="docs/media/research-examples/03-Evidence-Neal-Positivity.gif" alt="PDF의 수식 선택 영역과 성립 조건에 관한 답변 및 추천 질문" width="100%"></a><br />
-        <a href="docs/media/research-examples/03-Evidence-Neal-Positivity.gif"><strong>결론의 성립 조건과 적용 범위 검토</strong></a><br />
+        <a href="docs/media/research-examples/03-Evidence-Neal-Positivity.gif"><img src="docs/images/badges/mode-evidence.png" width="19" height="19" align="middle" alt="">&nbsp;<strong>결론의 성립 조건과 적용 범위 검토</strong></a><br />
         결론을 유도할 때 사용한 가정을 원문과 대조해, 어느 조건에서 같은 결론이 성립하는지 검토합니다. PDF 영역을 지정해 수식·도표를 조사하고, 제안된 후속 질문으로 남은 쟁점을 이어갈 수 있습니다.
       </td>
     </tr>
@@ -152,19 +173,19 @@ DocPin은 수식에서 변수가 취할 수 있는 범위, 표의 수치가 측�
       <td width="33%" valign="top">
         <strong>History</strong><br />
         <a href="docs/media/research-examples/04-History-Replay-Provenance.gif"><img src="docs/media/research-examples/04-History-Replay-Provenance.gif" alt="지식 그래프의 개념 관계와 근거가 된 원문 구절" width="100%"></a><br />
-        <a href="docs/media/research-examples/04-History-Replay-Provenance.gif"><strong>개념과 관계의 출처 추적</strong></a><br />
+        <a href="docs/media/research-examples/04-History-Replay-Provenance.gif"><img src="docs/images/badges/mode-history.png" width="19" height="19" align="middle" alt="">&nbsp;<strong>개념과 관계의 출처 추적</strong></a><br />
         지식 그래프에서 개념·방법·결과 사이의 관계를 탐색하고, 각 관계를 기록할 때 인용한 원문 구절을 확인할 수 있습니다.
       </td>
       <td width="33%" valign="top">
         <strong>History</strong><br />
         <a href="docs/media/research-examples/05-History-One-Shot-and-Replay.gif"><img src="docs/media/research-examples/05-History-One-Shot-and-Replay.gif" alt="여러 문헌의 실험 조건을 대조한 답변과 인용된 실험표" width="100%"></a><br />
-        <a href="docs/media/research-examples/05-History-One-Shot-and-Replay.gif"><strong>문헌 간 근거 비교와 종합</strong></a><br />
+        <a href="docs/media/research-examples/05-History-One-Shot-and-Replay.gif"><img src="docs/images/badges/mode-history.png" width="19" height="19" align="middle" alt="">&nbsp;<strong>문헌 간 근거 비교와 종합</strong></a><br />
         여러 문헌의 전제·방법·결과를 비교해, 여러 연구 결과에서 일관되게 도출되는 결론과 특정 연구 조건에 한정되는 해석을 구분합니다. 각 판단에 사용한 구절을 문헌별로 인용합니다.
       </td>
       <td width="33%" valign="top">
         <strong>History</strong><br />
         <a href="docs/media/research-examples/06-History-Local-to-Shared-v3.gif"><img src="docs/media/research-examples/06-History-Local-to-Shared-v3.gif" alt="이론적 기반 순위표의 Local·Shared 판정과 원문 근거" width="100%"></a><br />
-        <a href="docs/media/research-examples/06-History-Local-to-Shared-v3.gif"><strong>이론적 기반의 순위와 재평가</strong></a><br />
+        <a href="docs/media/research-examples/06-History-Local-to-Shared-v3.gif"><img src="docs/images/badges/mode-history.png" width="19" height="19" align="middle" alt="">&nbsp;<strong>이론적 기반의 순위와 재평가</strong></a><br />
         결론에 필요한 전제를 설명 원리보다 먼저 제시합니다. 같은 역할에서는 서로 다른 쓰임이 확인된 항목(<code>Shared</code>)을 우선하며, 원문 근거를 재검토하면 기존 판정과 순위가 달라질 수 있습니다.
       </td>
     </tr>
