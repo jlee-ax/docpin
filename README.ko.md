@@ -53,10 +53,10 @@ DocPin은 질문별 연구 계획을 수립해 탐색과 추론을 통합합니�
 
 DocPin은 **Apple Silicon Mac 또는 Windows x64**에서 설치할 수 있습니다.
 
-**① 플러그인 등록** → **② DocPin 설치 및 실행**
+**1️⃣ 플러그인 등록** → **2️⃣ DocPin 설치 및 실행**
 
 <details open>
-<summary>① Codex 플러그인 등록</summary>
+<summary>1️⃣ Codex 플러그인 등록</summary>
 
 [ChatGPT 데스크톱 앱 다운로드](https://chatgpt.com/download/) · [Codex CLI 설치 안내](https://learn.chatgpt.com/docs/codex/cli)
 
@@ -69,7 +69,7 @@ codex plugin add docpin@docpin
 
 </details>
 
-**② DocPin 설치 및 실행**
+**2️⃣ DocPin 설치 및 실행**
 
 ChatGPT 데스크톱 앱의 **Codex 대화창**에 다음 문장을 입력합니다.
 
@@ -247,17 +247,17 @@ Evidence와 History의 운영 기록 1,031건(서로 다른 질문 문구 477개
 
 ## FAQ
 
-Ⓠ **기존 OpenAI 계정으로 사용할 수 있나요? API 키도 필요한가요?**<br />
-Ⓐ Codex 모델을 이용할 수 있는 OpenAI 계정을 Pi에 연결하면 별도 API 키 없이 사용할 수 있습니다. 모델 사용량에는 연결한 계정의 한도가 적용되며, 사용할 모델은 **Model settings**에서 선택하고 연결을 확인할 수 있습니다.
+<img src="docs/images/badges/faq-q.png" width="22" height="22" alt="질문"> **기존 OpenAI 계정으로 사용할 수 있나요? API 키도 필요한가요?**<br />
+<img src="docs/images/badges/faq-a.png" width="22" height="22" alt="답변"> Codex 모델을 이용할 수 있는 OpenAI 계정을 Pi에 연결하면 별도 API 키 없이 사용할 수 있습니다. 모델 사용량에는 연결한 계정의 한도가 적용되며, 사용할 모델은 **Model settings**에서 선택하고 연결을 확인할 수 있습니다.
 
-Ⓠ **첫 PDF를 열었는데 Quick만 보입니다. Evidence와 History는 언제 사용할 수 있나요?**<br />
-Ⓐ Evidence는 PDF의 본문과 도표 분석이 끝나면 사용할 수 있습니다. History는 현재 연구에서 추출한 개념과 관계가 독립 검토를 거쳐 지식 그래프에 등록되면 열립니다.
+<img src="docs/images/badges/faq-q.png" width="22" height="22" alt="질문"> **첫 PDF를 열었는데 Quick만 보입니다. Evidence와 History는 언제 사용할 수 있나요?**<br />
+<img src="docs/images/badges/faq-a.png" width="22" height="22" alt="답변"> Evidence는 PDF의 본문과 도표 분석이 끝나면 사용할 수 있습니다. History는 현재 연구에서 추출한 개념과 관계가 독립 검토를 거쳐 지식 그래프에 등록되면 열립니다.
 
-Ⓠ **주제가 다른 연구의 문헌과 지식 그래프를 따로 관리할 수 있나요?**<br />
-Ⓐ **Research Vault → New research**를 선택하면 현재 연구를 보존하고 빈 연구 공간을 엽니다. 이전 연구를 다시 열면 그때의 문헌과 지식 그래프에서 작업을 이어갈 수 있습니다.
+<img src="docs/images/badges/faq-q.png" width="22" height="22" alt="질문"> **주제가 다른 연구의 문헌과 지식 그래프를 따로 관리할 수 있나요?**<br />
+<img src="docs/images/badges/faq-a.png" width="22" height="22" alt="답변"> **Research Vault → New research**를 선택하면 현재 연구를 보존하고 빈 연구 공간을 엽니다. 이전 연구를 다시 열면 그때의 문헌과 지식 그래프에서 작업을 이어갈 수 있습니다.
 
-Ⓠ **다른 컴퓨터에서 같은 계정으로 로그인하면 연구 기록도 이어지나요?**<br />
-Ⓐ 연구 기록은 기기에 저장됩니다. **Research Vault**에서 연구를 `.docpin` 파일로 내보내고 다른 컴퓨터의 DocPin에서 **Import**로 가져오세요. 모델을 사용하려면 그 컴퓨터에서도 계정을 연결해야 합니다.
+<img src="docs/images/badges/faq-q.png" width="22" height="22" alt="질문"> **다른 컴퓨터에서 같은 계정으로 로그인하면 연구 기록도 이어지나요?**<br />
+<img src="docs/images/badges/faq-a.png" width="22" height="22" alt="답변"> 연구 기록은 기기에 저장됩니다. **Research Vault**에서 연구를 `.docpin` 파일로 내보내고 다른 컴퓨터의 DocPin에서 **Import**로 가져오세요. 모델을 사용하려면 그 컴퓨터에서도 계정을 연결해야 합니다.
 
 ## 이용 조건
 

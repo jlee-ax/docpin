@@ -52,10 +52,10 @@ You can distinguish the findings a paper reports from the conclusions you can dr
 
 DocPin runs on **Apple silicon Macs and Windows x64**.
 
-**① Register the plugin** → **② Install and open DocPin**
+**1️⃣ Register the plugin** → **2️⃣ Install and open DocPin**
 
 <details open>
-<summary>① Register the Codex plugin</summary>
+<summary>1️⃣ Register the Codex plugin</summary>
 
 [Download the ChatGPT desktop app](https://chatgpt.com/download/) · [Install the Codex CLI](https://learn.chatgpt.com/docs/codex/cli)
 
@@ -68,7 +68,7 @@ codex plugin add docpin@docpin
 
 </details>
 
-**② Install and open DocPin**
+**2️⃣ Install and open DocPin**
 
 Enter the following request in a **Codex chat** in the ChatGPT desktop app.
 
@@ -246,17 +246,17 @@ The first case tests a calculation the authors left implicit. The second tests w
 
 ## FAQ
 
-Ⓠ **Can I use my existing OpenAI account? Do I need an API key?**<br />
-Ⓐ If your account has access to a Codex model, you can connect it to Pi without a separate API key. Your account's usage limits apply. In **Model settings**, choose a model and check that your account can connect to it.
+<img src="docs/images/badges/faq-q.png" width="22" height="22" alt="Question"> **Can I use my existing OpenAI account? Do I need an API key?**<br />
+<img src="docs/images/badges/faq-a.png" width="22" height="22" alt="Answer"> If your account has access to a Codex model, you can connect it to Pi without a separate API key. Your account's usage limits apply. In **Model settings**, choose a model and check that your account can connect to it.
 
-Ⓠ **I opened my first PDF and only Quick is available. When can I use Evidence and History?**<br />
-Ⓐ Evidence becomes available once the PDF's text, tables and figures have been processed. History becomes available once independently reviewed concepts and relationships have been added to the current project's knowledge graph.
+<img src="docs/images/badges/faq-q.png" width="22" height="22" alt="Question"> **I opened my first PDF and only Quick is available. When can I use Evidence and History?**<br />
+<img src="docs/images/badges/faq-a.png" width="22" height="22" alt="Answer"> Evidence becomes available once the PDF's text, tables and figures have been processed. History becomes available once independently reviewed concepts and relationships have been added to the current project's knowledge graph.
 
-Ⓠ **Can I keep the papers and knowledge graphs for different projects separate?**<br />
-Ⓐ Choose **Research Vault → New research** to save your current project and open an empty workspace. Reopen a saved project to pick up with its papers and graph.
+<img src="docs/images/badges/faq-q.png" width="22" height="22" alt="Question"> **Can I keep the papers and knowledge graphs for different projects separate?**<br />
+<img src="docs/images/badges/faq-a.png" width="22" height="22" alt="Answer"> Choose **Research Vault → New research** to save your current project and open an empty workspace. Reopen a saved project to pick up with its papers and graph.
 
-Ⓠ **If I sign in on another computer, will my research be there?**<br />
-Ⓐ Research is stored on the device. Export a `.docpin` file from **Research Vault**, then use **Import** in DocPin on the other computer. To use a model there, connect your account on that computer as well.
+<img src="docs/images/badges/faq-q.png" width="22" height="22" alt="Question"> **If I sign in on another computer, will my research be there?**<br />
+<img src="docs/images/badges/faq-a.png" width="22" height="22" alt="Answer"> Research is stored on the device. Export a `.docpin` file from **Research Vault**, then use **Import** in DocPin on the other computer. To use a model there, connect your account on that computer as well.
 
 ## Terms of use
 
