@@ -774,7 +774,7 @@ export function qualityInputs({question, body, parts, ledger, visuals = [], scop
   externalReadingContext = null, externalReadingContextBinding = null, sourceReviewMode = false,
   sourcePublicIdentity = undefined, literalSourceReview = false, declaredWorkingDependencies = null,
   mathNotationReview = false, groundedAuthoring = false, authorSourceUses = [],
-  answerPresentationVersion, answerPresentation}) {
+  answerPresentationVersion, answerPresentation, answerReviewDepth = "auto"}) {
   assert.equal(typeof mathNotationReview, "boolean", "quality_math_notation_contract_invalid");
   assert.ok(typeof groundedAuthoring === "boolean" && (!groundedAuthoring || sourceReviewMode === 2),
     "quality_grounded_authoring_contract_invalid");
@@ -840,8 +840,21 @@ export function qualityInputs({question, body, parts, ledger, visuals = [], scop
     sourceIdentity, observedEvidenceIds, observedVisualIds, obligationIds: obligations.map(item => item.id)}) : null;
   const derivationCandidates = derivedReviewCandidates({derivationReview, closure, scopePlan, ledger, visuals,
     observedEvidenceIds, sourceIdentity, authority});
-  const sourceCoverage = answerSourceCoverage({question, scopePlan, ledger, visuals, authority, closure,
+  const fullCoverage = answerSourceCoverage({question, scopePlan, ledger, visuals, authority, closure,
     sourceIdentity, observedEvidenceIds});
+  const requestedSynopsis = scopePlan?.length === 1 && scopePlan[0].request_span === question
+    && isDeepStrictEqual(scopePlan[0].presentation_requirements, ["bounded_conceptual_synopsis"]);
+  const requestDepth = (answerReviewDepth === "request" || answerReviewDepth === "auto" && requestedSynopsis)
+    && groundedAuthoring && sourceReviewMode === 2
+    && !planningUnavailable && closure?.audit?.accepted === true && !visuals.length && !authority.length
+    && closure.audit.units?.length === 1 && closure.audit.units.every(u => u.valid === true && u.declared_state === "closed"
+      && u.recovery_action === "none" && u.gap_obligation_ids?.length === 0)
+    && closure.closure?.units?.length === 1 && closure.closure.units.every(u => u.state === "closed" && u.unresolved_obligation_ids?.length === 0)
+    && scopePlan?.length === 1 && scopePlan.every(unit => unit.resolution_mode === "direct_evidence_required"
+      && unit.external_requirement === "none" && unit.visual_policy?.required_obligation_ids?.length === 0)
+    && fullCoverage?.version === 2 && fullCoverage.complete && !fullCoverage.omitted.items
+    && !fullCoverage.omitted.routes && fullCoverage.routes.every(r => r.disposition === "not_required");
+  const sourceCoverage = requestDepth ? {version: 2, items: []} : fullCoverage;
   const citableIds = Object.entries(sourceContext.exact_sources).filter(([id, source]) => source.available_content.length > 0
     && (!citationPolicy || citationPolicy.evidence_ids.includes(id))
     && (!sourceVisualBindings || !visuals.some(item => item.evidence_id === id)
@@ -884,7 +897,10 @@ export function qualityInputs({question, body, parts, ledger, visuals = [], scop
     ...(localSupport ? {fixed_local_support_context: localSupport, fixed_local_closure_sha256: digest(closure)} : {}),
     ...(directExternalContext ? {direct_external_context: directExternalContext} : {}),
     ...(derivationCandidates ? {derived_review_candidates: derivationCandidates} : {}),
-    ...(sourceCoverage ? {source_coverage: sourceCoverage} : {}),
+    ...(requestDepth ? {answer_review_depth: {version: 1, depth: "request_obligations",
+      supplemental_relations_reviewed: false, source_checklist_sha256: fullCoverage.binding_sha256,
+      source_context_sha256: fullCoverage.context_sha256, source_routes: fullCoverage.routes}}
+      : sourceCoverage ? {source_coverage: sourceCoverage} : {}),
     ...(literalSourceReview === true && declaredWorkingDependencies !== null ? {
       declared_working_dependencies: structuredClone(declaredWorkingDependencies),
       declared_working_dependencies_instruction: "These author-declared edges are fallible conservative retention constraints, not facts, source support, proof authority or positive judgments. Independently audit the actual connections and missing reasoning. Retention may only become more restrictive; preserve both independent reviewer dependency tables and all negative findings. When present, source_literals are host-resolved immutable original field values, and source_bindings connects them to the public source-statement interpretation in each segment. Compare that interpretation's actual owner, relation, quantities and conditions with the bound original material, not a model-authored source paraphrase. These references never certify entailment, a deduction, citations or source authority.",

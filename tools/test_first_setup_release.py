@@ -1,8 +1,11 @@
 """Exercise installer release preparation offline with a disposable package fixture."""
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
+import zipfile
 
 import prepare_setup_release as candidate
 from verify_release import PLUGIN, VERSION, canonical, sha, tree, verify_archive
@@ -94,6 +97,39 @@ class InstallerRelease(unittest.TestCase):
             self.assertEqual(tree(root / "first"), tree(root / "second"))
             with self.assertRaises(FileExistsError):
                 candidate.seal(lock, reviewed, root / "first", plan, packed, inventory)
+
+
+def historical_installer_regressions():
+    # The installer-only preparer intentionally refuses any other release or History marker.
+    commit = "35d088281a054d9bb3f4eb5dde6c9022c5986daf"
+    root = PLUGIN.parents[1]
+    with unittest.TestCase().assertRaisesRegex(ValueError, "installer release"):
+        candidate.prepare({}, {"version": "0.1.43"})
+    checkout = root / ".qa/installer-044"
+    with tempfile.TemporaryDirectory() as tmp:
+        if checkout.is_dir():
+            head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=checkout, text=True).strip()
+            if head != commit:
+                raise AssertionError("Wrong historical installer checkout")
+            subprocess.run(["git", "diff", "--quiet", "HEAD", "--", "tools", "plugins/docpin",
+                            "LICENSE", ".github/workflows/release-check.yml"], cwd=checkout, check=True)
+        else:
+            archive = Path(tmp) / "inputs.zip"
+            subprocess.run(["git", "archive", "--format=zip", "-o", str(archive), commit,
+                            "LICENSE", "plugins/docpin", "tools", ".github/workflows/release-check.yml"], cwd=root, check=True)
+            checkout = Path(tmp)
+            with zipfile.ZipFile(archive) as z:
+                z.extractall(checkout)
+        # Preserve all five original tests, including the two independent sealed builds.
+        original = checkout / "tools/prepare_setup_release.py"
+        if original.read_bytes() != Path(candidate.__file__).read_bytes():
+            raise AssertionError("The historical packer changed; requalify it separately")
+        subprocess.run([sys.executable, "-B", "tools/test_first_setup_release.py", "-v"], cwd=checkout, check=True)
+
+
+def load_tests(loader, tests, pattern):
+    return tests if VERSION == "0.1.44" else unittest.TestSuite([
+        unittest.FunctionTestCase(historical_installer_regressions)])
 
 
 if __name__ == "__main__":
