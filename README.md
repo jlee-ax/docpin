@@ -103,26 +103,45 @@ When two papers rely on the same assumption, you can compare what each paper use
 ### DocPin in use
 
 <table>
-  <thead>
-    <tr>
-      <th width="33%" align="left">Quick</th>
-      <th width="33%" align="left">Evidence</th>
-      <th width="33%" align="left">History</th>
-    </tr>
-  </thead>
   <tbody>
     <tr>
       <td width="33%" valign="top">
-        <a href="docs/media/research-examples/01-Quick-Reading-Notes-Shorter-Transitions.gif"><img src="docs/media/research-examples/quick-preview.png" width="100%" alt="A selected passage and its annotation in Quick"></a><br />
-        <a href="docs/media/research-examples/01-Quick-Reading-Notes-Shorter-Transitions.gif">Find and annotate passages</a>
+        <strong>Quick</strong><br />
+        <a href="docs/media/research-examples/01-Quick-Reading-Notes-Shorter-Transitions.gif"><img src="docs/media/research-examples/01-Quick-Reading-Notes-Shorter-Transitions.gif" alt="Locating a passage and saving a note on the selected text" width="100%"></a><br />
+        <a href="docs/media/research-examples/01-Quick-Reading-Notes-Shorter-Transitions.gif"><strong>Ask about a document and edit annotations.</strong></a><br />
+        Answers draw on the current document and recent conversation. Jump to a relevant passage, then add or edit underlines and notes yourself or ask the agent to do it.
       </td>
       <td width="33%" valign="top">
-        <a href="docs/media/research-examples/02-Evidence-Simulator-Follow-Up.gif"><img src="docs/media/research-examples/evidence-preview.png" width="100%" alt="A source table beside the calculation derived from it in Evidence"></a><br />
-        <a href="docs/media/research-examples/02-Evidence-Simulator-Follow-Up.gif">Derive a result</a><br /><a href="docs/media/research-examples/03-Evidence-Neal-Positivity.gif">Check assumptions</a>
+        <strong>Evidence</strong><br />
+        <a href="docs/media/research-examples/02-Evidence-Simulator-Follow-Up.gif"><img src="docs/media/research-examples/02-Evidence-Simulator-Follow-Up.gif" alt="A threshold derived from reported measurements, with the calculation shown" width="100%"></a><br />
+        <a href="docs/media/research-examples/02-Evidence-Simulator-Follow-Up.gif"><strong>Derive a result from source evidence.</strong></a><br />
+        DocPin distinguishes premises established by the paper from assumptions you introduce. For a quantitative result, you can inspect the equations, measurements and intermediate calculations.
       </td>
       <td width="33%" valign="top">
-        <a href="docs/media/research-examples/04-History-Replay-Provenance.gif"><img src="docs/media/research-examples/history-preview.png" width="100%" alt="A selected concept and its source in the History graph"></a><br />
-        <a href="docs/media/research-examples/04-History-Replay-Provenance.gif">Trace a relationship</a><br /><a href="docs/media/research-examples/05-History-One-Shot-and-Replay.gif">Compare papers</a><br /><a href="docs/media/research-examples/06-History-Local-to-Shared-v3.gif">Reassess theoretical foundations</a>
+        <strong>Evidence</strong><br />
+        <a href="docs/media/research-examples/03-Evidence-Neal-Positivity.gif"><img src="docs/media/research-examples/03-Evidence-Neal-Positivity.gif" alt="A selected equation, the conditions it requires and a suggested follow-up" width="100%"></a><br />
+        <a href="docs/media/research-examples/03-Evidence-Neal-Positivity.gif"><strong>Check when a conclusion holds.</strong></a><br />
+        Examine the assumptions a derivation requires against the source. Select a region of the PDF to investigate an equation or figure, then pursue an open issue with a suggested follow-up question when one is available.
+      </td>
+    </tr>
+    <tr>
+      <td width="33%" valign="top">
+        <strong>History</strong><br />
+        <a href="docs/media/research-examples/04-History-Replay-Provenance.gif"><img src="docs/media/research-examples/04-History-Replay-Provenance.gif" alt="Opening the source passage for a relationship in the knowledge graph" width="100%"></a><br />
+        <a href="docs/media/research-examples/04-History-Replay-Provenance.gif"><strong>Trace a relationship to its source.</strong></a><br />
+        Explore links among concepts, methods and findings in the knowledge graph, then open the passages cited when a relationship was recorded.
+      </td>
+      <td width="33%" valign="top">
+        <strong>History</strong><br />
+        <a href="docs/media/research-examples/05-History-One-Shot-and-Replay.gif"><img src="docs/media/research-examples/05-History-One-Shot-and-Replay.gif" alt="A comparison of experimental conditions across papers alongside the cited table" width="100%"></a><br />
+        <a href="docs/media/research-examples/05-History-One-Shot-and-Replay.gif"><strong>Compare evidence across papers.</strong></a><br />
+        Examine premises, methods and results side by side. Citations from each paper show where findings agree and where an interpretation depends on the conditions of a particular study.
+      </td>
+      <td width="33%" valign="top">
+        <strong>History</strong><br />
+        <a href="docs/media/research-examples/06-History-Local-to-Shared-v3.gif"><img src="docs/media/research-examples/06-History-Local-to-Shared-v3.gif" alt="A theoretical foundation reclassified from Local to Shared, with the source evidence" width="100%"></a><br />
+        <a href="docs/media/research-examples/06-History-Local-to-Shared-v3.gif"><strong>Rank and reassess theoretical foundations.</strong></a><br />
+        Premises needed to reach a conclusion take priority over principles used to explain it. Within the same role, concepts with distinct, source-supported uses (<code>Shared</code>) rank first. Reassessment can change a concept's classification and rank.
       </td>
     </tr>
   </tbody>
