@@ -52,10 +52,10 @@ You can distinguish the findings a paper reports from the conclusions you can dr
 
 DocPin runs on **Apple silicon Macs and Windows x64**.
 
-**1️⃣ Register the plugin** → **2️⃣ Install and open DocPin**
+**<img src="docs/images/badges/step-register.png" width="43" height="22" alt="Step 1"> Register the plugin** → **<img src="docs/images/badges/step-launch.png" width="43" height="22" alt="Step 2"> Install and open DocPin**
 
 <details open>
-<summary>1️⃣ Register the Codex plugin</summary>
+<summary><img src="docs/images/badges/step-register.png" width="43" height="22" alt="Step 1"> Register the Codex plugin</summary>
 
 [Download the ChatGPT desktop app](https://chatgpt.com/download/) · [Install the Codex CLI](https://learn.chatgpt.com/docs/codex/cli)
 
@@ -68,7 +68,7 @@ codex plugin add docpin@docpin
 
 </details>
 
-**2️⃣ Install and open DocPin**
+**<img src="docs/images/badges/step-launch.png" width="43" height="22" alt="Step 2"> Install and open DocPin**
 
 Enter the following request in a **Codex chat** in the ChatGPT desktop app.
 

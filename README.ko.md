@@ -53,10 +53,10 @@ DocPin은 질문별 연구 계획을 수립해 탐색과 추론을 통합합니�
 
 DocPin은 **Apple Silicon Mac 또는 Windows x64**에서 설치할 수 있습니다.
 
-**1️⃣ 플러그인 등록** → **2️⃣ DocPin 설치 및 실행**
+**<img src="docs/images/badges/step-register.png" width="43" height="22" alt="1단계"> 플러그인 등록** → **<img src="docs/images/badges/step-launch.png" width="43" height="22" alt="2단계"> DocPin 설치 및 실행**
 
 <details open>
-<summary>1️⃣ Codex 플러그인 등록</summary>
+<summary><img src="docs/images/badges/step-register.png" width="43" height="22" alt="1단계"> Codex 플러그인 등록</summary>
 
 [ChatGPT 데스크톱 앱 다운로드](https://chatgpt.com/download/) · [Codex CLI 설치 안내](https://learn.chatgpt.com/docs/codex/cli)
 
@@ -69,7 +69,7 @@ codex plugin add docpin@docpin
 
 </details>
 
-**2️⃣ DocPin 설치 및 실행**
+**<img src="docs/images/badges/step-launch.png" width="43" height="22" alt="2단계"> DocPin 설치 및 실행**
 
 ChatGPT 데스크톱 앱의 **Codex 대화창**에 다음 문장을 입력합니다.
 
