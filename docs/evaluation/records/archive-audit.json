@@ -1,0 +1,53 @@
+{
+  "canonical_files_with_matching_id": 1834,
+  "cutoff_utc_day": "20261210",
+  "distinct_question_texts_across_modes": 477,
+  "matched_source_versions": 20,
+  "modes": {
+    "evidence": {
+      "all_citations_located": 217,
+      "answer_reference_pairs": 1253,
+      "answers_with_testable_quotes": 41,
+      "checkable_answers": 218,
+      "delivered_body": 779,
+      "distinct_located_records": 471,
+      "distinct_question_texts": 387,
+      "distinct_question_texts_all_located": 137,
+      "has_declared_citations": 667,
+      "has_local_citations": 667,
+      "located_reference_pairs": 1252,
+      "quote_no_verbatim_match_or_marker": 13,
+      "quote_pairs": 188,
+      "quote_record_text_empty": 48,
+      "quote_verbatim_in_cited_record": 127,
+      "reference_page_absent": 1,
+      "requests": 906,
+      "review_performed": 571,
+      "review_supported": 566,
+      "status_failed": 94,
+      "status_processed": 779,
+      "status_superseded": 33,
+      "uncheckable_generation": 449
+    },
+    "history": {
+      "all_citations_located": 25,
+      "answer_reference_pairs": 128,
+      "checkable_answers": 25,
+      "delivered_body": 114,
+      "distinct_located_records": 42,
+      "distinct_question_texts": 90,
+      "distinct_question_texts_all_located": 16,
+      "has_declared_citations": 98,
+      "has_local_citations": 98,
+      "located_reference_pairs": 128,
+      "requests": 125,
+      "review_performed": 85,
+      "review_supported": 85,
+      "status_failed": 11,
+      "status_processed": 114,
+      "uncheckable_generation": 73
+    }
+  },
+  "request_manifest_sha256": "d7c7d581e67220ae06f514678379c9536ee272bf0bfb6c11ebe3fad76367763a",
+  "source_manifest_sha256": "a124b662f0451aef680c27731149598c9d70430692e3335308246811f24a51fe"
+}
