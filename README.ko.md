@@ -1,198 +1,195 @@
-<h1 align="center"><img src="plugins/docpin/assets/docpin-brand.png" width="44" height="44" alt=""> DocPin</h1>
+# DocPin
 
-<p align="center"><strong>Codex를 위한 원문 근거 기반 PDF 연구.</strong></p>
-<p align="center">
-  <a href="#설치">설치</a> ·
-  <a href="#evidence-실행-아키텍처">아키텍처</a> ·
-  <a href="docs/INSTALL.ko.md">사용 안내</a> ·
-  <a href="https://github.com/jlee-ax/docpin/releases/tag/v0.1.44">게시된 릴리스 v0.1.44</a> ·
-  <a href="README.md">English</a>
-</p>
+DocPin은 질문별 연구 계획을 수립해 탐색과 추론을 통합합니다.<br />
+연구자는 논문이 보고한 사실과 그 사실에서 새로 도출한 결론을 구분해 살펴볼 수 있습니다.
 
-<p align="center">
+[설치](#설치) · [주요 기능](#주요-기능) · [아키텍처](#아키텍처) · [성능 평가](#성능-평가) · [FAQ](#faq) · [English](README.md) / **한국어**
+
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/research-workspace.png">
-  <source type="image/avif" srcset="docs/media/docpin-overview-1600-loop-e8d74ab2f68c.avif">
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
-  <img src="docs/images/research-workspace.png" width="800" alt="PDF 원문과 출처가 연결된 연구 답변을 보여주는 DocPin 소개">
+  <img src="docs/images/research-workspace.png" width="800" alt="PDF 원문과 근거가 연결된 답변을 보여주는 DocPin 연구 화면">
 </picture>
-</p>
 
-<sub>소개 애니메이션은 편집된 재구성으로, 실제 화면 녹화나 응답 속도 측정이 아닙니다. 정지 화면은 배포된 UI에 직접 작성한 예제 데이터를 넣어 촬영했습니다. [시각 자료 안내](docs/SCREENSHOTS.md)</sub>
+1. DocPin은 PDF 문헌 연구를 위한 에이전트로, Codex 플러그인으로 제공됩니다. 연구자의 질문을 바탕으로 연구 계획을 세우고, 원전에서 확인할 전제와 각 전제에 의존하는 유도 과제를 명시합니다. 현재 문서와 필요한 외부 원전을 조사해 전제별로 출처를 기록하고, 그 과정에서 확인한 개념과 관계를 후속 연구에 활용합니다.
+2. 별도 임베딩 모델이나 로컬 GPU 없이 **경량 언어 모델**(기본 모델 GPT‑6 Luna, [GPT‑5.5·GPT‑6 Luna 시험 기록](#성능-평가))로 논문에서 생략한 계산을 전개하고 그 결과가 성립하는 조건까지 밝힐 수 있습니다. 연구용 하네스는 작성에 쓰인 원문 근거를 고정하고, 유도의 타당성과 답변의 충분성을 독립적으로 검토합니다. 모델 실행 프레임워크로는 **Pi**를 사용해 연구자가 연결한 OpenAI 계정으로 모델을 호출하며, 모델과 역할별 추론 강도는 조정할 수 있습니다.
+3. DocPin은 작업 목적에 따라 세 가지 연구 모드를 제공합니다. **Quick**은 읽고 있는 문서와 최근 대화를 바탕으로 질문에 바로 답하고, 요청에 따라 구절을 찾거나 주석을 편집합니다. **Evidence**는 연구 질문에 필요한 전제를 원전에서 확인하고, 그 근거로 설명하거나 계산할 수 있는 범위를 제시합니다. **History**는 앞선 연구에서 축적한 개념과 관계를 지식 그래프에서 따라가며, 관련 원문을 다시 찾아 새 질문에 필요한 근거를 종합합니다.
 
-DocPin은 로컬 PDF 리더, 호스트의 Pi 에이전트 런타임, 연구 저장소로 구성된
-Codex 플러그인입니다.
+### DocPin이 돕는 연구 과정
 
-**릴리스 노트:** [0.1.44 변경 사항과 검증 범위](CHANGELOG.ko.md).
+- 문헌을 읽다 해석이 어려운 구절을 만나면 그 대목을 선택해 용어나 논증의 의미를 물을 수 있습니다.
+- 한 분야의 여러 논문을 검토할 때는 같은 개념을 저자들이 어떻게 정의하고 어떤 가정을 두는지 비교할 수 있습니다.
+- 기존 연구의 방법을 새로운 조건에 적용할 때는 어떤 결론이 여전히 성립하고 어떤 가정에 추가 검증이 필요한지 살펴볼 수 있습니다.
 
-## Evidence 실행 아키텍처
-
-Evidence는 **구조화된 연구 계획**, **유도를 구분하는 출처 귀속**, **호스트 관리형
-실행 하네스**를 결합합니다. 하네스는 질문·원문 세대·현재 답변·적용 가능한 검토 기록을
-탐색·작성·검토 역할 사이에 전달합니다.
-
-<a href="docs/images/evidence-method.svg">
-  <img src="docs/images/evidence-method.png" alt="DocPin Evidence 실행 하네스와 내부의 전제 근거 판정 알고리즘을 확대한 통합 도식">
-</a>
-
-<sub>검토된 결과의 실행 경로와 내부의 근거 사용 판정 알고리즘. [원본 SVG](docs/images/evidence-method.svg)</sub>
-
-- **연구 맥락 구성.** 계획기는 설명 목표·원문 근거 요구·유도 의존 관계를 구분합니다.
-  구조화된 문서 레코드, 원문 감사를 거친 시각 관측, 출처 권위를 검토한 외부 구절은
-  정확한 출처를 유지합니다. 작성·교정은 동일하게 고정된 근거를 사용하며, 유도를
-  평가할 때에도 미해결 원문 요구를 유지합니다.
-- **유도 기반 출처 귀속.** 답변 단위의 의미·수학 검토와 구절 단위의 인용 검토를
-  분리합니다. 승인된 구절을 유도의 전제로 재사용하려면 출처 결합이 일치하고,
-  두 검토의 의존 관계 탐색이 앞선 전제에 도달하며, 작성된 유도 단계 조건을 충족해야 합니다.
-  재사용은 전제 지원 범위와 적용 가능한 부정 판정을 보존하며, 상속된 승인으로
-  추가 재사용을 허용하지 않습니다.
-- **실행 제어.** 호스트는 역할별 맥락과 도구 권한을 설정하고 검토 기록을 해당 답변에
-  결합하며, 재시작 후에도 소진한 호출 예산을 유지합니다. 모델이 재작성한 교정본은
-  새 검토를 받아야 합니다. 준비된 결과는 전달 전에 저장하고, 재전송 시 서버에
-  저장된 답변과 일치하는지 확인합니다.
-
-이 체계가 강제하는 것은 출처 동일성·검토 적용 범위·실행 한도입니다.
-근거의 충분성과 추론의 정확성은 모델의 판단 영역입니다.
-
-[연구 과제 표현](plugins/docpin/app/extensions/evidence-obligation-graph.js) ·
-[실행 하네스](plugins/docpin/app/scripts/pi_evidence_answer.mjs) ·
-[검토·출처 귀속](plugins/docpin/app/extensions/answer-quality.js)
-
-## 연구 모드 구성
-
-| 모드 | 역할 | 결과 |
-| :--- | :--- | :--- |
-| **Quick** | 현재 문서 읽기와 주석 작업 | 구절 검색·하이라이트·채팅을 통한 메모 삽입 |
-| **Evidence** | 문서와 허용된 외부자료를 통한 질문 탐구 | 검토된 설명·유도, 확인 가능한 인용과 맥락별 후속 질문 |
-| **History** | 여러 문서에 걸쳐 축적된 연구 종합 | 원문 기반 비교·지식 관계·이론적 기반 분석 |
-
-## 모드별 구현과 보장 범위
-
-### Quick
-
-Quick은 조회한 텍스트 범위를 기준으로 문서 작업을 실행합니다. 구조 파싱과 별도로
-PDF.js 텍스트를 사용하며, 버전이 지정된 앵커로 원문·페이지·텍스트 범위를 결합합니다.
-**보장 범위:** 원문·연구 범위·PDF 지문·주석 리비전이 달라진 조회 결과는 사용 전에
-거부합니다. 구절의 의미적 관련성은 모델이 판단합니다.
-[구현](plugins/docpin/app/extensions/quick-reader.js)
-
-### Evidence
-
-주장에 연결된 인용 카드에서 원문 구절·페이지·수식과, 기록된 경우 해당 구절의 선정 이유를
-확인할 수 있습니다. Activity는 실행 이벤트를 표시하고, 후속 질문은 필요한 연구를 확장합니다.
-**보장 범위:** 검증된 인용은 실제 가져온 원문과 적용 가능한 인용 검토 기록에 연결됩니다.
-직접 사실 근거와 유도 전제의 지원 범위를 구분하며, 인용 승인을 전체 답변 승인으로
-취급하지 않습니다.
-
-<a href="docs/images/citation-preview.png">
-<picture>
-  <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/images/citation-preview-mobile-dark.png">
-  <source media="(max-width: 640px)" srcset="docs/images/citation-preview-mobile.png">
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/citation-preview-dark.png">
-  <img src="docs/images/citation-preview.png" alt="원문 구절·페이지 참조·렌더링된 수식을 제공하는 인용 미리보기">
-</picture>
-</a>
-
-### History
-
-문서 전체 분석과 승인된 Evidence 상호작용에서 별도 검토를 거친 개념·유형화된 관계를
-그래프에 축적합니다. History는 그래프로 원문을 탐색한 뒤 정확한 구절을 다시 가져와
-새로운 종합 답변을 작성합니다. **보장 범위:** 참조를 원문 세대에 결합하고 비활성 근거를
-제외하며, 문서 간 관계 주장에는 그 주장이 의존하는 각 출처의 근거를 요구합니다.
-그래프 요약은 탐색 맥락이며 인용의 권위가 되지 않습니다.
-[구현](plugins/docpin/app/extensions/history-mode.js)
-
-History의 **Theoretical foundations**는 원문에서 형식적 전제와 설명 원리를 평가합니다.
-긍정적인 의존 관계 판정에는 양 끝 개념의 근거와 별도 원문 검토가 필요합니다.
-원문이나 그래프 맥락이 바뀌면 해당 판정을 무효화합니다. 이 분석은 중심성 순위와
-구분되며 답변 생성의 제어 입력으로 사용하지 않습니다.
-[평가 정책](plugins/docpin/app/scripts/pi_history_foundations.py#L42)
-
-<a href="docs/images/research-history.png">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/research-history-dark.png">
-  <img src="docs/images/research-history.png" alt="유형화된 지식 관계·원문 참조·이론적 기반 분석을 보여주는 History 예시">
-</picture>
-</a>
-
-Library는 원문 활성화·보관을 관리합니다. Research Vault는 모델·계정 설정을 유지하면서
-연구 단위를 전환하고 내보냅니다.
 
 ## 설치
 
-**Apple Silicon macOS · Windows x64**
+DocPin은 **Apple Silicon Mac 또는 Windows x64**에서 설치할 수 있습니다.
 
-DocPin은 연구자의 컴퓨터에서 문서 분석·검색 서비스를 실행하는 Codex 플러그인입니다.
-플러그인을 지원하는 Codex 데스크톱과 Codex CLI를 준비하세요. [데스크톱 다운로드](https://chatgpt.com/download/) · [Codex CLI 설치](https://learn.chatgpt.com/docs/codex/cli)
+**① 플러그인 등록** → **② DocPin 설치 및 실행**
 
 <details>
-<summary>권장 사양과 지원 범위</summary>
+<summary>① Codex 플러그인 등록</summary>
 
-RAM 16 GiB, Docker 사용 가능 약 8 GiB, Docker 설치 후 여유 공간 10 GiB를 권장합니다.
-연구 저장 공간은 별도이며 첫 설치에는 인터넷 연결이 필요합니다.
-Windows에서는 Docker Desktop의 WSL2/Linux 컨테이너를 사용합니다.
+[ChatGPT 데스크톱 앱 다운로드](https://chatgpt.com/download/) · [Codex CLI 설치 안내](https://learn.chatgpt.com/docs/codex/cli)
 
-Intel Mac, Windows ARM, 원격 Docker와 다중 사용자 호스팅은 이번 버전의 지원 범위가
-아닙니다. 릴리스 ZIP은 플러그인 패키지이며 서명된 OS 설치 프로그램이 아닙니다.
-
-</details>
-
-아래 명령으로 DocPin 0.1.44를 등록하세요.
+Mac의 터미널 또는 Windows의 PowerShell에서 다음 명령을 차례로 실행합니다.
 
 ```sh
 codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.44
 codex plugin add docpin@docpin
 ```
 
-Codex에 **“DocPin의 setup을 실행해 주세요”**라고 한 번 요청하세요. Mac에서는 Codex 대화에서
-진행하고, Windows에서는 Codex가 안내한 폴더에서 **DocPin Setup.cmd**를 엽니다. 설치기는
-실행 중인 로컬 Docker 엔진을 재사용합니다. Docker가 없으면 설치 여부를 묻고, 승인하면
-공식 Docker Desktop 설치 프로그램을 실행합니다.
+</details>
 
-화면에 표시되는 Docker 약관과 운영체제 권한을 확인하세요. Windows에서 WSL 2를 활성화하려고
-재부팅한 경우에는 같은 Windows 계정으로 로그인하면 설치가 자동으로 이어집니다.
-문서 분석·검색 서비스가 준비되면 DocPin이 열립니다.
+**② DocPin 설치 및 실행**
 
-안내에 따라 DocPin의 Pi/OpenAI 인증을 완료합니다. Codex 로그인과는 별도입니다.
-기본 설치 경로에서는 제공자 API 키를 직접 입력할 필요가 없습니다.
-제공자의 이용 조건과 사용 한도가 적용되며 모델 크레딧은 포함되지 않습니다.
+ChatGPT 데스크톱 앱의 **Codex 대화창**에 다음 문장을 입력합니다.
 
-[설치 안내](docs/INSTALL.ko.md) · [문제 해결](docs/TROUBLESHOOTING.md)
+```text
+DocPin을 설치하고 열어 주세요.
+```
 
-현재 배포 경로는 GitHub입니다. 공식 플러그인 디렉터리 등록은 별도입니다.
+- **Mac**에서는 Codex가 설치를 시작합니다.
+- **Windows**에서는 Codex가 안내한 폴더를 파일 탐색기에서 열고 설치 파일 **DocPin Setup.cmd**를 실행합니다. 파일 탐색기가 확장자를 숨기면 **DocPin Setup**으로 표시됩니다.
 
-## 실행 구조와 데이터
+<details>
+<summary>Docker 설치 동의 및 OpenAI 계정 연결</summary>
 
-**연구 데이터는 로컬에 저장하고, 모델 추론은 외부에서 수행합니다.**
-앱은 PDF·대화·연구 기록을 보관합니다. Docker는 파서와 검색 서비스를 실행하고,
-호스트의 Pi가 선택한 OpenAI 모델에 연결합니다. 추론·검토에 필요한 질문·문서 일부·이미지는
-외부로 전달될 수 있으며 백그라운드 작업도 포함됩니다.
-외부자료 조사는 검색 제공자와 원문 사이트에 연결합니다.
-[데이터 처리와 보존](PRIVACY.md)
+- Docker가 없으면 설치 동의를 요청하며, 동의하면 **Docker Desktop** 공식 설치 프로그램이 열립니다. 화면에 표시되는 이용 약관과 권한 요청을 확인합니다. Windows에서 재부팅이 필요한 경우 설치를 시작한 계정으로 로그인하면 설치가 자동으로 재개됩니다. [Docker Desktop 공식 안내](https://docs.docker.com/desktop/)
+- DocPin 실행 후 **Sign in to Pi**가 표시되면 모델 호출에 사용할 OpenAI 계정을 연결합니다. 이 계정은 Codex 로그인과 별도로 연결합니다. [모델 실행 도구 Pi의 기능과 지원 모델](https://pi.dev/) · [OpenAI 계정 인증 안내](https://docs.pi.dev/latest/subscriptions#chatgpt-plan)
 
-플러그인 갱신과 앱 업데이트는 별개입니다. 앱 관리 시 선택한 설치 위치·포트·연구·설정·계정을
-보존합니다. 플러그인만 제거해도 실행 중인 앱이 종료되지는 않으며, 앱 코드 제거는
-연구 데이터 삭제가 아닙니다. [업데이트·제거·재설치](docs/MANAGEMENT.md)
+</details>
 
-## 검증과 지원
+[상세 설치 안내](https://github.com/jlee-ax/docpin/blob/main/docs/INSTALL.ko.md) · [문제 해결](https://github.com/jlee-ax/docpin/blob/main/docs/TROUBLESHOOTING.md)
 
-[![배포 패키지 검사](https://github.com/jlee-ax/docpin/actions/workflows/release-check.yml/badge.svg)](https://github.com/jlee-ax/docpin/actions/workflows/release-check.yml)
+<details>
+<summary>0.1.44 설치·업데이트 검증</summary>
 
-CI는 macOS·Windows·Linux의 패키지 무결성과 문서를 검사하며, 실제 앱 동작이나 모델
-품질 시험은 아닙니다. 네이티브 설치·관리와 Codex 통합 검증은
-[검증 범위](docs/VALIDATION.md)에 정리했습니다.
-독립 검토가 모든 해석·인용의 정확성을 보증하지는 않습니다.
+Docker가 없는 Apple Silicon Mac과 Windows x64 가상 머신에서 설치를 확인했습니다. Windows에서 가상화 기능을 켜기 위해 재부팅한 경우, 관리자 승인을 받은 설치 요청은 같은 사용자가 다시 로그인하자 자동으로 재개됐습니다. 두 운영체제 모두 업데이트 도중 포트 충돌로 새 버전을 시작할 수 없을 때 이전 버전으로 복구됐고, 기존 시험용 PDF·주석·답변을 다시 열 수 있었습니다. [시험 조건과 실행 기록 (영문)](docs/evaluation/installation.md)
 
-[오류 제보](https://github.com/jlee-ax/docpin/issues)에는 OS, 버전과 재현 절차를 적어주세요.
-비공개 PDF·계정 파일·토큰·연구 내보내기·전체 로그는 첨부하지 마세요.
-취약점은 [비공개로 제보](https://github.com/jlee-ax/docpin/security/advisories/new)할 수 있습니다.
+</details>
+
+## 데이터 처리
+
+| 구분 | 처리 기준 |
+| --- | --- |
+| 연구 데이터 저장 | PDF 원본, 주석, 질문과 답변, 지식 그래프는 사용자 컴퓨터의 데이터 디렉터리에 저장합니다. |
+| 모델 추론 | 답변 생성·독립 검토·백그라운드 문헌 분석에 필요한 질문, 원문 구절, 선택 영역, 페이지 이미지는 Pi를 통해 사용자가 선택한 OpenAI 모델로 전송될 수 있습니다. 전송된 자료의 보관·이용 기준은 연결된 OpenAI 계정의 서비스 정책에 따릅니다. |
+| 외부 문헌 검색 | 검색 서비스에 검색어를 전송하고, 선택한 출처에서 원문을 조회합니다. 업로드한 PDF, 문서 본문, 선택 구절은 검색 요청에서 제외합니다. |
+| 네트워크 접근 | 지원 범위는 단일 사용자 로컬 환경입니다. 앱, 문서 분석기, 검색 서비스의 포트는 인터넷에 공개하지 않아야 합니다. |
+
+[데이터 처리 정책 전문](https://github.com/jlee-ax/docpin/blob/v0.1.44/PRIVACY.md) · [보안 정책 전문](https://github.com/jlee-ax/docpin/blob/v0.1.44/SECURITY.md)
+
+플러그인 갱신 후에는 설치된 DocPin 앱도 업데이트해야 합니다. 앱을 업데이트하면 연구 데이터와 설정이 유지됩니다. 앱 코드만 제거해도 연구 데이터는 남으며, 데이터 삭제는 별도로 실행합니다.
+
+## 주요 기능
+
+DocPin은 수식에서 변수가 취할 수 있는 범위, 표의 수치가 측정된 조건, 그래프의 축이 나타내는 변수와 범례가 구분하는 집단을 원문에서 확인합니다. 검토된 인용을 열면 판단에 쓰인 구절이나 도표로 돌아갈 수 있습니다. 예를 들어 두 방법의 비용과 성공률이 보고된 실험에서는, 원문의 측정값에 새로운 비용 조건을 적용해 두 방법의 비용 대비 성능이 같아지는 지점까지 계산할 수 있습니다.
+
+한 논문에서 결론을 도출하는 데 쓰인 가정이 다른 문헌에서도 쓰인다면, 두 연구가 그 가정에 의존하는 이유를 각 원문에서 비교할 수 있습니다. DocPin은 문헌 분석에서 축적한 개념 간 관계를 따라 어떤 추론에 그 가정이 필요한지, 어떤 현상이나 결과를 설명하는 데 특정 원리가 쓰이는지 검토합니다. 이를 통해 지금까지 살펴본 연구의 핵심 개념과 그 개념에 의존하는 이론·결과를 확인할 수 있는 **이론적 기반(Theoretical foundations)**을 제시합니다.
+
+### 연구 목적별 활용 범위
+
+| 연구 모드 | 적합한 작업 | 결과를 활용할 때 확인할 점 |
+| --- | --- | --- |
+| **Quick** | 현재 PDF를 읽으며 개념을 바로 확인하거나, 관련 구절을 찾아 밑줄과 메모를 정리할 때 | 그 해석을 연구의 전제로 쓰려면 **Evidence**에서 원문 근거와 추론에 대한 독립 검토를 받으세요. |
+| **Evidence** | 여러 근거를 결합해 결론을 유도하거나, 조건을 바꿔도 같은 결과가 성립하는지 검토할 때 | 결과를 인용할 때는 원문에서 확인한 사실과 추가 가정이나 계산으로 도출한 결론을 구분하세요. |
+| **History** | 앞선 연구에서 다룬 개념을 따라 관련 문헌을 다시 찾거나, 같은 가정이 연구마다 어떻게 쓰였는지 비교할 때 | 지식 그래프의 연결은 관련 원문을 찾는 단서입니다. 연구 간 공통점과 차이는 각 문헌의 인용 구절을 대조해 판단하세요. |
+
+### 문헌 연구 사례
+
+| 연구 모드 | 기능 | 사용 화면 |
+| --- | --- | --- |
+| Quick | **문서 질의응답과 주석 편집**<br />현재 문서와 최근 대화를 바탕으로 답을 얻고 관련 구절로 이동할 수 있습니다. 밑줄과 메모는 직접 편집하거나 에이전트에게 추가·수정을 요청할 수 있습니다. | [<img src="docs/media/research-examples/01-Quick-Reading-Notes-Shorter-Transitions.gif" alt="원문 검색 결과와 선택한 구절에 저장한 메모" width="330">](docs/media/research-examples/01-Quick-Reading-Notes-Shorter-Transitions.gif) |
+| Evidence | **원문 근거를 결합한 결과 유도**<br />원문에서 확인한 전제와 연구자가 추가한 가정을 구분해 새로운 조건에서의 결론을 유도합니다. 정량적 결과는 수식·측정값부터 중간 계산까지 확인할 수 있습니다. | [<img src="docs/media/research-examples/02-Evidence-Simulator-Follow-Up.gif" alt="실험값에서 도출한 임계값과 계산 근거" width="330">](docs/media/research-examples/02-Evidence-Simulator-Follow-Up.gif) |
+| Evidence | **결론의 성립 조건과 적용 범위 검토**<br />결론을 유도할 때 사용한 가정을 원문과 대조해, 어느 조건에서 같은 결론이 성립하는지 검토합니다. PDF 영역을 지정해 수식·도표를 조사하고, 제안된 후속 질문으로 남은 쟁점을 이어갈 수 있습니다. | [<img src="docs/media/research-examples/03-Evidence-Neal-Positivity.gif" alt="PDF의 수식 선택 영역과 성립 조건에 관한 답변 및 추천 질문" width="330">](docs/media/research-examples/03-Evidence-Neal-Positivity.gif) |
+| History | **개념과 관계의 출처 추적**<br />지식 그래프에서 개념·방법·결과 사이의 관계를 탐색하고, 각 관계를 기록할 때 인용한 원문 구절을 확인할 수 있습니다. | [<img src="docs/media/research-examples/04-History-Replay-Provenance.gif" alt="지식 그래프의 개념 관계와 근거가 된 원문 구절" width="330">](docs/media/research-examples/04-History-Replay-Provenance.gif) |
+| History | **문헌 간 근거 비교와 종합**<br />여러 문헌의 전제·방법·결과를 비교해, 여러 연구 결과에서 일관되게 도출되는 결론과 특정 연구 조건에 한정되는 해석을 구분합니다. 각 판단에 사용한 구절을 문헌별로 인용합니다. | [<img src="docs/media/research-examples/05-History-One-Shot-and-Replay.gif" alt="여러 문헌의 실험 조건을 대조한 답변과 인용된 실험표" width="330">](docs/media/research-examples/05-History-One-Shot-and-Replay.gif) |
+| History | **이론적 기반의 순위와 재평가**<br />결론에 필요한 전제를 설명 원리보다 먼저 제시합니다. 같은 역할에서는 서로 다른 쓰임이 확인된 항목(`Shared`)을 우선하며, 원문 근거를 재검토하면 기존 판정과 순위가 달라질 수 있습니다. | [<img src="docs/media/research-examples/06-History-Local-to-Shared-v3.gif" alt="이론적 기반 순위표의 Local·Shared 판정과 원문 근거" width="330">](docs/media/research-examples/06-History-Local-to-Shared-v3.gif) |
+
+## 아키텍처
+
+### 원문 인용의 범위와 유도의 타당성
+
+논문에 보고된 인원수로 새로운 비율을 계산하면, 인원수의 출처와 비율을 산출한 논리는 각각 검토해야 합니다. 원문에서 인원수를 정확히 옮겼더라도 분모를 잘못 정하면 비율은 달라집니다. Evidence는 각 유도에 필요한 전제를 연구 계획에 명시합니다. 일부 전제를 확인할 수 없으면 그 한계를 기록하고, 확보한 전제만으로 도출할 수 있는 결론은 별도로 평가합니다.
+
+[![Evidence 실행 경로와 같은 답변 안에서 전제의 인용을 재사용하는 조건](docs/images/evidence-method.png)](docs/images/evidence-method.svg)
+
+*그림 1. 위쪽은 원문 조사에서 답변 작성과 독립 검토에 이르는 경로입니다. 아래쪽은 위쪽의 인용 판정 중, 앞선 전제에 붙은 인용을 후속 유도에도 사용할 수 있는 조건을 확대한 것입니다.*
+
+모델 호출과 세션 실행은 **Pi**가 맡습니다. **DocPin**은 역할별로 입력과 도구 권한을 정하고, 작성에 사용한 원문과 버전을 고정합니다. 의미 검토에서는 답변이 원문의 뜻과 질문의 요구를 충실히 반영하는지, 수학·과학 검토에서는 답변에 명시된 조건과 중간 단계로 결론을 도출할 수 있는지를 독립적으로 평가합니다. 검토 기록은 본문과 검토 입력의 해시(SHA-256)에 연결됩니다. 모델이 답변을 고치면 같은 원문으로 수정본을 다시 검토합니다.
+
+한 답변 안에서 앞선 전제의 인용을 후속 결론에 다시 표시하려면, 구절 단위의 인용 검토에서 해당 원문을 **그 전제의 출처**로 확인해야 합니다. DocPin은 의미 검토와 수학·과학 검토가 기록한 의존 관계가 같은 전제로 이어지는지, 검토한 유도 단계가 답변의 어느 문장에 해당하는지 대조합니다. 따라서 계산 결과 옆의 인용은 계산에 쓴 전제의 출처를 가리킵니다. 출처와 검토 대상의 일치는 코드가 검사하고, 그 전제에서 결론을 도출할 수 있는지는 모델이 판단합니다.
+
+- **Quick.** 현재 문서와 최근 대화로 직접 답하며, 추가 문맥이 필요할 때 PDF의 페이지 텍스트를 조회합니다. 주석을 편집할 때는 문서에서 확인한 텍스트 범위나 주석 식별자를 사용하고, 변경 전에 문서와 주석 버전을 대조합니다. Quick 답변은 Evidence의 독립 검토를 거치지 않습니다.
+
+### 답변의 보존과 후속 연구
+
+DocPin은 서버에 보내기 전에 답변과 검토 기록을 보존합니다. 중단된 작업을 재개할 때는 요청·원문 버전·실행 설정이 일치하는지 확인합니다. 전송 확인만 누락된 경우에는 보존한 답변을 다시 보내고, 서버가 돌려준 요청 식별자와 상태, 저장된 본문을 대조합니다. 연구자는 지식 그래프 갱신을 기다리지 않고 서버가 수락한 답변을 읽을 수 있습니다.
+
+[![답변을 저장한 뒤 전송 확인과 조건부 지식 등록이 분기하는 과정](docs/images/evidence-execution-continuity.png)](docs/images/evidence-execution-continuity.svg)
+
+*그림 2. 서버는 답변을 저장할 때 후속 분석 대상인 경우에만 등록 정보를 함께 기록합니다. 이후 지식 축적 작업이 지연되거나 실패해도 저장된 답변은 유지됩니다.*
+
+- **History.** 질문과 독립적으로 각 PDF에서 개념과 관계를 추출합니다. 해당 문서 버전의 분석이 끝나면 검토된 Evidence 답변의 인용 구절을 분석해 그래프를 보완합니다.
+  - **후보 선정.** SQLite에서 현재 버전의 원문 참조가 있는 활성 문헌과 노드를 조회합니다. 모델은 개념명·별칭·요약을 비교해 대상 문헌을 좁히고, 개념의 동일성이나 사용·확장 등의 관계를 검토할 노드 쌍을 선별합니다.
+  - **관계 판정.** 양쪽 문헌의 해당 버전에서 원문을 다시 조회해 개념의 동일성 또는 관계의 유형과 방향을 판정합니다. 독립 검토에서 승인된 동일 개념은 병합하고 관계는 유향 간선으로 기록합니다. SQLite에는 양쪽 문서 ID·분석 버전·원문 항목 ID를 함께 저장합니다.
+  - **질문별 탐색.** 개념명·별칭·요약의 부분 일치로 출발 노드를 찾습니다. 확장 탐색은 출발 노드를 먼저 제시하고, 4홉 이내의 다른 노드를 Personalized PageRank 점수순으로 정렬합니다. **이론적 기반**으로 선정된 개념도 새 답변에 쓰려면 해당 요청에서 관련 원문을 다시 조회해야 하며, 문헌 간 비교는 양쪽 원문으로 독립 검토합니다.
+
+  > <sub>검색어와 일치하는 표현을 찾아 인접 개념으로 탐색을 확장하므로, 같은 주제를 다른 용어로 다룬 문헌은 탐색 범위 안에 연결 경로가 없으면 검색 결과에서 누락될 수 있습니다.</sub>
+
+[연구 계획과 전제 의존 관계](https://github.com/jlee-ax/docpin/blob/v0.1.44/plugins/docpin/app/extensions/evidence-obligation-graph.js) · [Evidence 실행](https://github.com/jlee-ax/docpin/blob/v0.1.44/plugins/docpin/app/scripts/pi_evidence_answer.mjs) · [검토와 인용 판정](https://github.com/jlee-ax/docpin/blob/v0.1.44/plugins/docpin/app/extensions/answer-quality.js) · [Quick 문서 조회](https://github.com/jlee-ax/docpin/blob/v0.1.44/plugins/docpin/app/extensions/quick-reader.js) · [History 원문 탐색](https://github.com/jlee-ax/docpin/blob/v0.1.44/plugins/docpin/app/extensions/history-mode.js)
+
+## 성능 평가
+
+Evidence와 History의 운영 기록 1,031건(서로 다른 질문 문구 477개) 가운데, 답변 작성에 사용된 문서 버전과 인용을 대조할 수 있는 답변은 243건입니다. 그중 **99.6%(242건)**에서 모든 문서 인용을 원문 구절과 페이지까지 추적할 수 있었습니다.
+
+이 242건에서 서로 다른 질문 36개를 골라 인용을 하나씩 해당 진술과 대조했습니다. 원문 **13곳(36.1%)**은 답변의 진술을 직접 뒷받침했고, **20곳(55.6%)**은 계산에 쓰인 값이나 추론에 필요한 전제를 제공했습니다. 같은 표본에서 수치 결과를 재계산한 5건 중 4건은 답변의 값과 일치했습니다. [평가 범위와 개별 판정 (영문)](docs/evaluation/citation-audit.md)
+
+아래 두 사례는 논문이 생략한 계산을 유도한 답변과, 같은 가정 아래 두 연구에서 각각 어디까지 인과 방향을 식별할 수 있는지 비교한 답변입니다.
+
+| Evidence · 주기 도중에 멈춰도 평균 손실 차이가 남는가? | History · 두 연구에서 인과 방향을 어디까지 식별할 수 있는가? |
+| :--- | :--- |
+| [![① 논문의 세 단계 손실 하한, ② 답변의 잔여 한두 단계 계산, ③ C=2에서의 판정 한계](docs/evaluation/images/evidence-focus.png)](docs/evaluation/images/evidence-focus.png) | [![History에 표시된 Neal의 원문 구절(①), Runge의 식별 결과(②), Neal의 식별 한계(③)](docs/evaluation/images/history-focus.png)](docs/evaluation/images/history-focus.png) |
+| **① 원문의 하한** 한 주기(세 단계) 동안 Adam과 최선의 고정 선택 간 누적 손실 차이는 2C−4 이상입니다. C는 첫 단계의 손실 계수입니다. | **① 공통 전제** 두 문헌 모두 인과 Markov 조건과 충실성 가정 아래 관측된 독립성으로 인과 구조를 추론합니다. |
+| **② 답변이 유도한 값** 마지막에 한 단계가 남으면 손실 차이는 2C, 두 단계가 남으면 2C−2보다 큽니다. 두 결과 모두 검산과 일치합니다. | **② Runge의 식별 결과** 재실행 답변은 숨은 교란이 없다는 전제에서 독립성과 시간 순서로 양 끝 변수의 직접 연결을 배제하고, 두 화살표가 가운데로 모이는 구조를 식별했습니다. [Box 2 원문과 답변](docs/evaluation/images/runge-focus.png) |
+| **③ 결론의 범위** C>2이면 장기 평균 손실 차이의 하한은 양수입니다. C=2에서는 이 하한만으로 수렴 여부를 정할 수 없습니다. | **③ Neal의 식별 한계** 사슬 구조와 공통 원인 구조는 같은 조건부 독립성을 보이므로 그 정보만으로 둘을 구별할 수 없다는 답변이 그림 11.2와 일치합니다. |
+| [증명 발췌본(10·11쪽) 재실행과 검산 (영문)](docs/evaluation/research-cases.md#evidence) · [전체 화면](docs/evaluation/images/evidence.png) | [두 문헌의 원문 대조와 재실행 (영문)](docs/evaluation/research-cases.md#history) · [전체 화면](docs/evaluation/images/history.png) |
+
+> <sub>두 사례는 DocPin 0.1.43과 GPT‑6 Luna에서 실행했습니다. [실행 환경 (영문)](docs/evaluation/research-cases.md#run-conditions) · [사례별 판정 근거 (영문)](docs/evaluation/research-cases.md#assessment-criteria) · [GPT‑5.5 작성·검토 시간 측정 (영문)](docs/evaluation/writing-time.md)</sub>
+
+## FAQ
+
+Ⓠ **기존 OpenAI 계정으로 사용할 수 있나요? API 키도 필요한가요?**<br />
+Ⓐ Codex 모델을 이용할 수 있는 OpenAI 계정을 Pi에 연결하면 별도 API 키 없이 사용할 수 있습니다. 모델 사용량에는 연결한 계정의 한도가 적용되며, 사용할 모델은 **Model settings**에서 선택하고 연결을 확인할 수 있습니다.
+
+Ⓠ **첫 PDF를 열었는데 Quick만 보입니다. Evidence와 History는 언제 사용할 수 있나요?**<br />
+Ⓐ Evidence는 PDF의 본문과 도표 분석이 끝나면 사용할 수 있습니다. History는 현재 연구에서 추출한 개념과 관계가 독립 검토를 거쳐 지식 그래프에 등록되면 열립니다.
+
+Ⓠ **주제가 다른 연구의 문헌과 지식 그래프를 따로 관리할 수 있나요?**<br />
+Ⓐ **Research Vault → New research**를 선택하면 현재 연구를 보존하고 빈 연구 공간을 엽니다. 이전 연구를 다시 열면 그때의 문헌과 지식 그래프에서 작업을 이어갈 수 있습니다.
+
+Ⓠ **다른 컴퓨터에서 같은 계정으로 로그인하면 연구 기록도 이어지나요?**<br />
+Ⓐ 연구 기록은 기기에 저장됩니다. **Research Vault**에서 연구를 `.docpin` 파일로 내보내고 다른 컴퓨터의 DocPin에서 **Import**로 가져오세요. 모델을 사용하려면 그 컴퓨터에서도 계정을 연결해야 합니다.
 
 ## 이용 조건
 
-DocPin은 **오픈소스가 아닌 소스 공개 방식**입니다. 개인·연구·조직 내부 사용과 내부 수정을
-허용합니다. GitHub 내 보기·포크 등 [이용 조건](LICENSE)에 명시된 예외를 제외한 외부
-재배포·재판매·제삼자 대상 호스팅은 별도 허락이 필요합니다.
-제삼자 구성요소에는 각각의 [라이선스와 고지](THIRD_PARTY_NOTICES.md)가 적용됩니다.
+DocPin의 [**Source-Available License 1.0**](https://github.com/jlee-ax/docpin/blob/v0.1.44/LICENSE)은 개인·연구·조직 내부 목적의 사용과 비공개 수정을 허용합니다. 이용 조건에 명시된 예외를 제외하면 외부 재배포·판매·제삼자 대상 호스팅에는 저작권자의 별도 서면 허락이 필요합니다.
 
-[릴리스](https://github.com/jlee-ax/docpin/releases) · [변경 이력](CHANGELOG.md) · [보안 정책](SECURITY.md)
+### 주요 외부 구성 요소
+
+DocPin에 포함되거나 설치 중 내려받는 소프트웨어에는 각 프로젝트의 라이선스가 적용됩니다.
+
+| 구성 요소 | DocPin에서의 용도 | 배포 방식 |
+| --- | --- | --- |
+| PDF.js | 브라우저에서 PDF 원문 표시 | 플러그인에 포함 |
+| KaTeX | 답변에 포함된 수식 표시 | 플러그인에 포함 |
+| Pi | 연결된 OpenAI 계정으로 언어 모델 호출 | 설치 시 npm 패키지 다운로드 |
+| Docling Serve | PDF의 본문·표 등 문서 구조 추출 | 설치 시 컨테이너 이미지 다운로드 |
+| SearXNG | 외부 문헌과 자료 검색 | 설치 시 컨테이너 이미지 다운로드 |
+
+[외부 구성 요소 전체 목록 및 라이선스 고지](https://github.com/jlee-ax/docpin/blob/v0.1.44/THIRD_PARTY_NOTICES.md)
+
+[릴리스](https://github.com/jlee-ax/docpin/releases) · [변경 이력](CHANGELOG.ko.md) · [오류 제보](https://github.com/jlee-ax/docpin/issues) · [보안 정책](https://github.com/jlee-ax/docpin/blob/v0.1.44/SECURITY.md)

@@ -3,7 +3,7 @@
 DocPin builds a research plan around your question and uses it to guide the search for evidence and the reasoning that follows.<br />
 You can distinguish the findings a paper reports from the conclusions you can draw from its evidence.
 
-[Installation](#installation) · [Features](#features) · [Architecture](#architecture) · [Evaluation](#evaluation) · [FAQ](#faq) · [한국어](README.ko.md)
+[Installation](#installation) · [Features](#features) · [Architecture](#architecture) · [Evaluation](#evaluation) · [FAQ](#faq) · **English** / [한국어](README.ko.md)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
