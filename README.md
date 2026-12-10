@@ -195,7 +195,7 @@ When two papers rely on the same assumption, you can compare what each paper use
 
 ### What a citation supports and how a derivation is checked
 
-Suppose you use participant counts from a paper to calculate a new proportion. You can copy every count correctly and still get the wrong result by choosing the wrong denominator. Evidence records the premises each deduction requires. If some premises cannot be established, it records that limitation and separately evaluates what follows from the evidence available.
+<img src="docs/images/badges/mode-evidence.png" width="20" height="20" align="middle" alt="">&nbsp;<strong>Evidence</strong> records the premises each deduction requires. Suppose you use participant counts from a paper to calculate a new proportion. You can copy every count correctly and still get the wrong result by choosing the wrong denominator. If some premises cannot be established, DocPin records that limitation and separately evaluates what follows from the evidence available.
 
 [![Evidence workflow and the conditions for citing an earlier premise in a later deduction](docs/images/evidence-method.png)](docs/images/evidence-method.svg)
 
@@ -205,7 +205,7 @@ Suppose you use participant counts from a paper to calculate a new proportion. Y
 
 A citation can carry forward to a later conclusion only if passage-level review has established that the passage supports **the premise being reused**. DocPin checks whether the semantic and mathematical reviews trace the deduction back to the same premise and which part of the written answer contains the reviewed steps. A citation next to a calculated result can therefore identify the source of its inputs. Code verifies the source and answer bindings. The model judges the validity of the inference.
 
-- **Quick.** Quick answers directly from the current document and recent conversation, retrieving page text when more context is needed. Annotation edits refer to a verified text span or annotation ID and check the document and annotation versions before applying changes. Quick answers do not undergo the independent Evidence review.
+- <img src="docs/images/badges/mode-quick.png" width="20" height="20" align="middle" alt="">&nbsp;<strong>Quick.</strong> Quick answers directly from the current document and recent conversation, retrieving page text when more context is needed. Annotation edits refer to a verified text span or annotation ID and check the document and annotation versions before applying changes. Quick answers do not undergo the independent Evidence review.
 
 ### Preserving an answer and reusing its evidence
 
@@ -215,7 +215,7 @@ DocPin saves the answer and its review record before sending them to the server.
 
 *Figure 2. When the server saves an answer eligible for further analysis, it also records that work for later processing. A delay or failure in graph enrichment leaves the saved answer intact.*
 
-- **History.** History extracts concepts and relationships from each PDF independently of individual questions. Once analysis of that document version is complete, passages cited in reviewed Evidence answers can enrich the graph.
+- <img src="docs/images/badges/mode-history.png" width="20" height="20" align="middle" alt="">&nbsp;<strong>History.</strong> History extracts concepts and relationships from each PDF independently of individual questions. Once analysis of that document version is complete, passages cited in reviewed Evidence answers can enrich the graph.
   - **Candidate selection.** DocPin queries SQLite for active documents and nodes with references to the current source versions. The model compares concept names, aliases and summaries to narrow the set of papers and select node pairs to examine for equivalence or a relationship such as use or extension.
   - **Relationship assessment.** DocPin retrieves the relevant passages from both document versions to determine whether the nodes represent the same concept or have a relationship with a specific type and direction. Following independent review, equivalent nodes are merged and accepted relationships are recorded as directed edges. SQLite stores the document ID, analysis version and source item ID for each side.
   - **Retrieval for a new question.** Substring matches against concept names, aliases and summaries identify starting nodes. Graph expansion returns those nodes first, followed by other nodes within four hops, ranked by personalized PageRank. Even a concept listed under **Theoretical foundations** must be traced to source material retrieved for the current request. Cross-paper comparisons undergo independent review against the sources on both sides.
