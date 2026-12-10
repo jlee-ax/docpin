@@ -64,10 +64,10 @@
 <path d="M45 910H1675V1094H45Z M45 1014H1675" fill="none" stroke="#A5B3BC" stroke-width="1.4"/>
 <text id="parallel-label" x="60" y="936" fill="#26323A" font-weight="600" text-anchor="start" filter="url(#label-backing)">par</text>
 <text id="parallel-meaning" x="130" y="936" fill="#26323A" font-weight="400" text-anchor="start" filter="url(#label-backing)">Independent after server acceptance</text>
-<text id="acknowledgment-label-0" x="357.5" y="969" fill="#26323A" font-weight="400" text-anchor="middle" filter="url(#label-backing)"><tspan fill="#176E60" font-weight="600">Stored-body</tspan> acknowledgment</text>
+<text id="acknowledgment-label-0" x="357.5" y="969" fill="#26323A" font-weight="400" style="font-size:20px" text-anchor="middle" filter="url(#label-backing)">Server confirms the <tspan fill="#176E60" font-weight="600">stored answer</tspan></text>
 <path id="acknowledgment" data-edge="true" d="M190 985H525" fill="none" stroke="#176E60" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-writing)"/>
 <text id="match-and-retire" x="555" y="992" fill="#26323A" font-weight="400" text-anchor="start" filter="url(#label-backing)">Match receipt; <tspan fill="#176E60" font-weight="600">retire outbox</tspan></text>
-<text id="conditional-dispatch-label-0" x="860" y="1056" fill="#26323A" font-weight="400" text-anchor="middle" filter="url(#label-backing)">Revalidate <tspan fill="#926326" font-weight="600">eligibility</tspan>; enqueue exact <tspan fill="#926326" font-weight="600">local citations</tspan></text>
+<text id="conditional-dispatch-label-0" x="860" y="1056" fill="#26323A" font-weight="400" text-anchor="middle" filter="url(#label-backing)">Recheck <tspan fill="#926326" font-weight="600">eligibility</tspan> and queue the <tspan fill="#926326" font-weight="600">local citation IDs</tspan></text>
 <path id="conditional-dispatch" data-edge="true" d="M190 1072H1530" fill="none" stroke="#926326" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-reuse)"/>
 <path id="history-review" data-edge="true" d="M1530 1094V1126" fill="none" stroke="#745188" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-review)"/>
 <rect id="enrichment-contract" x="1025" y="1126" width="650" height="136" rx="3" fill="url(#note-plane)" stroke="#B9C5CD" stroke-width="1.3"/>

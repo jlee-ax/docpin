@@ -13,8 +13,8 @@
 
 <p align="center"><strong>English</strong> · <a href="README.ko.md" lang="ko">한국어</a></p>
 
-DocPin builds a research plan around your question and uses it to guide the search for evidence and the reasoning that follows.<br />
-You can distinguish the findings a paper reports from the conclusions you can draw from its evidence.
+DocPin builds a research plan for each question, starting with the evidence it needs from the literature.<br />
+Its answers distinguish what the authors report from what DocPin infers.
 
 <h3 align="center">Contents</h3>
 
@@ -38,9 +38,9 @@ You can distinguish the findings a paper reports from the conclusions you can dr
 
 <sub>[Open the overview animation (58 s)](docs/media/docpin-overview-1600-loop-e8d74ab2f68c.avif?raw=1) · [How the overview was made](docs/SCREENSHOTS.md#animated-overview)</sub>
 
-1. DocPin is a research agent for analyzing papers in PDF format. It runs as a Codex plugin. For each question, it identifies the premises to establish and the deductions that depend on them. It traces each premise to the current document or, when needed, to an external source. Concepts and relationships identified along the way can inform subsequent research.
-2. With a **lightweight language model**, DocPin can work through calculations a paper omits and identify the conditions under which a result holds. It requires no separate embedding model or local GPU. The research harness keeps the source material fixed while the answer is drafted and independently reviewed. The review assesses both the reasoning and whether the answer addresses the question in full. **Pi**, the model runtime, calls the selected model through your linked OpenAI account. The default is GPT‑6 Luna. You can change the model and set reasoning effort separately for each role. [GPT‑5.5 and GPT‑6 Luna evaluation records](#evaluation)
-3. **Quick** answers questions about the document you are reading, locates passages and edits annotations on request. **Evidence** investigates the premises of a research question and establishes what they allow you to explain or calculate. **History** follows concepts and relationships from earlier work to find the original sources and bring their evidence to bear on a new question.
+1. DocPin is a Codex plugin for research with PDF documents. For each question, the agent identifies the premises a conclusion depends on and looks for evidence in the current document or, when needed, in external sources. Concepts and relationships established in this work can guide later research.
+2. With a **lightweight language model**, DocPin can work through calculations a paper omits and identify the conditions under which a result holds. It requires no separate embedding model or local GPU. DocPin’s research harness keeps the source material fixed during drafting and review. In a separate review, the model checks whether the evidence supports the reasoning and how fully the answer addresses the question. DocPin uses **Pi**, its model runtime, to access the model you select through your linked OpenAI account. New installations default to GPT‑6 Luna. You can change the model and adjust reasoning effort for each role. [GPT‑5.5 and GPT‑6 Luna evaluation records](#evaluation)
+3. **Quick** answers questions about the document you are reading, locates passages and edits annotations on request. **Evidence** checks the premises needed to answer your question against the original sources, then works out what follows from those premises. **History** uses concepts and relationships from earlier work to find relevant papers and consults the original passages for each new question.
 
 ### What you can use DocPin for
 
@@ -50,7 +50,7 @@ You can distinguish the findings a paper reports from the conclusions you can dr
 
 ## Installation
 
-DocPin runs on **Apple silicon Macs and Windows x64**.
+DocPin runs on **Macs with Apple silicon and x64 Windows PCs**.
 
 **<img src="docs/images/badges/step-register.png" width="43" height="22" alt="Step 1"> Register the plugin** → **<img src="docs/images/badges/step-launch.png" width="43" height="22" alt="Step 2"> Install and open DocPin**
 
@@ -70,19 +70,19 @@ codex plugin add docpin@docpin
 
 **<img src="docs/images/badges/step-launch.png" width="43" height="22" alt="Step 2"> Install and open DocPin**
 
-Enter the following request in a **Codex chat** in the ChatGPT desktop app.
+In the ChatGPT desktop app, open a **Codex chat** and enter the following request.
 
 ```text
 Install DocPin and open it.
 ```
 
 - **Mac.** Codex starts the installation.
-- **Windows.** Open the folder Codex shows you in File Explorer and double-click **DocPin Setup.cmd**. If File Explorer hides file extensions, the file appears as **DocPin Setup**.
+- **Windows.** In File Explorer, open the folder indicated by Codex. Double-click **DocPin Setup.cmd**. If file extensions are hidden, look for **DocPin Setup**.
 
 <details open>
 <summary>Docker Desktop and your OpenAI account</summary>
 
-- If Docker is missing, setup asks for permission to install it and opens the official **Docker Desktop** installer. Review the terms and operating system permission prompts. If Windows needs to restart, setup resumes when you sign back in with the same Windows account. [Docker Desktop documentation](https://docs.docker.com/desktop/)
+- If Docker is missing, DocPin asks for your permission before opening the official **Docker Desktop** installer. Review Docker’s terms and respond to any system permission prompts. If Windows needs to restart during setup, sign back in to the same Windows account. Setup resumes automatically. [Docker Desktop documentation](https://docs.docker.com/desktop/)
 - If DocPin displays **Sign in to Pi**, connect the OpenAI account you want to use for model calls. This authorization is separate from your Codex sign-in. [About Pi](https://pi.dev/) · [Pi's guide to OpenAI account authorization](https://docs.pi.dev/latest/subscriptions#chatgpt-plan)
 
 </details>
@@ -92,7 +92,7 @@ Install DocPin and open it.
 <details open>
 <summary>Installation and update checks for 0.1.44</summary>
 
-DocPin was installed on an Apple silicon Mac and a Windows x64 virtual machine, both initially without Docker. In the Windows test that required a restart to enable virtualization, setup resumed when the same user signed back in after administrator approval. On both systems, a port conflict that prevented the new version from starting triggered a rollback. The existing test PDFs, annotations and answers could be reopened. [Test conditions and results](docs/evaluation/installation.md)
+The installation tests used a Mac with Apple silicon and an x64 Windows virtual machine. Neither had Docker installed. In the Windows test that required a restart, an administrator approved the change to enable virtualization. Setup resumed when the same user signed back in. On both platforms, a port conflict during the update triggered a rollback to 0.1.43. Once the port was free, the test PDFs, annotations and answers could be reopened. [Test conditions and results](docs/evaluation/installation.md)
 
 </details>
 
@@ -101,19 +101,19 @@ DocPin was installed on an Apple silicon Mac and a Windows x64 virtual machine, 
 | Operation | How DocPin handles the data |
 | --- | --- |
 | Research storage | The original PDFs, annotations, questions, answers and knowledge graph are stored in the local data directory. |
-| Model inference | Drafting, independent review and background document analysis may send questions, passages, selections and page images to your selected OpenAI model through Pi. The service policies for your linked account govern retention and use of the material sent. |
+| Model inference | During drafting, independent review or background analysis, DocPin may send questions, document passages, selected content and page images to your chosen OpenAI model through Pi. The policies for your linked account govern how the material is used and retained. |
 | External literature search | DocPin sends search terms to search providers and retrieves documents from selected sites. Uploaded PDFs, document body text and selected passages are excluded from search requests. |
-| Network access | DocPin supports a single user on a local machine. Keep the application, document parser and search service ports off the public internet. |
+| Network access | DocPin is designed for one user on a local machine. Do not expose the app, parser or search service ports to the public internet. |
 
 [Data flows and privacy](PRIVACY.md) · [Security policy](SECURITY.md)
 
-After updating the plugin, update the installed DocPin app as well. Application updates preserve your research and settings. Removing the application leaves your research data on disk. Erasing it is a separate operation.
+After updating the plugin, update the installed DocPin app as well. Application updates preserve your research and settings. Uninstalling DocPin leaves your research data on disk. You can erase that data separately.
 
 ## Features
 
-When answering a question, DocPin can check the domain of a variable in an equation, the conditions under which a table entry was measured, or the variables and groups represented by a plot's axes and legend. Open a reviewed citation to inspect the passage or figure used in the answer. For example, if a paper reports costs and success rates for two methods, you can supply a different cost assumption and ask where the methods become equally cost-effective.
+DocPin can check a variable’s domain in an equation, the conditions under which a value in a table was measured, or what the axes and legend of a plot represent. Open a reviewed citation to inspect the passage or figure used in the answer. If a paper reports costs and success rates for two methods, you can change a cost assumption and ask DocPin to calculate the break-even point.
 
-When two papers rely on the same assumption, you can compare what each paper uses it to establish. DocPin examines relationships across the literature you have studied to identify which inferences require a given premise and which results a principle helps explain. The **Theoretical foundations** view brings these central concepts together with the theories and findings that depend on them.
+When two papers rely on the same assumption, you can compare what each paper uses it to establish. DocPin tracks these relationships across the literature you have studied. The **Theoretical foundations** view shows which premises a study’s conclusions depend on and which principles help explain its findings.
 
 ### Choosing a research mode
 
@@ -128,8 +128,8 @@ When two papers rely on the same assumption, you can compare what each paper use
   <tbody>
     <tr>
       <td><img src="docs/images/badges/mode-quick.png" width="22" height="22" align="middle" alt="">&nbsp;<strong>Quick</strong></td>
-      <td>Clarify a concept as you read, locate a passage, or organize underlines and notes.</td>
-      <td>If you plan to use an interpretation as a premise, use <strong>Evidence</strong> to have its source and reasoning independently reviewed.</td>
+      <td>Clarify a concept, find a passage, or underline text and edit notes as you read.</td>
+      <td>Before using an interpretation as a premise, switch to <strong>Evidence</strong> to check it against the source and have the reasoning independently reviewed.</td>
     </tr>
     <tr>
       <td><img src="docs/images/badges/mode-evidence.png" width="22" height="22" align="middle" alt="">&nbsp;<strong>Evidence</strong></td>
@@ -139,7 +139,7 @@ When two papers rely on the same assumption, you can compare what each paper use
     <tr>
       <td><img src="docs/images/badges/mode-history.png" width="22" height="22" align="middle" alt="">&nbsp;<strong>History</strong></td>
       <td>Revisit related papers through concepts from earlier work, or compare the role of an assumption across studies.</td>
-      <td>Graph connections help locate relevant sources. Check each paper's cited passages when assessing similarities and differences.</td>
+      <td>Graph connections help locate relevant sources. Follow the citations in the answer to see what each paper says about the comparison.</td>
     </tr>
   </tbody>
 </table>
@@ -153,19 +153,19 @@ When two papers rely on the same assumption, you can compare what each paper use
         <strong>Quick</strong><br />
         <a href="docs/media/research-examples/01-Quick-Reading-Notes-Shorter-Transitions.gif"><img src="docs/media/research-examples/01-Quick-Reading-Notes-Shorter-Transitions.gif" alt="Locating a passage and saving a note on the selected text" width="100%"></a><br />
         <a href="docs/media/research-examples/01-Quick-Reading-Notes-Shorter-Transitions.gif"><img src="docs/images/badges/mode-quick.png" width="19" height="19" align="middle" alt="">&nbsp;<strong>Ask about a document and edit annotations.</strong></a><br />
-        Answers draw on the current document and recent conversation. Jump to a relevant passage, then add or edit underlines and notes yourself or ask the agent to do it.
+        Answers draw on the current document and recent conversation. Jump to a relevant passage. You can underline it or edit a note directly, or ask Quick to make the change.
       </td>
       <td width="33%" valign="top">
         <strong>Evidence</strong><br />
         <a href="docs/media/research-examples/02-Evidence-Simulator-Follow-Up.gif"><img src="docs/media/research-examples/02-Evidence-Simulator-Follow-Up.gif" alt="A threshold derived from reported measurements, with the calculation shown" width="100%"></a><br />
-        <a href="docs/media/research-examples/02-Evidence-Simulator-Follow-Up.gif"><img src="docs/images/badges/mode-evidence.png" width="19" height="19" align="middle" alt="">&nbsp;<strong>Derive a result from source evidence.</strong></a><br />
+        <a href="docs/media/research-examples/02-Evidence-Simulator-Follow-Up.gif"><img src="docs/images/badges/mode-evidence.png" width="19" height="19" align="middle" alt="">&nbsp;<strong>Derive a new result from published findings.</strong></a><br />
         DocPin distinguishes premises established by the paper from assumptions you introduce. For a quantitative result, you can inspect the equations, measurements and intermediate calculations.
       </td>
       <td width="33%" valign="top">
         <strong>Evidence</strong><br />
         <a href="docs/media/research-examples/03-Evidence-Neal-Positivity.gif"><img src="docs/media/research-examples/03-Evidence-Neal-Positivity.gif" alt="A selected equation, the conditions it requires and a suggested follow-up" width="100%"></a><br />
         <a href="docs/media/research-examples/03-Evidence-Neal-Positivity.gif"><img src="docs/images/badges/mode-evidence.png" width="19" height="19" align="middle" alt="">&nbsp;<strong>Check when a conclusion holds.</strong></a><br />
-        Examine the assumptions a derivation requires against the source. Select a region of the PDF to investigate an equation or figure, then pursue an open issue with a suggested follow-up question when one is available.
+        Check the assumptions behind a derivation against the original text. Select an equation or figure in the PDF to investigate it. If DocPin suggests a follow-up question, select it to explore the remaining issue.
       </td>
     </tr>
     <tr>
@@ -173,19 +173,19 @@ When two papers rely on the same assumption, you can compare what each paper use
         <strong>History</strong><br />
         <a href="docs/media/research-examples/04-History-Replay-Provenance.gif"><img src="docs/media/research-examples/04-History-Replay-Provenance.gif" alt="Opening the source passage for a relationship in the knowledge graph" width="100%"></a><br />
         <a href="docs/media/research-examples/04-History-Replay-Provenance.gif"><img src="docs/images/badges/mode-history.png" width="19" height="19" align="middle" alt="">&nbsp;<strong>Trace a relationship to its source.</strong></a><br />
-        Explore links among concepts, methods and findings in the knowledge graph, then open the passages cited when a relationship was recorded.
+        Select a relationship in the knowledge graph to open the passages that support it.
       </td>
       <td width="33%" valign="top">
         <strong>History</strong><br />
         <a href="docs/media/research-examples/05-History-One-Shot-and-Replay.gif"><img src="docs/media/research-examples/05-History-One-Shot-and-Replay.gif" alt="A comparison of experimental conditions across papers alongside the cited table" width="100%"></a><br />
         <a href="docs/media/research-examples/05-History-One-Shot-and-Replay.gif"><img src="docs/images/badges/mode-history.png" width="19" height="19" align="middle" alt="">&nbsp;<strong>Compare evidence across papers.</strong></a><br />
-        Examine premises, methods and results side by side. Citations from each paper show where findings agree and where an interpretation depends on the conditions of a particular study.
+        Follow the citations to compare the studies’ assumptions, methods and results, and see which conclusions depend on the study conditions.
       </td>
       <td width="33%" valign="top">
         <strong>History</strong><br />
-        <a href="docs/media/research-examples/06-History-Local-to-Shared-v3.gif"><img src="docs/media/research-examples/06-History-Local-to-Shared-v3.gif" alt="A theoretical foundation reclassified from Local to Shared, with the source evidence" width="100%"></a><br />
-        <a href="docs/media/research-examples/06-History-Local-to-Shared-v3.gif"><img src="docs/images/badges/mode-history.png" width="19" height="19" align="middle" alt="">&nbsp;<strong>Rank and reassess theoretical foundations.</strong></a><br />
-        Premises needed to reach a conclusion take priority over principles used to explain it. Within the same role, concepts with distinct, source-supported uses (<code>Shared</code>) rank first. Reassessment can change a concept's classification and rank.
+        <a href="docs/media/research-examples/06-History-Local-to-Shared-v3.gif"><img src="docs/media/research-examples/06-History-Local-to-Shared-v3.gif" alt="A foundation reclassified from Local to Shared, with the passages supporting the change" width="100%"></a><br />
+        <a href="docs/media/research-examples/06-History-Local-to-Shared-v3.gif"><img src="docs/images/badges/mode-history.png" width="19" height="19" align="middle" alt="">&nbsp;<strong>See how DocPin ranks and reassesses theoretical foundations.</strong></a><br />
+        DocPin ranks formal prerequisites ahead of explanatory principles. Within each category, it gives priority to foundations with distinct uses supported by the sources (<code>Shared</code>). Reassessment can change a concept's classification and rank.
       </td>
     </tr>
   </tbody>
@@ -193,50 +193,52 @@ When two papers rely on the same assumption, you can compare what each paper use
 
 ## Architecture
 
-### What a citation supports and how a derivation is checked
+<a name="what-a-citation-supports-and-how-a-derivation-is-checked"></a>
+
+### What citations support and how DocPin checks a derivation
 
 <img src="docs/images/badges/mode-evidence.png" width="20" height="20" align="middle" alt="">&nbsp;<strong>Evidence</strong> records the premises each deduction requires. Suppose you use participant counts from a paper to calculate a new proportion. You can copy every count correctly and still get the wrong result by choosing the wrong denominator. If some premises cannot be established, DocPin records that limitation and separately evaluates what follows from the evidence available.
 
 [![Evidence workflow and the conditions for citing an earlier premise in a later deduction](docs/images/evidence-method.png)](docs/images/evidence-method.svg)
 
-*Figure 1. The upper panel follows a question from source investigation through drafting and independent review. The lower panel shows when a citation for an earlier premise can also appear beside a later deduction.*
+*Figure 1. The upper panel follows a question from source investigation through drafting and independent review. The lower panel shows when a later deduction can cite the same passage for one of its premises.*
 
-**Pi** handles model calls and sessions. **DocPin** assigns inputs and tool permissions by role and fixes the source material and its version for the duration of drafting and review. The semantic review examines whether the answer reflects the sources and addresses the question. A separate mathematical and scientific review examines whether the stated conditions and intermediate steps justify the conclusion. Each review record is bound to SHA-256 hashes of the answer text and review inputs. A revised answer undergoes fresh review against the same sources.
+**Pi** manages model calls and sessions. **DocPin** sets the inputs and tool permissions for each role. Drafting and review use the same passages from the same source versions. The semantic review checks whether the answer reflects the sources and addresses the question. A separate mathematical and scientific review examines whether the stated conditions and intermediate steps justify the conclusion. DocPin uses SHA-256 hashes to link each review record to the exact answer text and inputs it covers. A revised answer undergoes a new review against the same sources.
 
-A citation can carry forward to a later conclusion only if passage-level review has established that the passage supports **the premise being reused**. DocPin checks whether the semantic and mathematical reviews trace the deduction back to the same premise and which part of the written answer contains the reviewed steps. A citation next to a calculated result can therefore identify the source of its inputs. Code verifies the source and answer bindings. The model judges the validity of the inference.
+A calculated result can cite the passage that supplies one of its inputs. Before reusing an earlier citation, DocPin checks that passage-level review found support for the same premise. Both the semantic and mathematical reviews must also link the later deduction to that premise. The software checks which source and answer text each review covers. The model assesses whether the reasoning holds.
 
-- <img src="docs/images/badges/mode-quick.png" width="20" height="20" align="middle" alt="">&nbsp;<strong>Quick.</strong> Quick answers directly from the current document and recent conversation, retrieving page text when more context is needed. Annotation edits refer to a verified text span or annotation ID and check the document and annotation versions before applying changes. Quick answers do not undergo the independent Evidence review.
+- <img src="docs/images/badges/mode-quick.png" width="20" height="20" align="middle" alt="">&nbsp;<strong>Quick</strong> answers questions using the current document and recent conversation. It retrieves more page text when needed. Before changing an annotation, DocPin identifies the text span or annotation ID and checks the document and annotation versions. Quick answers bypass the independent review used in Evidence.
 
 ### Preserving an answer and reusing its evidence
 
-DocPin saves the answer and its review record before sending them to the server. To resume interrupted work, it checks the request, source version and execution settings. If only the delivery acknowledgment is missing, it resends the saved answer and checks the request ID, status and stored text returned by the server. You can read an accepted answer while the knowledge graph is still updating.
+DocPin saves the answer and its review record before sending them to the server. To resume interrupted work, it checks the request, source version and execution settings. If the server has not acknowledged delivery, DocPin resends the saved answer and checks the request ID, status and stored text in the server’s response. You can read an accepted answer while the knowledge graph is still updating.
 
 [![Answer delivery and the separate path for adding reviewed knowledge to the graph](docs/images/evidence-execution-continuity.png)](docs/images/evidence-execution-continuity.svg)
 
-*Figure 2. When the server saves an answer eligible for further analysis, it also records that work for later processing. A delay or failure in graph enrichment leaves the saved answer intact.*
+*Figure 2. When the server saves an eligible answer, it also marks its citations for later processing by History. That work can be delayed or fail without affecting the saved answer.*
 
-- <img src="docs/images/badges/mode-history.png" width="20" height="20" align="middle" alt="">&nbsp;<strong>History.</strong> History extracts concepts and relationships from each PDF independently of individual questions. Once analysis of that document version is complete, passages cited in reviewed Evidence answers can enrich the graph.
+- <img src="docs/images/badges/mode-history.png" width="20" height="20" align="middle" alt="">&nbsp;<strong>History</strong> can extract concepts and relationships from a PDF before you ask a question about it. After that version has been analyzed, passages cited in reviewed Evidence answers can add to the graph.
   - **Candidate selection.** DocPin queries SQLite for active documents and nodes with references to the current source versions. The model compares concept names, aliases and summaries to narrow the set of papers and select node pairs to examine for equivalence or a relationship such as use or extension.
-  - **Relationship assessment.** DocPin retrieves the relevant passages from both document versions to determine whether the nodes represent the same concept or have a relationship with a specific type and direction. Following independent review, equivalent nodes are merged and accepted relationships are recorded as directed edges. SQLite stores the document ID, analysis version and source item ID for each side.
-  - **Retrieval for a new question.** Substring matches against concept names, aliases and summaries identify starting nodes. Graph expansion returns those nodes first, followed by other nodes within four hops, ranked by personalized PageRank. Even a concept listed under **Theoretical foundations** must be traced to source material retrieved for the current request. Cross-paper comparisons undergo independent review against the sources on both sides.
+  - **Relationship assessment.** For each candidate pair, DocPin retrieves passages from both document versions. If independent review confirms that the nodes represent the same concept, DocPin merges them. If it confirms a specific relationship, DocPin records the relationship as a directed edge with the appropriate type. SQLite stores the document ID, analysis version and source item ID for each side.
+  - **Retrieval for a new question.** Substring matches against concept names, aliases and summaries identify starting nodes. DocPin returns the starting nodes first, then ranks the other nodes it reaches within four hops using personalized PageRank. To support a claim in a new answer, it retrieves the relevant passages again, even for a concept listed under **Theoretical foundations**. Cross-paper comparisons undergo independent review against the sources on both sides.
 
-  > <sub>Retrieval starts with matching terms and follows nearby graph connections. A paper that treats the same topic in different terms can be missed if no connecting path falls within the search radius.</sub>
+  > <sub>Retrieval starts with matching terms and follows nearby graph connections. DocPin may miss a paper that uses different terminology if it cannot reach it through the graph within four hops.</sub>
 
 [Research planning and premise dependencies](plugins/docpin/app/extensions/evidence-obligation-graph.js) · [Evidence execution](plugins/docpin/app/scripts/pi_evidence_answer.mjs) · [Answer and citation review](plugins/docpin/app/extensions/answer-quality.js) · [Quick document retrieval](plugins/docpin/app/extensions/quick-reader.js) · [History source retrieval](plugins/docpin/app/extensions/history-mode.js)
 
 ## Evaluation
 
-The Evidence and History archive contains **1,031 requests** with **477 distinct question wordings**. For 243 answers, the document versions used to write the answers were available for comparison. In **242 of those 243 answers (99.6%)**, every document citation could be traced to a source passage and page.
+The Evidence and History archive contains **1,031 requests** covering **477 distinct question texts**. For 243 answers, the archive contained the document versions needed to check every local citation. In **242 of those answers (99.6%)**, every local citation could be traced to the source item and its page.
 
-From those 242 answers, one citation was selected for each of 36 distinct questions and compared with the statement it accompanied. **13 of the 36 passages (36.1%)** directly supported the statement. **20 (55.6%)** supplied an input to a calculation or a premise needed for the inference. For five questions in the same sample, a numerical result was independently recalculated. Four matched the answer. [Evaluation scope and individual findings](docs/evaluation/citation-audit.md)
+For 36 distinct questions drawn from those 242 answers, the audit compared one cited passage with the statement it accompanied. Of the 36 passages, **13 (36.1%)** directly supported the statement and **20 (55.6%)** supplied inputs or premises used in the reasoning. Numerical results were independently recalculated for five questions in the same sample. The recalculations agreed with DocPin’s answers in **four of the five cases**. [Evaluation scope and individual findings](docs/evaluation/citation-audit.md)
 
-The first case tests a calculation the authors left implicit. The second tests which causal directions two studies can identify under a shared set of assumptions. The screenshots show the actual answers to questions posed in Korean.
+The two examples below show how DocPin’s answers were assessed. In the first, a correct answer had to derive the loss gap for an incomplete cycle and explain what the resulting bound implies at C = 2. In the second, it had to distinguish the causal directions each source establishes from those it leaves open. The screenshots show the answers DocPin gave when the original Korean questions were run again.
 
 <table>
   <thead>
     <tr>
-      <th width="50%" align="left" valign="top">Evidence · Does the average loss gap persist if the run stops partway through a cycle?</th>
-      <th width="50%" align="left" valign="top">History · Which causal directions can be identified in the two studies?</th>
+      <th width="50%" align="left" valign="top">Evidence · Does the long-run average loss gap persist when the final cycle is incomplete?</th>
+      <th width="50%" align="left" valign="top">History · Which causal directions can be identified in each example under the stated assumptions?</th>
     </tr>
   </thead>
   <tbody>
@@ -246,48 +248,48 @@ The first case tests a calculation the authors left implicit. The second tests w
     </tr>
     <tr>
       <td width="50%" align="left" valign="top"><strong>① The published bound.</strong> The paper gives 2C − 4 as a lower bound on the gap between Adam’s cumulative loss and that of the best fixed decision over a three-step cycle. Here C is the loss coefficient at the first step.</td>
-      <td width="50%" align="left" valign="top"><strong>① Shared premises.</strong> Both studies use the causal Markov and faithfulness assumptions to reason about causal structure from observed independences.</td>
+      <td width="50%" align="left" valign="top"><strong>① Shared premises.</strong> Both examples use the causal Markov and faithfulness assumptions to reason about causal structure from observed independences.</td>
     </tr>
     <tr>
-      <td width="50%" align="left" valign="top"><strong>② The additional calculation.</strong> With one step left over, the loss gap for that step is exactly 2C. With two steps left over, their combined gap is strictly greater than 2C − 2. Both results agreed with an independent calculation.</td>
-      <td width="50%" align="left" valign="top"><strong>② What Runge's example identifies.</strong> Assuming no hidden confounding, the answer on rerun used independence and temporal order to rule out a direct edge between the two outer variables and identify a collider at the middle variable. <a href="docs/evaluation/images/runge-focus.png">Box 2 and the answer</a></td>
+      <td width="50%" align="left" valign="top"><strong>② The additional calculation.</strong> One extra step contributes exactly 2C to the loss gap. Two extra steps together contribute more than 2C − 2. Both results agree with an independent calculation.</td>
+      <td width="50%" align="left" valign="top"><strong>② What Runge's example identifies.</strong> In the rerun, DocPin used the observed independences and the time ordering to rule out a direct edge between the outer variables and identify a collider at the middle variable, under the assumption of no hidden confounding. <a href="docs/evaluation/images/runge-focus.png">Box 2 and the answer</a></td>
     </tr>
     <tr>
-      <td width="50%" align="left" valign="top"><strong>③ What the bound establishes.</strong> For C &gt; 2, the long-run average loss gap has a positive lower bound. At C = 2, this bound alone does not settle convergence.</td>
+      <td width="50%" align="left" valign="top"><strong>③ What the bound establishes.</strong> For C &gt; 2, the long-run average loss gap has a positive lower bound. At C = 2, the bound alone cannot tell us whether the average gap tends to zero.</td>
       <td width="50%" align="left" valign="top"><strong>③ What Neal's example leaves open.</strong> A chain and a common-cause structure imply the same conditional independence. The answer correctly explained why that information alone cannot distinguish them, consistent with Figure 11.2.</td>
     </tr>
     <tr>
-      <td width="50%" align="left" valign="top"><a href="docs/evaluation/research-cases.md#evidence">Proof excerpt (pp. 10–11), rerun and calculation</a> · <a href="docs/evaluation/images/evidence.png">Full screenshot</a></td>
+      <td width="50%" align="left" valign="top"><a href="docs/evaluation/research-cases.md#evidence">Rerun with the proof excerpt (pp. 10–11) and a check of the calculation</a> · <a href="docs/evaluation/images/evidence.png">Full screenshot</a></td>
       <td width="50%" align="left" valign="top"><a href="docs/evaluation/research-cases.md#history">Source comparison and rerun</a> · <a href="docs/evaluation/images/history.png">Full screenshot</a></td>
     </tr>
   </tbody>
 </table>
 
-> <sub>Both cases were run on DocPin 0.1.43 with GPT‑6 Luna. [Run conditions](docs/evaluation/research-cases.md#run-conditions) · [Assessment criteria](docs/evaluation/research-cases.md#assessment-criteria) · [GPT‑5.5 drafting and review times](docs/evaluation/writing-time.md)</sub>
+> <sub>Both examples were run with GPT‑6 Luna in DocPin 0.1.43. [Run conditions](docs/evaluation/research-cases.md#run-conditions) · [Assessment criteria](docs/evaluation/research-cases.md#assessment-criteria) · [GPT‑5.5 drafting and review times](docs/evaluation/writing-time.md)</sub>
 
 ## FAQ
 
 <img src="docs/images/badges/faq-q.png" width="22" height="22" alt="Question"> **Can I use my existing OpenAI account? Do I need an API key?**<br />
-<img src="docs/images/badges/faq-a.png" width="22" height="22" alt="Answer"> If your account has access to a Codex model, you can connect it to Pi without a separate API key. Your account's usage limits apply. In **Model settings**, choose a model and check that your account can connect to it.
+<img src="docs/images/badges/faq-a.png" width="22" height="22" alt="Answer"> If your OpenAI account has access to a Codex model, you can use that account with Pi without a separate API key. Your account’s usage limits apply. Select a model in **Model settings** and run the connection check.
 
 <img src="docs/images/badges/faq-q.png" width="22" height="22" alt="Question"> **I opened my first PDF and only Quick is available. When can I use Evidence and History?**<br />
 <img src="docs/images/badges/faq-a.png" width="22" height="22" alt="Answer"> Evidence becomes available once the PDF's text, tables and figures have been processed. History becomes available once independently reviewed concepts and relationships have been added to the current project's knowledge graph.
 
 <img src="docs/images/badges/faq-q.png" width="22" height="22" alt="Question"> **Can I keep the papers and knowledge graphs for different projects separate?**<br />
-<img src="docs/images/badges/faq-a.png" width="22" height="22" alt="Answer"> Choose **Research Vault → New research** to save your current project and open an empty workspace. Reopen a saved project to pick up with its papers and graph.
+<img src="docs/images/badges/faq-a.png" width="22" height="22" alt="Answer"> Choose **Research Vault → New research** to save the current project and start a new one. Reopen a saved project to continue working with its papers and knowledge graph.
 
 <img src="docs/images/badges/faq-q.png" width="22" height="22" alt="Question"> **If I sign in on another computer, will my research be there?**<br />
-<img src="docs/images/badges/faq-a.png" width="22" height="22" alt="Answer"> Research is stored on the device. Export a `.docpin` file from **Research Vault**, then use **Import** in DocPin on the other computer. To use a model there, connect your account on that computer as well.
+<img src="docs/images/badges/faq-a.png" width="22" height="22" alt="Answer"> Your research stays on the computer where you saved it. Export a `.docpin` file from **Research Vault**, then use **Import** in DocPin on the other computer. To use a model there, connect your account on that computer as well.
 
 ## Terms of use
 
-DocPin's [**Source-Available License 1.0**](LICENSE) permits personal, research and internal organizational use, including private modifications. Except where the license expressly provides otherwise, redistribution, sale and hosting for third parties require separate written permission from the copyright holder.
+DocPin's [**Source-Available License 1.0**](LICENSE) permits personal, research and internal organizational use, including private modifications. Unless the license provides an exception, you need separate written permission from the copyright holder to distribute DocPin outside your organization, sell copies or offer it as a hosted service to third parties.
 
 ### Third-party components
 
-Software bundled with DocPin or downloaded during installation is subject to the respective projects' licenses.
+Each third-party component is subject to its own license, whether it comes bundled with DocPin or is downloaded during setup.
 
-| Component | Role in DocPin | Distribution |
+| Component | Role in DocPin | How it’s provided |
 | --- | --- | --- |
 | PDF.js | Displays the original PDF in the browser | Bundled with the plugin |
 | KaTeX | Renders equations in answers | Bundled with the plugin |
