@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1720" height="1280" viewBox="0 0 1720 1280" role="img" aria-labelledby="title desc"><title id="title">DocPin Evidence: execution recovery, result acceptance and deferred knowledge</title><desc id="desc">A logical sequence diagram with five participants: application server and its request archive, Python foreground worker, managed Evidence runtime including the host runner and Pi, host-local recovery store, and deferred History worker. Host checkpoints retain spent call budgets and prepared answers; the Python worker persists the terminal outbox before submission. The server checks current acceptance authority and atomically records the answer with any eligible History marker. A parallel fragment separates stored-body acknowledgment from conditional History dispatch: neither continuation waits for receipt arrival in the other. Background construction re-fetches local citations and independently reviews nodes and relations, gated by the same-generation source baseline. Heartbeat and observed execution events recur; their illustrated positions are representative, not scheduling barriers. Recovery remains binding-checked and budget-bounded. The figure does not claim exactly-once provider execution or cross-store power-loss atomicity.</desc><style>text{font-family:Arial,Helvetica,sans-serif;font-size:22px;letter-spacing:0}</style><defs>
+<filter id="label-backing" x="-.01" y="-.08" width="1.02" height="1.16" filterUnits="objectBoundingBox"><feFlood flood-color="white"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<linearGradient id="actor-plane" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FFFFFF"/><stop offset=".12" stop-color="#FBFDFE"/><stop offset=".55" stop-color="#F1F5F8"/><stop offset="1" stop-color="#E4EBF1"/></linearGradient>
+<linearGradient id="note-plane" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#F8FAFC"/><stop offset=".25" stop-color="#FBFCFD"/><stop offset="1" stop-color="#FFFFFF"/></linearGradient>
+<filter id="actor-depth" x="-8%" y="-15%" width="116%" height="140%" color-interpolation-filters="sRGB"><feDropShadow dx="0" dy="2.6" stdDeviation="1.7" flood-color="#304957" flood-opacity=".13"/></filter>
+<marker id="arrow-host" viewBox="0 0 12 10" refX="11" refY="5" markerWidth="14" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1L11 5L1 9" fill="none" stroke="#526873" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker><marker id="arrow-source" viewBox="0 0 12 10" refX="11" refY="5" markerWidth="14" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1L11 5L1 9" fill="none" stroke="#275F99" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker><marker id="arrow-writing" viewBox="0 0 12 10" refX="11" refY="5" markerWidth="14" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1L11 5L1 9" fill="none" stroke="#176E60" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker><marker id="arrow-review" viewBox="0 0 12 10" refX="11" refY="5" markerWidth="14" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1L11 5L1 9" fill="none" stroke="#745188" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker><marker id="arrow-reuse" viewBox="0 0 12 10" refX="11" refY="5" markerWidth="14" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1L11 5L1 9" fill="none" stroke="#926326" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker>
+</defs><rect width="1720" height="1280" fill="white"/>
+<path id="lifeline-api" data-guide="true" d="M190 106V1094" fill="none" stroke="#7F8F9B" stroke-width="1.9" stroke-dasharray="6 6"/>
+<path id="lifeline-worker" data-guide="true" d="M525 106V1094" fill="none" stroke="#7F8F9B" stroke-width="1.9" stroke-dasharray="6 6"/>
+<path id="lifeline-runtime" data-guide="true" d="M860 106V1094" fill="none" stroke="#7F8F9B" stroke-width="1.9" stroke-dasharray="6 6"/>
+<path id="lifeline-store" data-guide="true" d="M1195 106V1094" fill="none" stroke="#7F8F9B" stroke-width="1.9" stroke-dasharray="6 6"/>
+<path id="lifeline-history" data-guide="true" d="M1530 106V1094" fill="none" stroke="#7F8F9B" stroke-width="1.9" stroke-dasharray="6 6"/>
+<rect id="api" x="45" y="20" width="290" height="86" rx="3" fill="url(#actor-plane)" stroke="#8C9EAB" stroke-width="1.3" filter="url(#actor-depth)"/>
+<path d="M49 21.8H331" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-opacity=".95"/>
+<path d="M49 104.5H331" fill="none" stroke="#B4C3CE" stroke-width=".9" stroke-opacity=".8"/>
+<text id="api-t0" x="190" y="55.5" fill="#26323A" font-weight="600" text-anchor="middle">Application server</text>
+<text id="api-t1" x="190" y="84.5" fill="#526873" font-weight="400" text-anchor="middle">Request archive</text>
+<rect id="worker" x="380" y="20" width="290" height="86" rx="3" fill="url(#actor-plane)" stroke="#8C9EAB" stroke-width="1.3" filter="url(#actor-depth)"/>
+<path d="M384 21.8H666" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-opacity=".95"/>
+<path d="M384 104.5H666" fill="none" stroke="#B4C3CE" stroke-width=".9" stroke-opacity=".8"/>
+<text id="worker-t0" x="525" y="55.5" fill="#26323A" font-weight="600" text-anchor="middle">Python worker</text>
+<text id="worker-t1" x="525" y="84.5" fill="#526873" font-weight="400" text-anchor="middle">Claim + delivery</text>
+<rect id="runtime" x="715" y="20" width="290" height="86" rx="3" fill="url(#actor-plane)" stroke="#8C9EAB" stroke-width="1.3" filter="url(#actor-depth)"/>
+<path d="M719 21.8H1001" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-opacity=".95"/>
+<path d="M719 104.5H1001" fill="none" stroke="#B4C3CE" stroke-width=".9" stroke-opacity=".8"/>
+<text id="runtime-t0" x="860" y="55.5" fill="#26323A" font-weight="600" text-anchor="middle">Evidence runtime</text>
+<text id="runtime-t1" x="860" y="84.5" fill="#526873" font-weight="400" text-anchor="middle">Host runner + Pi</text>
+<rect id="store" x="1050" y="20" width="290" height="86" rx="3" fill="url(#actor-plane)" stroke="#8C9EAB" stroke-width="1.3" filter="url(#actor-depth)"/>
+<path d="M1054 21.8H1336" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-opacity=".95"/>
+<path d="M1054 104.5H1336" fill="none" stroke="#B4C3CE" stroke-width=".9" stroke-opacity=".8"/>
+<text id="store-t0" x="1195" y="55.5" fill="#26323A" font-weight="600" text-anchor="middle">Recovery store</text>
+<text id="store-t1" x="1195" y="84.5" fill="#526873" font-weight="400" text-anchor="middle">Host-local records</text>
+<rect id="history" x="1385" y="20" width="290" height="86" rx="3" fill="url(#actor-plane)" stroke="#8C9EAB" stroke-width="1.3" filter="url(#actor-depth)"/>
+<path d="M1389 21.8H1671" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-opacity=".95"/>
+<path d="M1389 104.5H1671" fill="none" stroke="#B4C3CE" stroke-width=".9" stroke-opacity=".8"/>
+<text id="history-t0" x="1530" y="55.5" fill="#26323A" font-weight="600" text-anchor="middle">History worker</text>
+<text id="history-t1" x="1530" y="84.5" fill="#526873" font-weight="400" text-anchor="middle">Deferred enrichment</text>
+<text id="claim-label-0" x="357.5" y="139" fill="#26323A" font-weight="400" text-anchor="middle" filter="url(#label-backing)">Claimed request</text>
+<text id="claim-label-1" x="357.5" y="166" fill="#26323A" font-weight="400" text-anchor="middle" filter="url(#label-backing)">Settings snapshot</text>
+<path id="claim" data-edge="true" d="M190 182H525" fill="none" stroke="#526873" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-host)"/>
+<text id="heartbeat-label-0" x="357.5" y="214" fill="#26323A" font-weight="400" text-anchor="middle" filter="url(#label-backing)">Renew claim lease</text>
+<path id="heartbeat" data-edge="true" d="M525 230H190" fill="none" stroke="#526873" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-host)"/>
+<text id="input-label-0" x="692.5" y="280" fill="#26323A" font-weight="400" text-anchor="middle" filter="url(#label-backing)">Freeze input + profiles</text>
+<path id="input" data-edge="true" d="M525 296H860" fill="none" stroke="#526873" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-host)"/>
+<text id="reservation-label-0" x="1027.5" y="319" fill="#26323A" font-weight="400" text-anchor="middle" filter="url(#label-backing)">Reserve dispatch</text>
+<text id="reservation-label-1" x="1027.5" y="346" fill="#26323A" font-weight="400" text-anchor="middle" filter="url(#label-backing)">Persist phase checkpoint</text>
+<path id="reservation" data-edge="true" d="M860 362H1195" fill="none" stroke="#526873" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-host)"/>
+<text id="events-label-0" x="692.5" y="412" fill="#26323A" font-weight="400" text-anchor="middle" filter="url(#label-backing)">Observed execution events</text>
+<path id="events" data-edge="true" d="M860 428H525" fill="none" stroke="#526873" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-host)"/>
+<text id="activity-label-0" x="357.5" y="478" fill="#26323A" font-weight="400" text-anchor="middle" filter="url(#label-backing)">Bounded Activity (display only)</text>
+<path id="activity" data-edge="true" d="M525 494H190" fill="none" stroke="#526873" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-host)"/>
+<text id="prepared-label-0" x="1027.5" y="517" fill="#26323A" font-weight="400" text-anchor="middle" filter="url(#label-backing)">Persist <tspan fill="#176E60" font-weight="600">prepared answer</tspan></text>
+<text id="prepared-label-1" x="1027.5" y="544" fill="#26323A" font-weight="400" text-anchor="middle" filter="url(#label-backing)">and <tspan fill="#176E60" font-weight="600">review records</tspan></text>
+<path id="prepared" data-edge="true" d="M860 560H1195" fill="none" stroke="#176E60" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-writing)"/>
+<text id="validated-label-0" x="692.5" y="610" fill="#26323A" font-weight="400" text-anchor="middle" filter="url(#label-backing)">Validated <tspan fill="#176E60" font-weight="600">prepared result</tspan></text>
+<path id="validated" data-edge="true" d="M860 626H525" fill="none" stroke="#176E60" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-writing)"/>
+<text id="terminal-label-0" x="860" y="676" fill="#26323A" font-weight="400" text-anchor="middle" filter="url(#label-backing)">Persist <tspan fill="#176E60" font-weight="600">terminal outbox</tspan> before submission</text>
+<path id="terminal" data-edge="true" d="M525 692H1195" fill="none" stroke="#176E60" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-writing)"/>
+<text id="submission-label-0" x="357.5" y="742" fill="#26323A" font-weight="400" text-anchor="middle" filter="url(#label-backing)">Submit / retry <tspan fill="#176E60" font-weight="600">retained</tspan> payload</text>
+<path id="submission" data-edge="true" d="M525 758H190" fill="none" stroke="#176E60" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-writing)"/>
+<path id="acceptance" data-edge="true" d="M190 800H100V868H190" fill="none" stroke="#526873" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-host)"/>
+<text id="acceptance-check" x="225" y="824" fill="#26323A" font-weight="400" text-anchor="start" filter="url(#label-backing)">Validate claim, source generation and result</text>
+<text id="acceptance-store" x="225" y="855" fill="#26323A" font-weight="400" text-anchor="start" filter="url(#label-backing)"><tspan fill="#176E60" font-weight="600">Atomically record</tspan> answer and eligible <tspan fill="#176E60" font-weight="600">History marker</tspan></text>
+<path d="M45 910H1675V1094H45Z M45 1014H1675" fill="none" stroke="#A5B3BC" stroke-width="1.4"/>
+<text id="parallel-label" x="60" y="936" fill="#26323A" font-weight="600" text-anchor="start" filter="url(#label-backing)">par</text>
+<text id="parallel-meaning" x="130" y="936" fill="#26323A" font-weight="400" text-anchor="start" filter="url(#label-backing)">Independent after server acceptance</text>
+<text id="acknowledgment-label-0" x="357.5" y="969" fill="#26323A" font-weight="400" text-anchor="middle" filter="url(#label-backing)"><tspan fill="#176E60" font-weight="600">Stored-body</tspan> acknowledgment</text>
+<path id="acknowledgment" data-edge="true" d="M190 985H525" fill="none" stroke="#176E60" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-writing)"/>
+<text id="match-and-retire" x="555" y="992" fill="#26323A" font-weight="400" text-anchor="start" filter="url(#label-backing)">Match receipt; <tspan fill="#176E60" font-weight="600">retire outbox</tspan></text>
+<text id="conditional-dispatch-label-0" x="860" y="1056" fill="#26323A" font-weight="400" text-anchor="middle" filter="url(#label-backing)">Revalidate <tspan fill="#926326" font-weight="600">eligibility</tspan>; enqueue exact <tspan fill="#926326" font-weight="600">local citations</tspan></text>
+<path id="conditional-dispatch" data-edge="true" d="M190 1072H1530" fill="none" stroke="#926326" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-reuse)"/>
+<path id="history-review" data-edge="true" d="M1530 1094V1126" fill="none" stroke="#745188" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-review)"/>
+<rect id="enrichment-contract" x="1025" y="1126" width="650" height="136" rx="3" fill="url(#note-plane)" stroke="#B9C5CD" stroke-width="1.3"/>
+<path d="M1029 1127.5H1671" fill="none" stroke="#D8E0E6" stroke-width="1" stroke-opacity=".8"/>
+<path d="M1029 1260.5H1671" fill="none" stroke="#FFFFFF" stroke-width="1.4"/>
+<text id="enrichment-contract-t0" x="1350" y="1157.5" fill="#526873" font-weight="400" text-anchor="middle"><tspan fill="#745188" font-weight="600">Fresh review</tspan> → generation-bound knowledge</text>
+<text id="enrichment-contract-t1" x="1350" y="1186.5" fill="#526873" font-weight="400" text-anchor="middle">Re-fetch citations; independently review nodes and relations.</text>
+<text id="enrichment-contract-t2" x="1350" y="1215.5" fill="#526873" font-weight="400" text-anchor="middle">Requires the source baseline; foreground work takes priority.</text>
+<text id="enrichment-contract-t3" x="1350" y="1244.5" fill="#526873" font-weight="400" text-anchor="middle">Deferred failure preserves the accepted answer.</text>
+</svg>

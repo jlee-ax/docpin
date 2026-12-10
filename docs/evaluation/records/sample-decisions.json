@@ -1,0 +1,189 @@
+{
+  "judgments": {
+    "D": 13,
+    "P": 20,
+    "U": 3
+  },
+  "rows": [
+    {
+      "sample": "E01",
+      "binding": "c42f51fe07cf88bb761f69c263b8456c56f781435ed902767aedff2192bb4980",
+      "grade": "D"
+    },
+    {
+      "sample": "E02",
+      "binding": "e7d1609a2243fac3b90a4490a2a273e4fb372b249ed484e5a8747bdcb242c524",
+      "grade": "P"
+    },
+    {
+      "sample": "E03",
+      "binding": "fcfb1d9176d0fa02af49cb054bb81bf37b067500ec0eeeb37ab5191b17060b37",
+      "grade": "D"
+    },
+    {
+      "sample": "E04",
+      "binding": "06c4fe047b0e7ed56037a80d006f83932f01920e1cd0c24b51cfcc903990a464",
+      "grade": "P"
+    },
+    {
+      "sample": "E05",
+      "binding": "2661678496e97f614ef8a4b1427a38da2821f58aa94abc421581038d5dbad208",
+      "grade": "D"
+    },
+    {
+      "sample": "E06",
+      "binding": "a06baa71027e8d05f2301c26c26c78e32b2910f754e3f2920c94e79f938b2dff",
+      "grade": "P"
+    },
+    {
+      "sample": "E07",
+      "binding": "d38cb047497cb84ce7b3650fa22c66c6b33c5012a999fe6702337050b69d96b6",
+      "grade": "P"
+    },
+    {
+      "sample": "E08",
+      "binding": "715cf3e998011f4b4a39614f665a9cf0c46d2aec35e7ae7226699359d5062a2e",
+      "grade": "D"
+    },
+    {
+      "sample": "E09",
+      "binding": "d83a39c51bad0f88abd88f31f3c8844241a9fdbac113c2d4ab961c2eee3ab17b",
+      "grade": "P"
+    },
+    {
+      "sample": "E10",
+      "binding": "aa20966d4153493002dc60c843e872328d155c3a28b857034870daefc4bd3c17",
+      "grade": "P"
+    },
+    {
+      "sample": "E11",
+      "binding": "d724d1957891d6413026a33d36eaa609668a235595d742f8a035805e97cdbb24",
+      "grade": "P"
+    },
+    {
+      "sample": "E12",
+      "binding": "1362d398e76e4a08bd6427b40f6ca7f9e4f8464624d7ac5b0040afd226e6130a",
+      "grade": "P"
+    },
+    {
+      "sample": "E13",
+      "binding": "90c71521089bf6d0f7743bae06eeb7c3c52c187cbbf1b9c7edb647964b9c6c8b",
+      "grade": "P"
+    },
+    {
+      "sample": "E14",
+      "binding": "c7aa79904edba684ecae8f4db752bc5978d3b529cdcefbe44f52f333917f7ee3",
+      "grade": "P"
+    },
+    {
+      "sample": "E15",
+      "binding": "761bece11f066d1bfcd904f8049228790c8e94c40e0a559be2c05214e0e0d518",
+      "grade": "D"
+    },
+    {
+      "sample": "E16",
+      "binding": "6c87465d545aeb698214a8f2520dda2da946f462295b232b26d698dd488191d9",
+      "grade": "P"
+    },
+    {
+      "sample": "E17",
+      "binding": "81cf5ce3d35a7e6a4d18e120c48eeff4faebeaa9f26c9a4c1d49528edff060fa",
+      "grade": "U"
+    },
+    {
+      "sample": "E18",
+      "binding": "534e1133ba3042eb87ae90416d1eb3584ef0444d6c1d5c2e7da217633164b237",
+      "grade": "P"
+    },
+    {
+      "sample": "E19",
+      "binding": "d8483707af2bb11b8b46db9e62e55e519c7d8cd26c4d9291d7093763cfa0a83d",
+      "grade": "P"
+    },
+    {
+      "sample": "E20",
+      "binding": "99b2458eacb748852281a1fee7c9d8da786b3c7c9ecf06a9a260e3d5b86836c5",
+      "grade": "P"
+    },
+    {
+      "sample": "E21",
+      "binding": "1f1da7fafc6aaccec3857b3b4210e55f7bc4735459df9417bffa5e7d3f05b762",
+      "grade": "P"
+    },
+    {
+      "sample": "E22",
+      "binding": "1f64f2bfea799d8cb75a2d3df41e43f5b958bc11c3ee9486e7f419fe479ce123",
+      "grade": "D"
+    },
+    {
+      "sample": "E23",
+      "binding": "98ec0ced43a7c6eb53425ab26907cb25787fc7a820ad4008ed48b8d89f513461",
+      "grade": "D"
+    },
+    {
+      "sample": "E24",
+      "binding": "48fbf7922acc83916f72968efcb27d90f078f80e9c9f2aa32554eee9e718b901",
+      "grade": "U"
+    },
+    {
+      "sample": "H01",
+      "binding": "1202086941cf231efb4e2a02d89b7e006ecb9704c55eb85bdfe0eda7cf414f12",
+      "grade": "D"
+    },
+    {
+      "sample": "H02",
+      "binding": "e3578fb46794934a008db742fb521cd3e518485b118ba6c1aff7ac8d640f28b9",
+      "grade": "P"
+    },
+    {
+      "sample": "H03",
+      "binding": "603cdf80699d0e78e92590a941b9edb4c69e5aba79eaae7748902a28877e326b",
+      "grade": "D"
+    },
+    {
+      "sample": "H04",
+      "binding": "facddf14588ecb16adbb7d456b0ef99cb3e7696e0f7fe81b41c8de5fb685d8fa",
+      "grade": "D"
+    },
+    {
+      "sample": "H05",
+      "binding": "e2c0c3987975dfd0975c66e05eade9f1f63f3db5b7db860b28e886b2ef6487a3",
+      "grade": "D"
+    },
+    {
+      "sample": "H06",
+      "binding": "eb70d407fff8dcfce9ccec22a604f54c23922d7a5a04286794fa15c8d7d2a089",
+      "grade": "D"
+    },
+    {
+      "sample": "H07",
+      "binding": "05ead6b7f46babf09727faf549a869adef89f773c833b000648d9aac1ebd6f68",
+      "grade": "P"
+    },
+    {
+      "sample": "H08",
+      "binding": "2c94cc659d52acd1ca77a2660a8e8962b2310cc2c0f9e9a949b0874062e2ef44",
+      "grade": "D"
+    },
+    {
+      "sample": "H09",
+      "binding": "39bb91279adc032ca4dffa45013046e5c66cae4bcf08739f6d2250d3bf06e14d",
+      "grade": "P"
+    },
+    {
+      "sample": "H10",
+      "binding": "703629720791c4ec3a955e735f56276de9721b2f138d4dea6db1ebebca691a9d",
+      "grade": "P"
+    },
+    {
+      "sample": "H11",
+      "binding": "570a9fd0bb78fc80e4d14f037ba07f9f35bb775c811ccc676bd5b8445494a66c",
+      "grade": "U"
+    },
+    {
+      "sample": "H12",
+      "binding": "ca08df27d15226e28bfff21e0b44e7d6631d6480e07d4ae0621e3864bb595c6b",
+      "grade": "P"
+    }
+  ]
+}

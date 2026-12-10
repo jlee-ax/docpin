@@ -1,0 +1,99 @@
+{
+  "release": "0.1.44",
+  "source_files": {
+    "candidate-6-acceptance.json": "be1a37296b12f543cb5a2bd2ff017d8e5ae246880c9620ff81eca6586d8fb82b",
+    "github-release-0.1.44.json": "4db6c909bc75075182536e74f9ef75f912845c6e8818fb7aed8e0d4c2152c402"
+  },
+  "distribution": {
+    "zip_sha256": "d508794ef444b9c40214ac1c91fb1b5ed3a51ebe789321c98fed4d4c44273521",
+    "checksum_file_sha256": "8a0433a11c5249eebec2d772e85607385b50b84729bc5abbfa98f984b74298e1",
+    "payload_sha256": "d16141792d91aaee5951465411ff527a5963971687bc6c634503f6caf50b0130",
+    "zip_bytes": 11424285,
+    "package_files": 270,
+    "native_qa_zip_byte_identical": true
+  },
+  "tag_commit": "35d088281a054d9bb3f4eb5dde6c9022c5986daf",
+  "cases": [
+    "macOS Apple Silicon, Docker absent",
+    "Windows x64, Docker absent, WSL ready",
+    "Windows x64, Docker absent, actual WSL feature reboot, same standard user, one resume"
+  ],
+  "receipts": {
+    "mac_complete": {
+      "source_file": "air-candidate-6-complete.json",
+      "sha256": "69e21edd27104579f768255c5771c92d7769526d882dab27f74847b8212ba0ba",
+      "fields": {
+        "setup_phase": "complete",
+        "docker_engine_os_type": "linux",
+        "healthz": {
+          "http_status": 200,
+          "ok": true,
+          "version": "0.1.44"
+        }
+      }
+    },
+    "mac_update": {
+      "source_file": "candidate-6-native-entry.json",
+      "sha256": "7fb7ebec279c0d7f5fd1fe9693b7da454ea1a9303f7a9b35059a97ac4a50bab4",
+      "fields": {
+        "outcome": "installed_stopped_candidate",
+        "returncode": 0
+      }
+    },
+    "mac_recovery": {
+      "source_file": "candidate-6-native-recovery.json",
+      "sha256": "5260b4e0072e9f62161efbec87c51c552ecc580b06f4a7b050b9804adcbb7499",
+      "fields": {
+        "rollback_marker.phase": "rolled_back",
+        "post_failure_active_release.version": "0.1.43"
+      }
+    },
+    "mac_reopen": {
+      "source_file": "candidate-6-native-reopen.json",
+      "sha256": "9a54f6b7215e4fe350e7c20e35c33d51901f31fd60e2bea520d848883e92ad3d",
+      "fields": {
+        "version": "0.1.44",
+        "research_preserved": true
+      }
+    },
+    "windows_ready": {
+      "source_file": "windows-044-d508794e-first-install-wsl-ready.json",
+      "sha256": "a4472015b09a1d201ca71aa921d9866aad20981d07e180791222abfe531dbc50",
+      "fields": {
+        "case": "Docker absent, WSL 2 ready",
+        "outcome": "verified",
+        "completion.phase": "complete",
+        "completion.version": "0.1.44",
+        "completion.resume_count": 0
+      }
+    },
+    "windows_reboot": {
+      "source_file": "windows-044-d508794e-first-install-wsl-reboot.json",
+      "sha256": "b4c586a33b9af7158a118d11694aa96eb50840761a9f6eb4b898c646780e4f06",
+      "fields": {
+        "case": "Docker absent, Virtual Machine Platform disabled",
+        "outcome": "verified",
+        "first_attempt_terminal.phase": "failed",
+        "completion.phase": "complete",
+        "completion.resume_count": 1,
+        "completion.product_setup_launches_after_reboot": 0,
+        "completion.product_consent_decisions_after_reboot": 0,
+        "completion.vmp_install_state": 1
+      }
+    },
+    "windows_update": {
+      "source_file": "windows-044-d508794e-native-upgrade.json",
+      "sha256": "b3efc5056d428eb2a0b2822ea22f563819e0b0f435eb64d9611064f7c0277a78",
+      "fields": {
+        "activation_phase": "rolled_back",
+        "current_version": "0.1.43",
+        "candidate_zip_sha256": "d508794ef444b9c40214ac1c91fb1b5ed3a51ebe789321c98fed4d4c44273521"
+      }
+    }
+  },
+  "limitations": [
+    "Per-user Docker uninstaller residue was preserved separately before the clean reboot case.",
+    "Provider continuity was checked using synthetic local configuration, without real model calls.",
+    "Original disk, snapshot and detached preceding test disk retained."
+  ]
+}

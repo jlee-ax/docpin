@@ -1,0 +1,183 @@
+{
+  "trials": [
+    {
+      "name": "baseline-valid-1",
+      "mode": "baseline",
+      "passed": true,
+      "first_pass": true,
+      "seconds": 339.95595187500004,
+      "model": "openai-codex/gpt-5.5",
+      "source_sha256": "c266cba38079d53829ef316206ee61bfffa9d6187f2fb39dda1a50e78f759bcd",
+      "input_sha256": "7b9f5a19a0dc38e8f2ea6869c210c91567c571f328e6f713c29f3c109ee4aa50",
+      "blocks": 12,
+      "answer_chars": 5193,
+      "calls": [
+        {
+          "role": "parent_composer",
+          "seconds": 243.994346375,
+          "prompt_chars": 41957,
+          "usage": {
+            "model_usage": {
+              "input": 861,
+              "output": 9468,
+              "cache_read": 11776
+            },
+            "context_usage": 22112
+          },
+          "errors": []
+        },
+        {
+          "role": "semantic_reviewer",
+          "seconds": 95.75686174999998,
+          "prompt_chars": 50979,
+          "usage": {
+            "model_usage": {
+              "input": 14663,
+              "output": 5222,
+              "cache_read": 0
+            },
+            "context_usage": 19892
+          },
+          "errors": []
+        }
+      ]
+    },
+    {
+      "name": "baseline-valid-2",
+      "mode": "baseline",
+      "passed": true,
+      "first_pass": true,
+      "seconds": 356.94621237499996,
+      "model": "openai-codex/gpt-5.5",
+      "source_sha256": "c266cba38079d53829ef316206ee61bfffa9d6187f2fb39dda1a50e78f759bcd",
+      "input_sha256": "7b9f5a19a0dc38e8f2ea6869c210c91567c571f328e6f713c29f3c109ee4aa50",
+      "blocks": 9,
+      "answer_chars": 4751,
+      "calls": [
+        {
+          "role": "parent_composer",
+          "seconds": 254.321485625,
+          "prompt_chars": 41957,
+          "usage": {
+            "model_usage": {
+              "input": 940,
+              "output": 7321,
+              "cache_read": 11776
+            },
+            "context_usage": 20044
+          },
+          "errors": []
+        },
+        {
+          "role": "semantic_reviewer",
+          "seconds": 102.556449375,
+          "prompt_chars": 51115,
+          "usage": {
+            "model_usage": {
+              "input": 14819,
+              "output": 5559,
+              "cache_read": 0
+            },
+            "context_usage": 20385
+          },
+          "errors": []
+        }
+      ]
+    },
+    {
+      "name": "current-1",
+      "mode": "current",
+      "passed": true,
+      "first_pass": true,
+      "seconds": 231.73769237500002,
+      "model": "openai-codex/gpt-5.5",
+      "source_sha256": "c266cba38079d53829ef316206ee61bfffa9d6187f2fb39dda1a50e78f759bcd",
+      "input_sha256": "7b9f5a19a0dc38e8f2ea6869c210c91567c571f328e6f713c29f3c109ee4aa50",
+      "blocks": 10,
+      "answer_chars": 5689,
+      "calls": [
+        {
+          "role": "parent_composer",
+          "seconds": 129.458182333,
+          "prompt_chars": 34327,
+          "usage": {
+            "model_usage": {
+              "input": 10474,
+              "output": 7109,
+              "cache_read": 0
+            },
+            "context_usage": 17590
+          },
+          "errors": []
+        },
+        {
+          "role": "semantic_reviewer",
+          "seconds": 102.07359250000002,
+          "prompt_chars": 51262,
+          "usage": {
+            "model_usage": {
+              "input": 14839,
+              "output": 5548,
+              "cache_read": 0
+            },
+            "context_usage": 20394
+          },
+          "errors": []
+        }
+      ]
+    },
+    {
+      "name": "current-2",
+      "mode": "current",
+      "passed": true,
+      "first_pass": true,
+      "seconds": 281.49213112499996,
+      "model": "openai-codex/gpt-5.5",
+      "source_sha256": "c266cba38079d53829ef316206ee61bfffa9d6187f2fb39dda1a50e78f759bcd",
+      "input_sha256": "7b9f5a19a0dc38e8f2ea6869c210c91567c571f328e6f713c29f3c109ee4aa50",
+      "blocks": 11,
+      "answer_chars": 5282,
+      "calls": [
+        {
+          "role": "parent_composer",
+          "seconds": 133.40145745799998,
+          "prompt_chars": 34327,
+          "usage": {
+            "model_usage": {
+              "input": 10474,
+              "output": 7320,
+              "cache_read": 0
+            },
+            "context_usage": 17801
+          },
+          "errors": []
+        },
+        {
+          "role": "semantic_reviewer",
+          "seconds": 147.965459375,
+          "prompt_chars": 50921,
+          "usage": {
+            "model_usage": {
+              "input": 14615,
+              "output": 8128,
+              "cache_read": 0
+            },
+            "context_usage": 22750
+          },
+          "errors": []
+        }
+      ]
+    }
+  ],
+  "baseline_mean_seconds": 348.45108212499997,
+  "current_mean_seconds": 256.61491175,
+  "observed_reduction_percent": 26.35554173485264,
+  "excluded": [
+    {
+      "name": "baseline-1",
+      "reason": "Baseline test tree omitted vendor/katex; setup defect, not product outcome.",
+      "seconds": 251.093133833
+    }
+  ],
+  "scope": "Frozen accepted-ledger composition and fresh independent review, not full question latency or population failure rate."
+}

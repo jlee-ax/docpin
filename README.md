@@ -1,212 +1,196 @@
-<h1 align="center"><img src="plugins/docpin/assets/docpin-brand.png" width="44" height="44" alt=""> DocPin</h1>
+# DocPin
 
-<p align="center"><strong>Source-grounded PDF research in Codex.</strong></p>
-<p align="center">
-  <a href="#installation">Install</a> ·
-  <a href="#evidence-execution-architecture">Architecture</a> ·
-  <a href="docs/INSTALL.md">Documentation</a> ·
-  <a href="https://github.com/jlee-ax/docpin/releases/tag/v0.1.44">Published release v0.1.44</a> ·
-  <a href="README.ko.md">한국어</a>
-</p>
+DocPin builds a research plan around your question and uses it to guide the search for evidence and the reasoning that follows.<br />
+You can distinguish the findings a paper reports from the conclusions you can draw from its evidence.
 
-<p align="center">
+[Installation](#installation) · [Features](#features) · [Architecture](#architecture) · [Evaluation](#evaluation) · [FAQ](#faq) · [한국어](README.ko.md)
+
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/research-workspace.png">
-  <source type="image/avif" srcset="docs/media/docpin-overview-1600-loop-e8d74ab2f68c.avif">
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
-  <img src="docs/images/research-workspace.png" width="800" alt="DocPin product overview showing a PDF document and source-linked research answers">
+  <img src="docs/images/research-workspace.png" width="800" alt="The DocPin workspace, with a PDF on the left and a response linked to the source on the right">
 </picture>
-</p>
 
-<sub>Animated overview is an edited reconstruction, not a screen recording or response-time benchmark. Static interface examples use authored data in the released UI, not recorded model answers. [About these visuals](docs/SCREENSHOTS.md)</sub>
+<sub>Illustrative workspace. [About the workspace image](https://github.com/jlee-ax/docpin/blob/v0.1.44/docs/SCREENSHOTS.md#static-interface-examples)</sub>
 
-DocPin is a Codex plugin for PDF research, with a local reader, a host-side Pi
-agent runtime and persistent research storage.
+1. DocPin is a research agent for analyzing papers in PDF format. It runs as a Codex plugin. For each question, it identifies the premises to establish and the deductions that depend on them. It traces each premise to the current document or, when needed, to an external source. Concepts and relationships identified along the way can inform subsequent research.
+2. With a **lightweight language model**, DocPin can work through calculations a paper omits and identify the conditions under which a result holds. It requires no separate embedding model or local GPU. The research harness keeps the source material fixed while the answer is drafted and independently reviewed. The review assesses both the reasoning and whether the answer addresses the question in full. **Pi**, the model runtime, calls the selected model through your linked OpenAI account. The default is GPT‑6 Luna. You can change the model and set reasoning effort separately for each role. [GPT‑5.5 and GPT‑6 Luna evaluation records](#evaluation)
+3. **Quick** answers questions about the document you are reading, locates passages and edits annotations on request. **Evidence** investigates the premises of a research question and establishes what they allow you to explain or calculate. **History** follows concepts and relationships from earlier work to find the original sources and bring their evidence to bear on a new question.
 
-**Release notes:** [0.1.44 changes and validation scope](CHANGELOG.md).
+### What you can use DocPin for
 
-## Evidence execution architecture
-
-Evidence combines **structured research planning**, **derivation-aware source
-attribution** and a **host-managed execution harness**. The harness carries the
-question, source-generation records, current answer and applicable review
-findings between research, authoring and review roles.
-
-<a href="docs/images/evidence-method.svg">
-  <img src="docs/images/evidence-method.png" alt="DocPin Evidence execution harness and its expanded premise-support qualification algorithm">
-</a>
-
-<sub>Reviewed-output execution path and its source-use qualification algorithm. [Full-resolution SVG](docs/images/evidence-method.svg)</sub>
-
-- **Research context.** The planner separates explanation goals, source
-  requirements and derivation dependencies. Structured document records,
-  source-audited visual observations and authority-reviewed external passages
-  retain exact provenance. Authoring and correction use the same frozen sources;
-  unresolved source requirements remain explicit when a deduction is evaluated.
-- **Derivation-aware attribution.** Answer-level semantic and mathematical reviews
-  are separate from passage-level attribution. Reusing an approved passage as a
-  derivation premise requires matching source bindings, agreement between both
-  dependency traversals and eligible written steps. Reuse preserves premise-only
-  support and applicable negative findings; inherited approvals cannot authorize
-  further reuse.
-- **Execution control.** The host configures each role's context and permitted
-  tools, binds reviews to the answer they examined, and persists call budgets
-  across restart. Model-authored corrections require fresh review. Prepared
-  output is retained before delivery and checked against the server's stored
-  answer on retry.
-
-These mechanisms enforce source identity, review applicability and execution
-bounds. Source sufficiency and reasoning correctness remain model judgments.
-
-[Research representation](plugins/docpin/app/extensions/evidence-obligation-graph.js) ·
-[Execution harness](plugins/docpin/app/scripts/pi_evidence_answer.mjs) ·
-[Review and attribution](plugins/docpin/app/extensions/answer-quality.js)
-
-## Research modes
-
-| Mode | Role | Result |
-| :--- | :--- | :--- |
-| **Quick** | Read and annotate the current document | Passage search, highlights and chat-created notes |
-| **Evidence** | Investigate a question using document and authorized external sources | Reviewed explanations and derivations, inspectable citations and contextual follow-up questions |
-| **History** | Synthesize accumulated research across documents | Source-grounded comparisons, knowledge relationships and theoretical-foundation analysis |
-
-## Mode implementation and guarantees
-
-### Quick
-
-Quick resolves document actions against observed text ranges, using PDF.js text
-while structured parsing proceeds separately. Versioned anchors bind a range to
-its source, page and text. **Enforced scope:** source, research-scope, fingerprint
-and annotation-revision mismatches reject stale lookup results before their use.
-Passage relevance remains a model judgment.
-[Implementation](plugins/docpin/app/extensions/quick-reader.js)
-
-### Evidence
-
-Claim-linked citation cards expose the source excerpt, page, mathematics and,
-where recorded, the reason for selecting that passage. Activity reports execution
-events; follow-up questions extend the research when relevant.
-**Enforced scope:** verified citations refer to fetched source records and
-applicable attribution reviews. Direct factual support and derivation-premise
-support retain distinct meanings; an attribution approval does not approve the
-whole answer.
-
-<a href="docs/images/citation-preview.png">
-<picture>
-  <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/images/citation-preview-mobile-dark.png">
-  <source media="(max-width: 640px)" srcset="docs/images/citation-preview-mobile.png">
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/citation-preview-dark.png">
-  <img src="docs/images/citation-preview.png" alt="Citation preview with a source passage, page reference and rendered mathematics">
-</picture>
-</a>
-
-### History
-
-Whole-document baselines and accepted Evidence interactions contribute separately
-reviewed concepts and typed relations to a persistent graph. History uses this
-graph to locate sources, then fetches exact passages for a new synthesis.
-**Enforced scope:** references remain source-generation-bound, inactive support
-is excluded, and cross-source claims require evidence from each source side on
-which they depend. Graph summaries are navigation context, not citation authority.
-[Implementation](plugins/docpin/app/extensions/history-mode.js)
-
-Within History, **Theoretical foundations** assesses formal prerequisites and
-explanatory principles from original passages. Positive dependencies require
-support for both endpoints and a separate source review. Assessments are
-invalidated when their source or graph context changes; they are separate from
-centrality rankings and do not control answer generation.
-[Assessment policy](plugins/docpin/app/scripts/pi_history_foundations.py#L42)
-
-<a href="docs/images/research-history.png">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/research-history-dark.png">
-  <img src="docs/images/research-history.png" alt="History graph with typed knowledge relationships, source references and theoretical-foundation analysis; authored example data">
-</picture>
-</a>
-
-Library manages source activation and archival. Research Vault switches and
-exports research collections while preserving model and account settings.
+- Select a difficult passage and ask what a term means or how the author's argument works.
+- Compare how researchers define the same concept and which assumptions they make.
+- Apply a published method under different conditions and examine which conclusions still hold and which assumptions need further evidence.
 
 ## Installation
 
-**Apple Silicon macOS · Windows x64**
+DocPin runs on **Apple silicon Macs and Windows x64**.
 
-DocPin is a Codex plugin that runs document analysis and search on your computer.
-Install a plugin-capable Codex desktop app and the Codex CLI. [Desktop download](https://chatgpt.com/download/) · [Codex CLI setup](https://learn.chatgpt.com/docs/codex/cli)
+**① Register the plugin** → **② Install and open DocPin**
 
 <details>
-<summary>System requirements and supported scope</summary>
+<summary>① Register the Codex plugin</summary>
 
-Recommended: 16 GiB RAM, about 8 GiB available to Docker, and 10 GiB free disk after
-Docker setup, plus research storage. Initial setup requires internet access.
-On Windows, use Docker Desktop with WSL2/Linux containers.
+[Download the ChatGPT desktop app](https://chatgpt.com/download/) · [Install the Codex CLI](https://learn.chatgpt.com/docs/codex/cli)
 
-Intel Mac, Windows ARM, remote Docker and multi-user hosting are outside this
-release's supported scope. Release ZIPs are plugin packages, not signed OS installers.
-
-</details>
-
-Run these commands to register DocPin 0.1.44.
+Run these commands in Terminal on macOS or PowerShell on Windows.
 
 ```sh
 codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.44
 codex plugin add docpin@docpin
 ```
 
-Ask Codex to **run DocPin setup** once. On Mac, continue in the Codex chat.
-On Windows, open **DocPin Setup.cmd** in the folder Codex shows you. Setup reuses a running
-local Docker engine. If Docker is missing, setup asks permission and then launches the
-official Docker Desktop installer.
+</details>
 
-Review any Docker agreement and operating-system permission prompts. If Windows restarts
-to enable WSL 2, sign back in to the same Windows account. The original setup resumes
-automatically and opens DocPin once the document analysis and search services are ready.
+**② Install and open DocPin**
 
-Complete DocPin's Pi/OpenAI authorization when prompted, separately from Codex
-sign-in. No provider API key is required by the default setup. Provider access
-conditions and usage limits apply; model credits are not included.
+Enter the following request in a **Codex chat** in the ChatGPT desktop app.
+
+```text
+Install DocPin and open it.
+```
+
+- **Mac.** Codex starts the installation.
+- **Windows.** Open the folder Codex shows you in File Explorer and double-click **DocPin Setup.cmd**. If File Explorer hides file extensions, the file appears as **DocPin Setup**.
+
+<details>
+<summary>Docker Desktop and your OpenAI account</summary>
+
+- If Docker is missing, setup asks for permission to install it and opens the official **Docker Desktop** installer. Review the terms and operating system permission prompts. If Windows needs to restart, setup resumes when you sign back in with the same Windows account. [Docker Desktop documentation](https://docs.docker.com/desktop/)
+- If DocPin displays **Sign in to Pi**, connect the OpenAI account you want to use for model calls. This authorization is separate from your Codex sign-in. [About Pi](https://pi.dev/) · [Pi's guide to OpenAI account authorization](https://docs.pi.dev/latest/subscriptions#chatgpt-plan)
+
+</details>
 
 [Installation guide](docs/INSTALL.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)
 
-Plugin registration alone does not start the app. GitHub is the current
-installation source; the official plugin-directory listing is not yet available.
+<details>
+<summary>Installation and update checks for 0.1.44</summary>
 
-## Runtime and data
+DocPin was installed on an Apple silicon Mac and a Windows x64 virtual machine, both initially without Docker. In the Windows test that required a restart to enable virtualization, setup resumed when the same user signed back in after administrator approval. On both systems, a port conflict that prevented the new version from starting triggered a rollback. The existing test PDFs, annotations and answers could be reopened. [Test conditions and results](docs/evaluation/installation.md)
 
-**Research is stored locally; model inference is remote.** The app stores PDFs,
-conversations and research history. Docker runs parsing and search; host Pi
-connects to the selected OpenAI model. Questions, document passages and inspected
-images may leave the computer for inference and review, including background work.
-External research contacts search providers and source sites.
-[Data flows and retention](PRIVACY.md)
+</details>
 
-Plugin and app updates are separate. App management preserves the selected
-location, ports, research, settings and account state. Removing the plugin does
-not stop a running app; removing app code does not erase research.
-[Update, remove and reinstall](docs/MANAGEMENT.md)
+## Data handling
 
-## Validation and support
+| Operation | How DocPin handles the data |
+| --- | --- |
+| Research storage | The original PDFs, annotations, questions, answers and knowledge graph are stored in the local data directory. |
+| Model inference | Drafting, independent review and background document analysis may send questions, passages, selections and page images to your selected OpenAI model through Pi. The service policies for your linked account govern retention and use of the material sent. |
+| External literature search | DocPin sends search terms to search providers and retrieves documents from selected sites. Uploaded PDFs, document body text and selected passages are excluded from search requests. |
+| Network access | DocPin supports a single user on a local machine. Keep the application, document parser and search service ports off the public internet. |
 
-[![Distribution checks](https://github.com/jlee-ax/docpin/actions/workflows/release-check.yml/badge.svg)](https://github.com/jlee-ax/docpin/actions/workflows/release-check.yml)
+[Data flows and privacy](PRIVACY.md) · [Security policy](SECURITY.md)
 
-CI checks package integrity and documentation on macOS, Windows and Linux, not
-live-app behavior or model quality. Native lifecycle and Codex integration
-checks are documented in the [validation scope](docs/VALIDATION.md).
-Independent review does not guarantee that every interpretation or citation is correct.
+After updating the plugin, update the installed DocPin app as well. Application updates preserve your research and settings. Removing the application leaves your research data on disk. Erasing it is a separate operation.
 
-[Report a bug](https://github.com/jlee-ax/docpin/issues) with your OS, version and
-redacted reproduction steps. Do not attach private PDFs, account files, tokens,
-research exports or complete logs. Use
-[private security reporting](https://github.com/jlee-ax/docpin/security/advisories/new)
-for vulnerabilities.
+## Features
 
-## License
+When answering a question, DocPin can check the domain of a variable in an equation, the conditions under which a table entry was measured, or the variables and groups represented by a plot's axes and legend. Open a reviewed citation to inspect the passage or figure used in the answer. For example, if a paper reports costs and success rates for two methods, you can supply a different cost assumption and ask where the methods become equally cost-effective.
 
-DocPin is **source-available, not open source**. Personal, research and internal
-organizational use, including private modifications, are allowed. External
-redistribution, resale and third-party hosting require permission, subject to
-the GitHub-platform exceptions in the [license](LICENSE). Third-party components
-retain their own [licenses and notices](THIRD_PARTY_NOTICES.md).
+When two papers rely on the same assumption, you can compare what each paper uses it to establish. DocPin examines relationships across the literature you have studied to identify which inferences require a given premise and which results a principle helps explain. The **Theoretical foundations** view brings these central concepts together with the theories and findings that depend on them.
 
-[Releases](https://github.com/jlee-ax/docpin/releases) · [Changelog](CHANGELOG.md) · [Security policy](SECURITY.md)
+### Choosing a research mode
+
+| Mode | When to use it | What to check |
+| --- | --- | --- |
+| **Quick** | Clarify a concept as you read, locate a passage, or organize underlines and notes. | If you plan to use an interpretation as a premise, use **Evidence** to have its source and reasoning independently reviewed. |
+| **Evidence** | Combine evidence to derive a conclusion or test whether a result holds under different conditions. | Distinguish facts reported in the source from conclusions that depend on an additional assumption or calculation. |
+| **History** | Revisit related papers through concepts from earlier work, or compare the role of an assumption across studies. | Graph connections help locate relevant sources. Check each paper's cited passages when assessing similarities and differences. |
+
+### DocPin in use
+
+| Mode | Capability | In the app |
+| --- | --- | --- |
+| Quick | **Ask about a document and edit annotations.** Answers draw on the current document and recent conversation. Jump to a relevant passage, then add or edit underlines and notes yourself or ask the agent to do it. | [<img src="docs/media/research-examples/01-Quick-Reading-Notes-Shorter-Transitions.gif" alt="Locating a passage and saving a note on the selected text" width="330">](docs/media/research-examples/01-Quick-Reading-Notes-Shorter-Transitions.gif) |
+| Evidence | **Derive a result from source evidence.** DocPin distinguishes premises established by the paper from assumptions you introduce. For a quantitative result, you can inspect the equations, measurements and intermediate calculations. | [<img src="docs/media/research-examples/02-Evidence-Simulator-Follow-Up.gif" alt="A threshold derived from reported measurements, with the calculation shown" width="330">](docs/media/research-examples/02-Evidence-Simulator-Follow-Up.gif) |
+| Evidence | **Check when a conclusion holds.** Examine the assumptions a derivation requires against the source. Select a region of the PDF to investigate an equation or figure, then pursue an open issue with a suggested follow-up question when one is available. | [<img src="docs/media/research-examples/03-Evidence-Neal-Positivity.gif" alt="A selected equation, the conditions it requires and a suggested follow-up" width="330">](docs/media/research-examples/03-Evidence-Neal-Positivity.gif) |
+| History | **Trace a relationship to its source.** Explore links among concepts, methods and findings in the knowledge graph, then open the passages cited when a relationship was recorded. | [<img src="docs/media/research-examples/04-History-Replay-Provenance.gif" alt="Opening the source passage for a relationship in the knowledge graph" width="330">](docs/media/research-examples/04-History-Replay-Provenance.gif) |
+| History | **Compare evidence across papers.** Examine premises, methods and results side by side. Citations from each paper show where findings agree and where an interpretation depends on the conditions of a particular study. | [<img src="docs/media/research-examples/05-History-One-Shot-and-Replay.gif" alt="A comparison of experimental conditions across papers alongside the cited table" width="330">](docs/media/research-examples/05-History-One-Shot-and-Replay.gif) |
+| History | **Rank and reassess theoretical foundations.** Premises needed to reach a conclusion take priority over principles used to explain it. Within the same role, concepts with distinct, source-supported uses (`Shared`) rank first. Reassessment can change a concept's classification and rank. | [<img src="docs/media/research-examples/06-History-Local-to-Shared-v3.gif" alt="A theoretical foundation reclassified from Local to Shared, with the source evidence" width="330">](docs/media/research-examples/06-History-Local-to-Shared-v3.gif) |
+
+## Architecture
+
+### What a citation supports and how a derivation is checked
+
+Suppose you use participant counts from a paper to calculate a new proportion. You can copy every count correctly and still get the wrong result by choosing the wrong denominator. Evidence records the premises each deduction requires. If some premises cannot be established, it records that limitation and separately evaluates what follows from the evidence available.
+
+[![Evidence workflow and the conditions for citing an earlier premise in a later deduction](docs/images/evidence-method.png)](docs/images/evidence-method.svg)
+
+*Figure 1. The upper panel follows a question from source investigation through drafting and independent review. The lower panel shows when a citation for an earlier premise can also appear beside a later deduction.*
+
+**Pi** handles model calls and sessions. **DocPin** assigns inputs and tool permissions by role and fixes the source material and its version for the duration of drafting and review. The semantic review examines whether the answer reflects the sources and addresses the question. A separate mathematical and scientific review examines whether the stated conditions and intermediate steps justify the conclusion. Each review record is bound to SHA-256 hashes of the answer text and review inputs. A revised answer undergoes fresh review against the same sources.
+
+A citation can carry forward to a later conclusion only if passage-level review has established that the passage supports **the premise being reused**. DocPin checks whether the semantic and mathematical reviews trace the deduction back to the same premise and which part of the written answer contains the reviewed steps. A citation next to a calculated result can therefore identify the source of its inputs. Code verifies the source and answer bindings. The model judges the validity of the inference.
+
+- **Quick.** Quick answers directly from the current document and recent conversation, retrieving page text when more context is needed. Annotation edits refer to a verified text span or annotation ID and check the document and annotation versions before applying changes. Quick answers do not undergo the independent Evidence review.
+
+### Preserving an answer and reusing its evidence
+
+DocPin saves the answer and its review record before sending them to the server. To resume interrupted work, it checks the request, source version and execution settings. If only the delivery acknowledgment is missing, it resends the saved answer and checks the request ID, status and stored text returned by the server. You can read an accepted answer while the knowledge graph is still updating.
+
+[![Answer delivery and the separate path for adding reviewed knowledge to the graph](docs/images/evidence-execution-continuity.png)](docs/images/evidence-execution-continuity.svg)
+
+*Figure 2. When the server saves an answer eligible for further analysis, it also records that work for later processing. A delay or failure in graph enrichment leaves the saved answer intact.*
+
+- **History.** History extracts concepts and relationships from each PDF independently of individual questions. Once analysis of that document version is complete, passages cited in reviewed Evidence answers can enrich the graph.
+  - **Candidate selection.** DocPin queries SQLite for active documents and nodes with references to the current source versions. The model compares concept names, aliases and summaries to narrow the set of papers and select node pairs to examine for equivalence or a relationship such as use or extension.
+  - **Relationship assessment.** DocPin retrieves the relevant passages from both document versions to determine whether the nodes represent the same concept or have a relationship with a specific type and direction. Following independent review, equivalent nodes are merged and accepted relationships are recorded as directed edges. SQLite stores the document ID, analysis version and source item ID for each side.
+  - **Retrieval for a new question.** Substring matches against concept names, aliases and summaries identify starting nodes. Graph expansion returns those nodes first, followed by other nodes within four hops, ranked by personalized PageRank. Even a concept listed under **Theoretical foundations** must be traced to source material retrieved for the current request. Cross-paper comparisons undergo independent review against the sources on both sides.
+
+  > <sub>Retrieval starts with matching terms and follows nearby graph connections. A paper that treats the same topic in different terms can be missed if no connecting path falls within the search radius.</sub>
+
+[Research planning and premise dependencies](plugins/docpin/app/extensions/evidence-obligation-graph.js) · [Evidence execution](plugins/docpin/app/scripts/pi_evidence_answer.mjs) · [Answer and citation review](plugins/docpin/app/extensions/answer-quality.js) · [Quick document retrieval](plugins/docpin/app/extensions/quick-reader.js) · [History source retrieval](plugins/docpin/app/extensions/history-mode.js)
+
+## Evaluation
+
+The Evidence and History archive contains **1,031 requests** with **477 distinct question wordings**. For 243 answers, the document versions used to write the answers were available for comparison. In **242 of those 243 answers (99.6%)**, every document citation could be traced to a source passage and page.
+
+From those 242 answers, one citation was selected for each of 36 distinct questions and compared with the statement it accompanied. **13 of the 36 passages (36.1%)** directly supported the statement. **20 (55.6%)** supplied an input to a calculation or a premise needed for the inference. For five questions in the same sample, a numerical result was independently recalculated. Four matched the answer. [Evaluation scope and individual findings](docs/evaluation/citation-audit.md)
+
+The first case tests a calculation the authors left implicit. The second tests which causal directions two studies can identify under a shared set of assumptions. The screenshots show the actual answers to questions posed in Korean.
+
+| Evidence · Does the average loss gap persist if the run stops partway through a cycle? | History · Which causal directions can be identified in the two studies? |
+| :--- | :--- |
+| [![① The paper's three-step lower bound, ② the answer's calculation for one or two remaining steps, and ③ the boundary case C = 2](docs/evaluation/images/evidence-focus.png)](docs/evaluation/images/evidence-focus.png) | [![① Neal's cited passage, ② the structure identified in Runge's example, and ③ the limit on identification in Neal's figure](docs/evaluation/images/history-focus.png)](docs/evaluation/images/history-focus.png) |
+| **① The published bound.** The paper gives 2C − 4 as a lower bound on the gap between Adam’s cumulative loss and that of the best fixed decision over a three-step cycle. Here C is the loss coefficient at the first step. | **① Shared premises.** Both studies use the causal Markov and faithfulness assumptions to reason about causal structure from observed independences. |
+| **② The additional calculation.** With one step left over, the loss gap for that step is exactly 2C. With two steps left over, their combined gap is strictly greater than 2C − 2. Both results agreed with an independent calculation. | **② What Runge's example identifies.** Assuming no hidden confounding, the answer on rerun used independence and temporal order to rule out a direct edge between the two outer variables and identify a collider at the middle variable. [Box 2 and the answer](docs/evaluation/images/runge-focus.png) |
+| **③ What the bound establishes.** For C > 2, the long-run average loss gap has a positive lower bound. At C = 2, this bound alone does not settle convergence. | **③ What Neal's example leaves open.** A chain and a common-cause structure imply the same conditional independence. The answer correctly explained why that information alone cannot distinguish them, consistent with Figure 11.2. |
+| [Proof excerpt (pp. 10–11), rerun and calculation](docs/evaluation/research-cases.md#evidence) · [Full screenshot](docs/evaluation/images/evidence.png) | [Source comparison and rerun](docs/evaluation/research-cases.md#history) · [Full screenshot](docs/evaluation/images/history.png) |
+
+> <sub>Both cases were run on DocPin 0.1.43 with GPT‑6 Luna. [Run conditions](docs/evaluation/research-cases.md#run-conditions) · [Assessment criteria](docs/evaluation/research-cases.md#assessment-criteria) · [GPT‑5.5 drafting and review times](docs/evaluation/writing-time.md)</sub>
+
+## FAQ
+
+Ⓠ **Can I use my existing OpenAI account? Do I need an API key?**<br />
+Ⓐ If your account has access to a Codex model, you can connect it to Pi without a separate API key. Your account's usage limits apply. In **Model settings**, choose a model and check that your account can connect to it.
+
+Ⓠ **I opened my first PDF and only Quick is available. When can I use Evidence and History?**<br />
+Ⓐ Evidence becomes available once the PDF's text, tables and figures have been processed. History becomes available once independently reviewed concepts and relationships have been added to the current project's knowledge graph.
+
+Ⓠ **Can I keep the papers and knowledge graphs for different projects separate?**<br />
+Ⓐ Choose **Research Vault → New research** to save your current project and open an empty workspace. Reopen a saved project to pick up with its papers and graph.
+
+Ⓠ **If I sign in on another computer, will my research be there?**<br />
+Ⓐ Research is stored on the device. Export a `.docpin` file from **Research Vault**, then use **Import** in DocPin on the other computer. To use a model there, connect your account on that computer as well.
+
+## Terms of use
+
+DocPin's [**Source-Available License 1.0**](LICENSE) permits personal, research and internal organizational use, including private modifications. Except where the license expressly provides otherwise, redistribution, sale and hosting for third parties require separate written permission from the copyright holder.
+
+### Third-party components
+
+Software bundled with DocPin or downloaded during installation is subject to the respective projects' licenses.
+
+| Component | Role in DocPin | Distribution |
+| --- | --- | --- |
+| PDF.js | Displays the original PDF in the browser | Bundled with the plugin |
+| KaTeX | Renders equations in answers | Bundled with the plugin |
+| Pi | Calls language models through your linked OpenAI account | Downloaded as an npm package during setup |
+| Docling Serve | Extracts document structure, including text and tables | Downloaded as a container image during setup |
+| SearXNG | Searches for external literature and sources | Downloaded as a container image during setup |
+
+[Full third-party notices and licenses](THIRD_PARTY_NOTICES.md)
+
+[Releases](https://github.com/jlee-ax/docpin/releases) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/jlee-ax/docpin/issues) · [Security policy](SECURITY.md)
