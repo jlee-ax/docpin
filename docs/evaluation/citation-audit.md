@@ -1,5 +1,7 @@
 # Citation traceability, passage support and numerical checks
 
+<p align="center"><a href="../../README.md">DocPin</a> · <strong>English</strong> · <a href="citation-audit.ko.md" lang="ko">한국어</a> · <a href="citation-audit.zh-CN.md" lang="zh-CN">简体中文</a> · <a href="citation-audit.ja.md" lang="ja">日本語</a></p>
+
 The archive covers Evidence and History requests retained through December 10, 2026 (UTC), including development runs and repeats. Counts of distinct questions use normalized text and whitespace. Similar questions with different wording can count separately. Multiple requests with the same wording can have different contexts. The archive spans more than a single controlled test configuration.
 
 ## Locating a citation

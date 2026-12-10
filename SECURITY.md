@@ -1,5 +1,7 @@
 # Security Reporting
 
+<p align="center"><a href="README.md">DocPin</a> · <strong>English</strong> · <a href="SECURITY.ko.md" lang="ko">한국어</a> · <a href="SECURITY.zh-CN.md" lang="zh-CN">简体中文</a> · <a href="SECURITY.ja.md" lang="ja">日本語</a></p>
+
 For vulnerabilities in the latest public release, use
 [Report a vulnerability](https://github.com/jlee-ax/docpin/security/advisories/new).
 Do not disclose credentials or exploit details in a public issue. If the private

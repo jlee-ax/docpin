@@ -1,5 +1,7 @@
 # Two research questions checked against their sources
 
+<p align="center"><a href="../../README.md">DocPin</a> · <strong>English</strong> · <a href="research-cases.ko.md" lang="ko">한국어</a> · <a href="research-cases.zh-CN.md" lang="zh-CN">简体中文</a> · <a href="research-cases.ja.md" lang="ja">日本語</a></p>
+
 ## Run conditions
 
 The two questions were entered in Korean on December 10, 2026 (Korea Standard Time), in DocPin 0.1.43 running on Apple silicon, macOS 26.3, with Pi 0.87.1 and GPT‑6 Luna. Neither question included a selected passage. The Evidence runs had no prior chat context. The initial History assessment included two earlier messages. A later run started from an empty chat and was repeated with **Answer again**.

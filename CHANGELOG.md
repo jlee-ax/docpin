@@ -1,6 +1,6 @@
 # Changelog
 
-[한국어](CHANGELOG.ko.md)
+<p align="center"><a href="README.md">DocPin</a> · <strong>English</strong> · <a href="CHANGELOG.ko.md" lang="ko">한국어</a> · <a href="CHANGELOG.zh-CN.md" lang="zh-CN">简体中文</a> · <a href="CHANGELOG.ja.md" lang="ja">日本語</a></p>
 
 ## 0.1.44 - 2026-12-09
 

@@ -6,7 +6,7 @@
   <br />
   <a href="#安装"><img src="docs/images/badges/codex.png" width="95" height="24" alt="Codex 插件"></a>
   <a href="https://pi.dev/"><img src="docs/images/badges/pi.png" width="79" height="24" alt="Pi 运行框架"></a>
-  <a href="LICENSE"><img src="docs/images/badges/license.png" width="165" height="24" alt="源码可查阅的许可证（Source-Available License）"></a>
+  <a href="docs/license.zh-CN.md"><img src="docs/images/badges/license.png" width="165" height="24" alt="源码可查阅的许可证（Source-Available License）"></a>
   <a href="#安装"><img src="docs/images/badges/windows.png" width="98" height="24" alt="Windows x64"></a>
   <a href="#安装"><img src="docs/images/badges/macos.png" width="145" height="24" alt="macOS · Apple 芯片"></a>
 </p>
@@ -36,7 +36,7 @@ DocPin 会针对每个问题制定研究计划，先明确需要从文献中找�
   <img src="docs/images/research-workspace.png" width="800" alt="DocPin 使用概览：研究问题、引用的原文及回答">
 </picture>
 
-<sub>[观看概览动画（58 秒）](docs/media/docpin-overview-1600-loop-e8d74ab2f68c.avif?raw=1) · [动画制作说明](docs/SCREENSHOTS.md#animated-overview)</sub>
+<sub>[观看概览动画（58 秒）](docs/media/docpin-overview-1600-loop-e8d74ab2f68c.avif?raw=1) · [动画制作说明](docs/SCREENSHOTS.zh-CN.md#animated-overview)</sub>
 
 1. DocPin 是一款用于研读 PDF 文献的 Codex 插件。针对每个问题，它先明确推导结论所需的前提，再从当前文献中寻找依据，必要时查阅外部来源。在此过程中梳理出的概念及其关系可为后续研究提供线索。
 2. 即使使用**轻量级语言模型**，DocPin 也能展开论文略去的计算，推导结果成立的条件，无需单独配置嵌入模型或本地 GPU。撰写与复核使用同一组固定的原文材料。模型在独立复核时判断证据能否支持推理，以及回答在多大程度上解决了问题。DocPin 通过模型运行框架 **Pi**，使用你关联的 OpenAI 账户调用所选模型。新安装的 DocPin 默认使用 GPT‑6 Luna；你可以更换模型，也可以分别调整各角色的推理强度。[GPT‑5.5 与 GPT‑6 Luna 评估记录](#评估结果)
@@ -87,12 +87,12 @@ Install DocPin and open it.
 
 </details>
 
-[安装指南](docs/INSTALL.md) · [故障排查](docs/TROUBLESHOOTING.md)
+[安装指南](docs/INSTALL.zh-CN.md) · [故障排查](docs/TROUBLESHOOTING.zh-CN.md)
 
 <details open>
 <summary>0.1.44 安装与更新测试</summary>
 
-安装测试使用一台搭载 Apple 芯片的 Mac 和一台 x64 Windows 虚拟机，两者均未预装 Docker。在需要重启的 Windows 测试中，管理员批准启用虚拟化功能，原用户重新登录后安装自动继续。更新测试中，两个平台都因端口冲突回滚至 0.1.43。释放端口后，均可重新打开测试用的 PDF、批注和回答。[测试条件与结果](docs/evaluation/installation.md)
+安装测试使用一台搭载 Apple 芯片的 Mac 和一台 x64 Windows 虚拟机，两者均未预装 Docker。在需要重启的 Windows 测试中，管理员批准启用虚拟化功能，原用户重新登录后安装自动继续。更新测试中，两个平台都因端口冲突回滚至 0.1.43。释放端口后，均可重新打开测试用的 PDF、批注和回答。[测试条件与结果](docs/evaluation/installation.zh-CN.md)
 
 </details>
 
@@ -105,7 +105,7 @@ Install DocPin and open it.
 | 外部文献检索 | DocPin 向搜索服务发送检索词，并从选定的网站获取文献。搜索请求不包含上传的 PDF、文档正文或选中的段落。 |
 | 网络访问 | DocPin 面向本地单用户使用。请勿将应用、解析器或搜索服务的端口暴露在公共互联网上。 |
 
-[数据流向与隐私](PRIVACY.md) · [安全政策](SECURITY.md)
+[数据流向与隐私](PRIVACY.zh-CN.md) · [安全政策](SECURITY.zh-CN.md)
 
 更新插件后，还需更新已安装的 DocPin 应用。应用更新会保留研究数据和设置。卸载 DocPin 后，研究数据仍保存在磁盘上，可另行删除。
 
@@ -230,7 +230,7 @@ DocPin 可以核对公式中变量的取值范围、表中数据的测量条件�
 
 Evidence 和 History 的历史记录包含 **1,031 次请求**，涉及 **477 种不同的问题表述**。其中 243 份回答保留了核查全部本地引文所需的文献版本。在<strong>其中 242 份回答（99.6%）</strong>中，每一处本地引文都能追溯到具体的原文条目及其所在页。
 
-从这 242 份回答中选取 36 个不同的问题，每个问题抽取一处引文，与回答中的相应陈述对照。36 处引文中，<strong>13 处（36.1%）</strong>直接支持该陈述，<strong>20 处（55.6%）</strong>提供了推理所用的输入量或前提。同一样本中另选 5 个问题独立复算，**其中 4 个**的结果与 DocPin 的回答一致。[评估范围与逐项结果](docs/evaluation/citation-audit.md)
+从这 242 份回答中选取 36 个不同的问题，每个问题抽取一处引文，与回答中的相应陈述对照。36 处引文中，<strong>13 处（36.1%）</strong>直接支持该陈述，<strong>20 处（55.6%）</strong>提供了推理所用的输入量或前提。同一样本中另选 5 个问题独立复算，**其中 4 个**的结果与 DocPin 的回答一致。[评估范围与逐项结果](docs/evaluation/citation-audit.zh-CN.md)
 
 以下两例说明如何判断 DocPin 的回答是否成立。第一例要求推导最后一个周期不完整时的损失差，并解释所得下界在 C = 2 时能说明什么。第二例要求区分两份原文各自能够识别和仍无法确定的因果方向。截图展示用原来的韩语问题重新提问后得到的回答。
 
@@ -259,13 +259,13 @@ Evidence 和 History 的历史记录包含 **1,031 次请求**，涉及 **477 �
       <td width="50%" align="left" valign="top"><strong>③ Neal 的例子仍无法确定什么。</strong> 链式结构与共同原因结构蕴含相同的条件独立关系。回答正确解释了为何仅凭这一信息无法区分两种结构，与图 11.2 一致。</td>
     </tr>
     <tr>
-      <td width="50%" align="left" valign="top"><a href="docs/evaluation/research-cases.md#evidence">对照证明原文（第 10–11 页）复算并重新提问</a> · <a href="docs/evaluation/images/evidence.png">查看完整截图</a></td>
-      <td width="50%" align="left" valign="top"><a href="docs/evaluation/research-cases.md#history">原文对照与重新提问的结果</a> · <a href="docs/evaluation/images/history.png">查看完整截图</a></td>
+      <td width="50%" align="left" valign="top"><a href="docs/evaluation/research-cases.zh-CN.md#evidence">对照证明原文（第 10–11 页）复算并重新提问</a> · <a href="docs/evaluation/images/evidence.png">查看完整截图</a></td>
+      <td width="50%" align="left" valign="top"><a href="docs/evaluation/research-cases.zh-CN.md#history">原文对照与重新提问的结果</a> · <a href="docs/evaluation/images/history.png">查看完整截图</a></td>
     </tr>
   </tbody>
 </table>
 
-> <sub>两例均在 DocPin 0.1.43 中使用 GPT‑6 Luna 运行。[运行条件](docs/evaluation/research-cases.md#run-conditions) · [评估标准](docs/evaluation/research-cases.md#assessment-criteria) · [GPT‑5.5 撰写与复核耗时](docs/evaluation/writing-time.md)</sub>
+> <sub>两例均在 DocPin 0.1.43 中使用 GPT‑6 Luna 运行。[运行条件](docs/evaluation/research-cases.zh-CN.md#run-conditions) · [评估标准](docs/evaluation/research-cases.zh-CN.md#assessment-criteria) · [GPT‑5.5 撰写与复核耗时](docs/evaluation/writing-time.zh-CN.md)</sub>
 
 ## 常见问题
 
@@ -283,7 +283,7 @@ Evidence 和 History 的历史记录包含 **1,031 次请求**，涉及 **477 �
 
 ## 使用条款
 
-DocPin 的 [**Source-Available License 1.0**](LICENSE) 允许个人使用、研究使用和组织内部使用，包括不对外公开的修改。除许可证另有规定外，向组织外部分发 DocPin、销售副本，或以托管服务的形式向第三方提供 DocPin，均须另行取得著作权人的书面许可。
+DocPin 的 [**Source-Available License 1.0**](docs/license.zh-CN.md) 允许个人使用、研究使用和组织内部使用，包括不对外公开的修改。除许可证另有规定外，向组织外部分发 DocPin、销售副本，或以托管服务的形式向第三方提供 DocPin，均须另行取得著作权人的书面许可。
 
 ### 第三方组件
 
@@ -297,6 +297,6 @@ DocPin 的 [**Source-Available License 1.0**](LICENSE) 允许个人使用、研�
 | Docling Serve | 提取正文、表格等文档结构 | 安装时下载容器镜像 |
 | SearXNG | 检索外部文献与来源 | 安装时下载容器镜像 |
 
-[完整的第三方声明与许可证](THIRD_PARTY_NOTICES.md)
+[完整的第三方声明与许可证](THIRD_PARTY_NOTICES.zh-CN.md)
 
-[发布版本](https://github.com/jlee-ax/docpin/releases) · [更新日志](CHANGELOG.md) · [反馈问题](https://github.com/jlee-ax/docpin/issues) · [安全政策](SECURITY.md)
+[发布版本](https://github.com/jlee-ax/docpin/releases) · [更新日志](CHANGELOG.zh-CN.md) · [反馈问题](https://github.com/jlee-ax/docpin/issues) · [安全政策](SECURITY.zh-CN.md)

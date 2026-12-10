@@ -1,6 +1,6 @@
 # DocPin 설치
 
-[DocPin](../README.ko.md) / 설치 안내 · [English](INSTALL.md)
+<p align="center"><a href="../README.ko.md">DocPin</a> · <a href="INSTALL.md" lang="en">English</a> · <strong>한국어</strong> · <a href="INSTALL.zh-CN.md" lang="zh-CN">简体中文</a> · <a href="INSTALL.ja.md" lang="ja">日本語</a></p>
 
 Codex에 플러그인을 추가한 뒤 setup을 한 번 요청하면 전용 Python·Node·Pi와 로컬 앱을 준비합니다. 모델 계정은 DocPin이 열린 뒤 연결합니다.
 
@@ -19,7 +19,7 @@ npm, 컨테이너 저장소에 연결할 수 있어야 합니다. 앱 사용 시
 자료 사이트에도 연결합니다. 모델 크레딧은 포함되지 않으며 계정의 이용 조건과 한도가 적용됩니다.
 
 Intel Mac, Windows ARM, 원격 Docker, 다중 사용자·공개 서버 호스팅은 이번 버전의
-지원 범위가 아닙니다. 비공개 문서를 사용하기 전 [데이터 처리 범위](../PRIVACY.md)를 확인하세요.
+지원 범위가 아닙니다. 비공개 문서를 사용하기 전 [데이터 처리 범위](../PRIVACY.ko.md)를 확인하세요.
 
 ## 1. 플러그인 등록과 setup
 
@@ -30,9 +30,9 @@ codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.44
 codex plugin add docpin@docpin
 ```
 
-비공개 저장소 읽기 권한이 필요합니다.
+저장소 접근이 제한된 경우에는 읽기 권한이 있는 GitHub 계정으로 로그인하세요.
 
-Codex에 **“DocPin의 setup을 실행해 주세요”**라고 요청하세요. Mac에서는 Codex 대화에서 진행합니다. Windows에서는 Codex가 안내한 폴더를 탐색기에서 열고 **DocPin Setup.cmd**를 실행하세요.
+Codex에 <strong>“DocPin의 setup을 실행해 주세요”</strong>라고 요청하세요. Mac에서는 Codex 대화에서 진행합니다. Windows에서는 Codex가 안내한 폴더를 탐색기에서 열고 **DocPin Setup.cmd**를 실행하세요.
 
 설치기는 기존 Docker Desktop이 정지해 있으면 시작합니다. Docker가 없으면 먼저 설치 여부를 묻고, 승인하면 서명을 확인한 공식 설치 프로그램을 실행합니다. 운영체제 권한과 Docker 약관은 표시된 창에서 확인하세요. Windows에서 WSL 2 활성화를 위해 재부팅하면 설치를 시작한 **같은 Windows 계정**으로 로그인하세요. 승인한 설치가 자동 재개됩니다. Ubuntu 같은 Linux 배포판을 따로 설치할 필요는 없습니다.
 
@@ -47,7 +47,7 @@ Codex에 **“DocPin의 setup을 실행해 주세요”**라고 요청하세요.
 Setup은 기록된 설치 ID와 위치를 확인해 기존 앱을 재사용합니다. Setup을 동시에 두 번
 실행하지 마세요. 이전 비공개 시험의 `DocPin Local`은 공개 소스와 별개입니다.
 전환할 때는 이전 Codex 플러그인 항목만 제거하고, 앱이나 연구 폴더는 지우지 마세요.
-여러 설치가 발견되면 계속 사용할 설치를 선택합니다. [관리와 데이터 보존](MANAGEMENT.md)
+여러 설치가 발견되면 계속 사용할 설치를 선택합니다. [관리와 데이터 보존](MANAGEMENT.ko.md)
 
 </details>
 
@@ -89,7 +89,7 @@ PDF를 열었다는 것만으로 즉시 준비되지는 않습니다.
 | 플러그인은 설치됐지만 앱이 열리지 않음 | 플러그인의 setup 스킬을 실행하세요. 플러그인 등록과 앱 실행은 별도입니다. |
 
 Setup은 공유 Docker를 임의 갱신하거나 다른 앱의 컨테이너를 종료하지 않습니다.
-계정·문서 로딩·모델 관련 문제는 [문제 해결 안내](TROUBLESHOOTING.md)를 참고하세요.
+계정·문서 로딩·모델 관련 문제는 [문제 해결 안내](TROUBLESHOOTING.ko.md)를 참고하세요.
 
 ## 설치 세부 사항
 
@@ -152,5 +152,5 @@ Get-FileHash .\docpin-0.1.44.zip -Algorithm SHA256
 
 </details>
 
-**설치 이후:** [업데이트·종료·제거·재설치](MANAGEMENT.md).
+**설치 이후:** [업데이트·종료·제거·재설치](MANAGEMENT.ko.md).
 앱 코드 제거는 연구 데이터 삭제가 아닙니다.

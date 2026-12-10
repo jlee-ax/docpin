@@ -1,5 +1,7 @@
 # Installation and rollback checks for 0.1.44
 
+<p align="center"><a href="../../README.md">DocPin</a> · <strong>English</strong> · <a href="installation.ko.md" lang="ko">한국어</a> · <a href="installation.zh-CN.md" lang="zh-CN">简体中文</a> · <a href="installation.ja.md" lang="ja">日本語</a></p>
+
 The tested ZIP and the ZIP downloaded from the v0.1.44 release had the same SHA-256 digest, `d508794ef444b9c40214ac1c91fb1b5ed3a51ebe789321c98fed4d4c44273521`. The checks below used that package. [Release](https://github.com/jlee-ax/docpin/releases/tag/v0.1.44) · [Release workflow](https://github.com/jlee-ax/docpin/actions/runs/48295603263)
 
 | Environment | Observed outcome |

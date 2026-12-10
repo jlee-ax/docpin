@@ -1,5 +1,7 @@
 # Troubleshooting
 
+<p align="center"><a href="../README.md">DocPin</a> · <strong>English</strong> · <a href="TROUBLESHOOTING.ko.md" lang="ko">한국어</a> · <a href="TROUBLESHOOTING.zh-CN.md" lang="zh-CN">简体中文</a> · <a href="TROUBLESHOOTING.ja.md" lang="ja">日本語</a></p>
+
 Start with the plugin's **status** and **doctor** actions. They inspect the owned
 installation without a research question. Keep only minimal redacted diagnostics.
 

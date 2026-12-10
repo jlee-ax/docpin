@@ -1,5 +1,7 @@
 # README visual examples
 
+<p align="center"><a href="../README.md">DocPin</a> · <strong>English</strong> · <a href="SCREENSHOTS.ko.md" lang="ko">한국어</a> · <a href="SCREENSHOTS.zh-CN.md" lang="zh-CN">简体中文</a> · <a href="SCREENSHOTS.ja.md" lang="ja">日本語</a></p>
+
 The workspace illustration, overview animation and static examples described below use authored data. The [evaluation screenshots](../README.md#evaluation) document separate, recorded runs.
 
 ## Animated overview
@@ -10,7 +12,7 @@ states, public-paper excerpts and rendered water/knowledge-graph scenes.
 
 The silent AVIF delivery file is 1600 × 1500, with all 1,729 frames at 30 fps
 (57.633 seconds). It repeats automatically without a playback limit and contains
-no audio track. Both READMEs show a static workspace image when reduced motion is requested or the browser does not support AVIF.
+no audio track. The READMEs show a static workspace image when reduced motion is requested or the browser does not support AVIF.
 
 ## Static interface examples
 

@@ -6,7 +6,7 @@
   <br />
   <a href="#설치"><img src="docs/images/badges/codex.png" width="95" height="24" alt="Codex 플러그인"></a>
   <a href="https://pi.dev/"><img src="docs/images/badges/pi.png" width="79" height="24" alt="모델 실행 프레임워크 Pi"></a>
-  <a href="LICENSE"><img src="docs/images/badges/license.png" width="165" height="24" alt="DocPin 소스 공개 라이선스"></a>
+  <a href="docs/license.ko.md"><img src="docs/images/badges/license.png" width="165" height="24" alt="DocPin 소스 공개 라이선스"></a>
   <a href="#설치"><img src="docs/images/badges/windows.png" width="98" height="24" alt="Windows x64"></a>
   <a href="#설치"><img src="docs/images/badges/macos.png" width="145" height="24" alt="macOS · Apple silicon"></a>
 </p>
@@ -36,7 +36,7 @@ DocPin은 질문별 연구 계획을 수립해 탐색과 추론을 통합합니�
   <img src="docs/images/research-workspace.png" width="800" alt="연구 질문과 그 근거가 된 원문, 답변을 보여주는 DocPin 소개 화면">
 </picture>
 
-<sub>[소개 영상 열기(58초)](docs/media/docpin-overview-1600-loop-e8d74ab2f68c.avif?raw=1) · [영상 제작 방식(영문)](docs/SCREENSHOTS.md#animated-overview)</sub>
+<sub>[소개 영상 열기(58초)](docs/media/docpin-overview-1600-loop-e8d74ab2f68c.avif?raw=1) · [영상 제작 방식](docs/SCREENSHOTS.ko.md#animated-overview)</sub>
 
 1. DocPin은 PDF 문헌 연구를 위한 에이전트로, Codex 플러그인으로 제공됩니다. 연구자의 질문을 바탕으로 연구 계획을 세우고, 원전에서 확인할 전제와 각 전제에 의존하는 유도 과제를 명시합니다. 현재 문서와 필요한 외부 원전을 조사해 전제별로 출처를 기록하고, 그 과정에서 확인한 개념과 관계를 후속 연구에 활용합니다.
 2. 별도 임베딩 모델이나 로컬 GPU 없이 **경량 언어 모델**(기본 모델 GPT‑6 Luna, [GPT‑5.5·GPT‑6 Luna 시험 기록](#성능-평가))로 논문에서 생략한 계산을 전개하고 그 결과가 성립하는 조건까지 밝힐 수 있습니다. 연구용 하네스는 작성에 쓰인 원문 근거를 고정하고, 유도의 타당성과 답변의 충분성을 독립적으로 검토합니다. 모델 실행 프레임워크로는 **Pi**를 사용해 연구자가 연결한 OpenAI 계정으로 모델을 호출하며, 모델과 역할별 추론 강도는 조정할 수 있습니다.
@@ -88,12 +88,12 @@ DocPin을 설치하고 열어 주세요.
 
 </details>
 
-[상세 설치 안내](https://github.com/jlee-ax/docpin/blob/main/docs/INSTALL.ko.md) · [문제 해결](https://github.com/jlee-ax/docpin/blob/main/docs/TROUBLESHOOTING.md)
+[상세 설치 안내](docs/INSTALL.ko.md) · [문제 해결](docs/TROUBLESHOOTING.ko.md)
 
 <details open>
 <summary>0.1.44 설치·업데이트 검증</summary>
 
-Docker가 없는 Apple Silicon Mac과 Windows x64 가상 머신에서 설치를 확인했습니다. Windows에서 가상화 기능을 켜기 위해 재부팅한 경우, 관리자 승인을 받은 설치 요청은 같은 사용자가 다시 로그인하자 자동으로 재개됐습니다. 두 운영체제 모두 업데이트 도중 포트 충돌로 새 버전을 시작할 수 없을 때 이전 버전으로 복구됐고, 기존 시험용 PDF·주석·답변을 다시 열 수 있었습니다. [시험 조건과 실행 기록 (영문)](docs/evaluation/installation.md)
+Docker가 없는 Apple Silicon Mac과 Windows x64 가상 머신에서 설치를 확인했습니다. Windows에서 가상화 기능을 켜기 위해 재부팅한 경우, 관리자 승인을 받은 설치 요청은 같은 사용자가 다시 로그인하자 자동으로 재개됐습니다. 두 운영체제 모두 업데이트 도중 포트 충돌로 새 버전을 시작할 수 없을 때 이전 버전으로 복구됐고, 기존 시험용 PDF·주석·답변을 다시 열 수 있었습니다. [시험 조건과 실행 기록](docs/evaluation/installation.ko.md)
 
 </details>
 
@@ -106,7 +106,7 @@ Docker가 없는 Apple Silicon Mac과 Windows x64 가상 머신에서 설치를 
 | 외부 문헌 검색 | 검색 서비스에 검색어를 전송하고, 선택한 출처에서 원문을 조회합니다. 업로드한 PDF, 문서 본문, 선택 구절은 검색 요청에서 제외합니다. |
 | 네트워크 접근 | 지원 범위는 단일 사용자 로컬 환경입니다. 앱, 문서 분석기, 검색 서비스의 포트는 인터넷에 공개하지 않아야 합니다. |
 
-[데이터 처리 정책 전문](https://github.com/jlee-ax/docpin/blob/v0.1.44/PRIVACY.md) · [보안 정책 전문](https://github.com/jlee-ax/docpin/blob/v0.1.44/SECURITY.md)
+[데이터 처리 정책 전문](PRIVACY.ko.md) · [보안 정책 전문](SECURITY.ko.md)
 
 플러그인 갱신 후에는 설치된 DocPin 앱도 업데이트해야 합니다. 앱을 업데이트하면 연구 데이터와 설정이 유지됩니다. 앱 코드만 제거해도 연구 데이터는 남으며, 데이터 삭제는 별도로 실행합니다.
 
@@ -229,7 +229,7 @@ DocPin은 서버에 보내기 전에 답변과 검토 기록을 보존합니다.
 
 Evidence와 History의 운영 기록 1,031건(서로 다른 질문 문구 477개) 가운데, 답변 작성에 사용된 문서 버전과 인용을 대조할 수 있는 답변은 243건입니다. 그중 **99.6%(242건)**에서 모든 문서 인용을 원문 구절과 페이지까지 추적할 수 있었습니다.
 
-이 242건에서 서로 다른 질문 36개를 골라 인용을 하나씩 해당 진술과 대조했습니다. 원문 **13곳(36.1%)**은 답변의 진술을 직접 뒷받침했고, **20곳(55.6%)**은 계산에 쓰인 값이나 추론에 필요한 전제를 제공했습니다. 같은 표본에서 수치 결과를 재계산한 5건 중 4건은 답변의 값과 일치했습니다. [평가 범위와 개별 판정 (영문)](docs/evaluation/citation-audit.md)
+이 242건에서 서로 다른 질문 36개를 골라 인용을 하나씩 해당 진술과 대조했습니다. 원문 **13곳(36.1%)**은 답변의 진술을 직접 뒷받침했고, **20곳(55.6%)**은 계산에 쓰인 값이나 추론에 필요한 전제를 제공했습니다. 같은 표본에서 수치 결과를 재계산한 5건 중 4건은 답변의 값과 일치했습니다. [평가 범위와 개별 판정](docs/evaluation/citation-audit.ko.md)
 
 아래 두 사례는 논문이 생략한 계산을 유도한 답변과, 같은 가정 아래 두 연구에서 각각 어디까지 인과 방향을 식별할 수 있는지 비교한 답변입니다.
 
@@ -258,13 +258,13 @@ Evidence와 History의 운영 기록 1,031건(서로 다른 질문 문구 477개
       <td width="50%" align="left" valign="top"><strong>③ Neal의 식별 한계</strong> 사슬 구조와 공통 원인 구조는 같은 조건부 독립성을 보이므로 그 정보만으로 둘을 구별할 수 없다는 답변이 그림 11.2와 일치합니다.</td>
     </tr>
     <tr>
-      <td width="50%" align="left" valign="top"><a href="docs/evaluation/research-cases.md#evidence">증명 발췌본(10·11쪽) 재실행과 검산 (영문)</a> · <a href="docs/evaluation/images/evidence.png">전체 화면</a></td>
-      <td width="50%" align="left" valign="top"><a href="docs/evaluation/research-cases.md#history">두 문헌의 원문 대조와 재실행 (영문)</a> · <a href="docs/evaluation/images/history.png">전체 화면</a></td>
+      <td width="50%" align="left" valign="top"><a href="docs/evaluation/research-cases.ko.md#evidence">증명 발췌본(10·11쪽) 재실행과 검산</a> · <a href="docs/evaluation/images/evidence.png">전체 화면</a></td>
+      <td width="50%" align="left" valign="top"><a href="docs/evaluation/research-cases.ko.md#history">두 문헌의 원문 대조와 재실행</a> · <a href="docs/evaluation/images/history.png">전체 화면</a></td>
     </tr>
   </tbody>
 </table>
 
-> <sub>두 사례는 DocPin 0.1.43과 GPT‑6 Luna에서 실행했습니다. [실행 환경 (영문)](docs/evaluation/research-cases.md#run-conditions) · [사례별 판정 근거 (영문)](docs/evaluation/research-cases.md#assessment-criteria) · [GPT‑5.5 작성·검토 시간 측정 (영문)](docs/evaluation/writing-time.md)</sub>
+> <sub>두 사례는 DocPin 0.1.43과 GPT‑6 Luna에서 실행했습니다. [실행 환경](docs/evaluation/research-cases.ko.md#run-conditions) · [사례별 판정 근거](docs/evaluation/research-cases.ko.md#assessment-criteria) · [GPT‑5.5 작성·검토 시간 측정](docs/evaluation/writing-time.ko.md)</sub>
 
 ## FAQ
 
@@ -282,7 +282,7 @@ Evidence와 History의 운영 기록 1,031건(서로 다른 질문 문구 477개
 
 ## 이용 조건
 
-DocPin의 [**Source-Available License 1.0**](https://github.com/jlee-ax/docpin/blob/v0.1.44/LICENSE)은 개인·연구·조직 내부 목적의 사용과 비공개 수정을 허용합니다. 이용 조건에 명시된 예외를 제외하면 외부 재배포·판매·제삼자 대상 호스팅에는 저작권자의 별도 서면 허락이 필요합니다.
+DocPin의 [**Source-Available License 1.0**](docs/license.ko.md)은 개인·연구·조직 내부 목적의 사용과 비공개 수정을 허용합니다. 이용 조건에 명시된 예외를 제외하면 외부 재배포·판매·제삼자 대상 호스팅에는 저작권자의 별도 서면 허락이 필요합니다.
 
 ### 주요 외부 구성 요소
 
@@ -296,6 +296,6 @@ DocPin에 포함되거나 설치 중 내려받는 소프트웨어에는 각 프�
 | Docling Serve | PDF의 본문·표 등 문서 구조 추출 | 설치 시 컨테이너 이미지 다운로드 |
 | SearXNG | 외부 문헌과 자료 검색 | 설치 시 컨테이너 이미지 다운로드 |
 
-[외부 구성 요소 전체 목록 및 라이선스 고지](https://github.com/jlee-ax/docpin/blob/v0.1.44/THIRD_PARTY_NOTICES.md)
+[외부 구성 요소 전체 목록 및 라이선스 고지](THIRD_PARTY_NOTICES.ko.md)
 
-[릴리스](https://github.com/jlee-ax/docpin/releases) · [변경 이력](CHANGELOG.ko.md) · [오류 제보](https://github.com/jlee-ax/docpin/issues) · [보안 정책](https://github.com/jlee-ax/docpin/blob/v0.1.44/SECURITY.md)
+[릴리스](https://github.com/jlee-ax/docpin/releases) · [변경 이력](CHANGELOG.ko.md) · [오류 제보](https://github.com/jlee-ax/docpin/issues) · [보안 정책](SECURITY.ko.md)

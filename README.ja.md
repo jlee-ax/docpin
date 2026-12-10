@@ -6,7 +6,7 @@
   <br />
   <a href="#インストール"><img src="docs/images/badges/codex.png" width="95" height="24" alt="Codex プラグイン"></a>
   <a href="https://pi.dev/"><img src="docs/images/badges/pi.png" width="79" height="24" alt="モデル実行基盤 Pi"></a>
-  <a href="LICENSE"><img src="docs/images/badges/license.png" width="165" height="24" alt="ソース閲覧可能なライセンス（Source-Available License）"></a>
+  <a href="docs/license.ja.md"><img src="docs/images/badges/license.png" width="165" height="24" alt="ソース閲覧可能なライセンス（Source-Available License）"></a>
   <a href="#インストール"><img src="docs/images/badges/windows.png" width="98" height="24" alt="Windows x64"></a>
   <a href="#インストール"><img src="docs/images/badges/macos.png" width="145" height="24" alt="macOS · Apple シリコン"></a>
 </p>
@@ -36,7 +36,7 @@ DocPin は、問いに答えるには文献からどのような根拠を得る�
   <img src="docs/images/research-workspace.png" width="800" alt="研究上の問い、引用した原文、回答を並べた DocPin の画面">
 </picture>
 
-<sub>[紹介アニメーションを見る（58 秒）](docs/media/docpin-overview-1600-loop-e8d74ab2f68c.avif?raw=1) · [アニメーションの制作方法](docs/SCREENSHOTS.md#animated-overview)</sub>
+<sub>[紹介アニメーションを見る（58 秒）](docs/media/docpin-overview-1600-loop-e8d74ab2f68c.avif?raw=1) · [アニメーションの制作方法](docs/SCREENSHOTS.ja.md#animated-overview)</sub>
 
 1. DocPin は、PDF 文献を使った研究のための Codex プラグインです。問いごとに、結論を導くのに必要な前提を整理し、読んでいる文献からその根拠を探します。必要に応じて外部の文献も参照します。そこで見いだした概念や概念間の関係は、次の研究の手がかりになります。
 2. **軽量言語モデル**でも、論文で省略された計算を補い、結果が成り立つ条件を明らかにできます。別途、埋め込みモデルやローカル GPU を用意する必要はありません。DocPin は回答の作成から検証まで参照資料を固定し、根拠からその推論が成り立つか、問いにどこまで答えられたかを、モデルに独立した工程で検証させます。モデルの呼び出しには実行基盤 **Pi** と、連携した OpenAI アカウントを使用します。新規インストール時の設定は GPT‑6 Luna です。モデルは変更でき、推論の強度も役割ごとに調整できます。[GPT‑5.5 と GPT‑6 Luna の評価記録](#評価結果)
@@ -87,12 +87,12 @@ Install DocPin and open it.
 
 </details>
 
-[インストールガイド](docs/INSTALL.md) · [トラブルシューティング](docs/TROUBLESHOOTING.md)
+[インストールガイド](docs/INSTALL.ja.md) · [トラブルシューティング](docs/TROUBLESHOOTING.ja.md)
 
 <details open>
 <summary>0.1.44 のインストール・更新テスト</summary>
 
-Docker が入っていない Apple シリコン搭載 Mac と x64 版 Windows 仮想マシンでインストールをテストしました。再起動が必要だった Windows のテストでは、管理者が仮想化機能の有効化を承認し、元のユーザーが再度サインインするとインストールが再開しました。更新テストでは、両環境ともポートの競合により 0.1.43 にロールバックしました。ポートを解放した後、テストに使用した PDF、注釈、回答を再び開けました。[テスト条件と結果](docs/evaluation/installation.md)
+Docker が入っていない Apple シリコン搭載 Mac と x64 版 Windows 仮想マシンでインストールをテストしました。再起動が必要だった Windows のテストでは、管理者が仮想化機能の有効化を承認し、元のユーザーが再度サインインするとインストールが再開しました。更新テストでは、両環境ともポートの競合により 0.1.43 にロールバックしました。ポートを解放した後、テストに使用した PDF、注釈、回答を再び開けました。[テスト条件と結果](docs/evaluation/installation.ja.md)
 
 </details>
 
@@ -105,7 +105,7 @@ Docker が入っていない Apple シリコン搭載 Mac と x64 版 Windows �
 | 外部文献の検索 | 検索サービスには検索語を送り、選定したサイトから文献を取得します。アップロードした PDF、文書の本文、選択した箇所は検索リクエストに含めません。 |
 | ネットワークアクセス | DocPin はローカル環境での個人利用を想定しています。アプリ、パーサー、検索サービスのポートをインターネットに公開しないでください。 |
 
-[データの流れとプライバシー](PRIVACY.md) · [セキュリティポリシー](SECURITY.md)
+[データの流れとプライバシー](PRIVACY.ja.md) · [セキュリティポリシー](SECURITY.ja.md)
 
 プラグインを更新したら、インストール済みの DocPin アプリも更新してください。アプリを更新しても研究データと設定は引き継がれます。アンインストール後も研究データはディスクに残り、必要に応じて別途削除できます。
 
@@ -230,7 +230,7 @@ DocPin は回答と検証記録を保存してからサーバーに送ります�
 
 Evidence と History の記録には **1,031 件のリクエスト**があり、質問文は重複を除いて **477 種類**ありました。うち 243 件の回答では、ローカル文献からの引用をすべて照合するために必要な版の文献が残っていました。<strong>そのうち 242 件（99.6%）</strong>では、すべてのローカル引用を原文の項目と掲載ページまでたどれました。
 
-この 242 件から異なる質問を 36 件選び、質問ごとに一つの引用箇所と、それに対応する回答の記述を照合しました。36 箇所のうち <strong>13 箇所（36.1%）</strong>は記述を直接裏付け、<strong>20 箇所（55.6%）</strong>は推論に使われた入力値や前提を与えていました。同じ標本のうち 5 問について数値を独立に再計算したところ、**4 問**で DocPin の回答と一致しました。[評価範囲と個別の判定](docs/evaluation/citation-audit.md)
+この 242 件から異なる質問を 36 件選び、質問ごとに一つの引用箇所と、それに対応する回答の記述を照合しました。36 箇所のうち <strong>13 箇所（36.1%）</strong>は記述を直接裏付け、<strong>20 箇所（55.6%）</strong>は推論に使われた入力値や前提を与えていました。同じ標本のうち 5 問について数値を独立に再計算したところ、**4 問**で DocPin の回答と一致しました。[評価範囲と個別の判定](docs/evaluation/citation-audit.ja.md)
 
 以下の 2 例は、DocPin の回答をどのような基準で評価したかを示しています。第 1 の例では、最後の周期が途中で終わる場合の損失差を導き、得られた下界から C = 2 のときに何が言えるかを説明できることを基準としました。第 2 の例では、それぞれの原文から識別できる因果の向きと、確定できない向きを区別できるかを見ています。画面は、元の韓国語の質問を再度入力した際の実際の回答です。
 
@@ -259,13 +259,13 @@ Evidence と History の記録には **1,031 件のリクエスト**があり、
       <td width="50%" align="left" valign="top"><strong>③ Neal の例で決まらない向き。</strong> 連鎖構造と共通原因を持つ構造では、同じ条件付き独立関係が成立します。回答は、その情報だけでは両者を識別できない理由を、図 11.2 と整合する形で説明しました。</td>
     </tr>
     <tr>
-      <td width="50%" align="left" valign="top"><a href="docs/evaluation/research-cases.md#evidence">証明の該当箇所（10–11 ページ）、再実行と計算の照合</a> · <a href="docs/evaluation/images/evidence.png">画面全体</a></td>
-      <td width="50%" align="left" valign="top"><a href="docs/evaluation/research-cases.md#history">原文の比較と再実行結果</a> · <a href="docs/evaluation/images/history.png">画面全体</a></td>
+      <td width="50%" align="left" valign="top"><a href="docs/evaluation/research-cases.ja.md#evidence">証明の該当箇所（10–11 ページ）、再実行と計算の照合</a> · <a href="docs/evaluation/images/evidence.png">画面全体</a></td>
+      <td width="50%" align="left" valign="top"><a href="docs/evaluation/research-cases.ja.md#history">原文の比較と再実行結果</a> · <a href="docs/evaluation/images/history.png">画面全体</a></td>
     </tr>
   </tbody>
 </table>
 
-> <sub>いずれも DocPin 0.1.43 と GPT‑6 Luna を使用しています。[実行条件](docs/evaluation/research-cases.md#run-conditions) · [評価基準](docs/evaluation/research-cases.md#assessment-criteria) · [GPT‑5.5 での回答作成・検証時間](docs/evaluation/writing-time.md)</sub>
+> <sub>いずれも DocPin 0.1.43 と GPT‑6 Luna を使用しています。[実行条件](docs/evaluation/research-cases.ja.md#run-conditions) · [評価基準](docs/evaluation/research-cases.ja.md#assessment-criteria) · [GPT‑5.5 での回答作成・検証時間](docs/evaluation/writing-time.ja.md)</sub>
 
 ## よくある質問
 
@@ -283,7 +283,7 @@ Evidence と History の記録には **1,031 件のリクエスト**があり、
 
 ## 利用条件
 
-DocPin の [**Source-Available License 1.0**](LICENSE)は、非公開での改変を含む、個人利用、研究利用、組織内での利用を認めています。ライセンスに例外の定めがある場合を除き、組織外に配布する場合、複製物を販売する場合、または第三者向けのホスティングサービスとして提供する場合には、別途、著作権者の書面による許諾が必要です。
+DocPin の [**Source-Available License 1.0**](docs/license.ja.md)は、非公開での改変を含む、個人利用、研究利用、組織内での利用を認めています。ライセンスに例外の定めがある場合を除き、組織外に配布する場合、複製物を販売する場合、または第三者向けのホスティングサービスとして提供する場合には、別途、著作権者の書面による許諾が必要です。
 
 ### サードパーティ製コンポーネント
 
@@ -297,6 +297,6 @@ DocPin の [**Source-Available License 1.0**](LICENSE)は、非公開での改�
 | Docling Serve | 本文や表を含む文書構造を抽出 | インストール時にコンテナイメージとして取得 |
 | SearXNG | 外部の文献・資料を検索 | インストール時にコンテナイメージとして取得 |
 
-[サードパーティ製コンポーネントの表示事項とライセンス全文](THIRD_PARTY_NOTICES.md)
+[サードパーティ製コンポーネントの表示事項とライセンス全文](THIRD_PARTY_NOTICES.ja.md)
 
-[リリース](https://github.com/jlee-ax/docpin/releases) · [変更履歴](CHANGELOG.md) · [問題を報告](https://github.com/jlee-ax/docpin/issues) · [セキュリティポリシー](SECURITY.md)
+[リリース](https://github.com/jlee-ax/docpin/releases) · [変更履歴](CHANGELOG.ja.md) · [問題を報告](https://github.com/jlee-ax/docpin/issues) · [セキュリティポリシー](SECURITY.ja.md)

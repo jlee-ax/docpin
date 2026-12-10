@@ -1,5 +1,7 @@
 # Data Flows And Privacy
 
+<p align="center"><a href="README.md">DocPin</a> · <strong>English</strong> · <a href="PRIVACY.ko.md" lang="ko">한국어</a> · <a href="PRIVACY.zh-CN.md" lang="zh-CN">简体中文</a> · <a href="PRIVACY.ja.md" lang="ja">日本語</a></p>
+
 **Release:** 0.1.21. **Maintainer:** [jlee-ax](https://github.com/jlee-ax).
 DocPin is a local application, not a hosted research service supplied by this
 repository. Local storage does not mean all-local inference.

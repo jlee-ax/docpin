@@ -1,5 +1,7 @@
 # Drafting and review time on GPT‑5.5
 
+<p align="center"><a href="../../README.md">DocPin</a> · <strong>English</strong> · <a href="writing-time.ko.md" lang="ko">한국어</a> · <a href="writing-time.zh-CN.md" lang="zh-CN">简体中文</a> · <a href="writing-time.ja.md" lang="ja">日本語</a></p>
+
 Two September 2026 development builds used the same [OptDist](https://arxiv.org/abs/2408.08585v1) question, 19 source items and four visual reading records. The change affected how evidence for each premise was presented to the writing model. Both builds used Pi 0.80.6 and GPT‑5.5, with high reasoning effort for drafting and independent semantic review.
 
 | Elapsed time for drafting and review | Run 1 | Run 2 | Mean |

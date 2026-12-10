@@ -1,6 +1,6 @@
 # Install DocPin
 
-[DocPin](../README.md) / Installation · [한국어](INSTALL.ko.md)
+<p align="center"><a href="../README.md">DocPin</a> · <strong>English</strong> · <a href="INSTALL.ko.md" lang="ko">한국어</a> · <a href="INSTALL.zh-CN.md" lang="zh-CN">简体中文</a> · <a href="INSTALL.ja.md" lang="ja">日本語</a></p>
 
 Register the plugin in Codex, then ask for setup once. Setup prepares private Python, Node and Pi runtimes and the local app. Connect your model account when DocPin opens.
 
@@ -32,7 +32,7 @@ codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.44
 codex plugin add docpin@docpin
 ```
 
-Your GitHub account needs read access to the private repository.
+If access to the repository is restricted, sign in to GitHub with an account that has read access.
 
 Ask Codex to **run DocPin setup**. On Mac, continue in the Codex chat. On Windows, open the folder Codex shows you in File Explorer and run **DocPin Setup.cmd**.
 

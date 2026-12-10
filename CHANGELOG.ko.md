@@ -1,6 +1,6 @@
 # 변경 기록
 
-[English](CHANGELOG.md)
+<p align="center"><a href="README.ko.md">DocPin</a> · <a href="CHANGELOG.md" lang="en">English</a> · <strong>한국어</strong> · <a href="CHANGELOG.zh-CN.md" lang="zh-CN">简体中文</a> · <a href="CHANGELOG.ja.md" lang="ja">日本語</a></p>
 
 ## 0.1.44 - 2026-12-09
 
@@ -88,7 +88,7 @@
   답변의 검토 상태를 승인으로 바꾸지 않습니다. 과거 답변에 제안을 소급하여
   추가하지 않으며, 유효한 제안이 없으면 빈 결과를 유지합니다.
 
-[기술 설명과 검증 범위(영어)](docs/RELEASE-0.1.37.md)를 참고하세요.
+[기술 설명과 검증 범위](docs/RELEASE-0.1.37.ko.md)를 참고하세요.
 기존 v0.1.21 태그와 배포 파일은 그대로이며, 별도로 진행했던 검토 최적화
 실험은 포함하지 않습니다.
 
@@ -98,4 +98,4 @@
 파일별 해시 목록과 재현 가능한 ZIP 빌드를 제공합니다. 0.1.20과 비교해
 답변 생성, 독립 검토, History 저장 권한, 계정·연구 데이터 처리 방식은
 바뀌지 않았습니다. 이전 비공개 버전의 검증 범위는
-[검증 문서(영어)](docs/VALIDATION.md)에 정리되어 있습니다.
+[검증 문서](docs/VALIDATION.ko.md)에 정리되어 있습니다.

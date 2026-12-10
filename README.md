@@ -6,7 +6,7 @@
   <br />
   <a href="#installation"><img src="docs/images/badges/codex.png" width="95" height="24" alt="Codex plugin"></a>
   <a href="https://pi.dev/"><img src="docs/images/badges/pi.png" width="79" height="24" alt="Pi runtime"></a>
-  <a href="LICENSE"><img src="docs/images/badges/license.png" width="165" height="24" alt="Source-Available License"></a>
+  <a href="docs/license.md"><img src="docs/images/badges/license.png" width="165" height="24" alt="Source-Available License"></a>
   <a href="#installation"><img src="docs/images/badges/windows.png" width="98" height="24" alt="Windows x64"></a>
   <a href="#installation"><img src="docs/images/badges/macos.png" width="145" height="24" alt="macOS · Apple silicon"></a>
 </p>
@@ -283,7 +283,7 @@ The two examples below show how DocPin’s answers were assessed. In the first, 
 
 ## Terms of use
 
-DocPin's [**Source-Available License 1.0**](LICENSE) permits personal, research and internal organizational use, including private modifications. Unless the license provides an exception, you need separate written permission from the copyright holder to distribute DocPin outside your organization, sell copies or offer it as a hosted service to third parties.
+DocPin's [**Source-Available License 1.0**](docs/license.md) permits personal, research and internal organizational use, including private modifications. Unless the license provides an exception, you need separate written permission from the copyright holder to distribute DocPin outside your organization, sell copies or offer it as a hosted service to third parties.
 
 ### Third-party components
 

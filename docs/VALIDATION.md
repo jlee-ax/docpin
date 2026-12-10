@@ -1,5 +1,7 @@
 # Validation Scope
 
+<p align="center"><a href="../README.md">DocPin</a> · <strong>English</strong> · <a href="VALIDATION.ko.md" lang="ko">한국어</a> · <a href="VALIDATION.zh-CN.md" lang="zh-CN">简体中文</a> · <a href="VALIDATION.ja.md" lang="ja">日本語</a></p>
+
 Prior app validation and this release's distribution checks are separate. No
 universal installation success or error-free model output is claimed.
 

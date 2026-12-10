@@ -1,5 +1,7 @@
 # Manage, Update And Remove
 
+<p align="center"><a href="../README.md">DocPin</a> · <strong>English</strong> · <a href="MANAGEMENT.ko.md" lang="ko">한국어</a> · <a href="MANAGEMENT.zh-CN.md" lang="zh-CN">简体中文</a> · <a href="MANAGEMENT.ja.md" lang="ja">日本語</a></p>
+
 Ask Codex to use **DocPin manage** for the action you want. Inspect the existing
 installation first. Do not substitute developer scripts or manual Docker/npm
 commands after a manager error.
@@ -24,7 +26,7 @@ commands after a manager error.
 4. Confirm the returned app version/health. Do not create a second installation
    to bypass missing-location or busy errors.
 
-This release is pinned with:
+The following example pins 0.1.43. For the current installation tag, see the [installation guide](INSTALL.md).
 
 ```sh
 codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.43

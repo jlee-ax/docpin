@@ -1,5 +1,7 @@
 # Third-Party Components
 
+<p align="center"><a href="README.md">DocPin</a> · <strong>English</strong> · <a href="THIRD_PARTY_NOTICES.ko.md" lang="ko">한국어</a> · <a href="THIRD_PARTY_NOTICES.zh-CN.md" lang="zh-CN">简体中文</a> · <a href="THIRD_PARTY_NOTICES.ja.md" lang="ja">日本語</a></p>
+
 DocPin's source-available terms do not replace the rights granted by third-party
 licenses. The shipped files retain their original notices. Runtime archives are
 extracted with their accompanying license files intact.

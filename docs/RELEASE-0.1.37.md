@@ -1,5 +1,7 @@
 # 0.1.37 Technical Note
 
+<p align="center"><a href="../README.md">DocPin</a> · <strong>English</strong> · <a href="RELEASE-0.1.37.ko.md" lang="ko">한국어</a> · <a href="RELEASE-0.1.37.zh-CN.md" lang="zh-CN">简体中文</a> · <a href="RELEASE-0.1.37.ja.md" lang="ja">日本語</a></p>
+
 This release carries the answer-presentation and recovery fixes prepared against
 v0.1.21, with targeted corrections identified during installed QA. The broader
 review-optimization experiments are excluded. Foundations selection and approval
