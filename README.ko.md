@@ -16,15 +16,17 @@
 DocPin은 질문별 연구 계획을 수립해 탐색과 추론을 통합합니다.<br />
 연구자는 논문이 보고한 사실과 그 사실에서 새로 도출한 결론을 구분해 살펴볼 수 있습니다.
 
-### 목차
+<h3 align="center">목차</h3>
 
-- [설치](#설치)
-- [데이터 처리](#데이터-처리)
-- [주요 기능](#주요-기능)
-- [아키텍처](#아키텍처)
-- [성능 평가](#성능-평가)
-- [FAQ](#faq)
-- [이용 조건](#이용-조건)
+<p align="center">
+  <a href="#설치">설치</a><br />
+  <a href="#데이터-처리">데이터 처리</a><br />
+  <a href="#주요-기능">주요 기능</a><br />
+  <a href="#아키텍처">아키텍처</a><br />
+  <a href="#성능-평가">성능 평가</a><br />
+  <a href="#faq">FAQ</a><br />
+  <a href="#이용-조건">이용 조건</a>
+</p>
 
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">

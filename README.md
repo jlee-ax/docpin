@@ -16,15 +16,17 @@
 DocPin builds a research plan around your question and uses it to guide the search for evidence and the reasoning that follows.<br />
 You can distinguish the findings a paper reports from the conclusions you can draw from its evidence.
 
-### Contents
+<h3 align="center">Contents</h3>
 
-- [Installation](#installation)
-- [Data handling](#data-handling)
-- [Features](#features)
-- [Architecture](#architecture)
-- [Evaluation](#evaluation)
-- [FAQ](#faq)
-- [Terms of use](#terms-of-use)
+<p align="center">
+  <a href="#installation">Installation</a><br />
+  <a href="#data-handling">Data handling</a><br />
+  <a href="#features">Features</a><br />
+  <a href="#architecture">Architecture</a><br />
+  <a href="#evaluation">Evaluation</a><br />
+  <a href="#faq">FAQ</a><br />
+  <a href="#terms-of-use">Terms of use</a>
+</p>
 
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
