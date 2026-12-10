@@ -1,4 +1,4 @@
-# DocPin
+<h1 align="center"><img src="plugins/docpin/assets/docpin-brand.png" width="44" height="44" alt=""> DocPin</h1>
 
 DocPin builds a research plan around your question and uses it to guide the search for evidence and the reasoning that follows.<br />
 You can distinguish the findings a paper reports from the conclusions you can draw from its evidence.

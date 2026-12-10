@@ -1,4 +1,4 @@
-# DocPin
+<h1 align="center"><img src="plugins/docpin/assets/docpin-brand.png" width="44" height="44" alt=""> DocPin</h1>
 
 DocPin은 질문별 연구 계획을 수립해 탐색과 추론을 통합합니다.<br />
 연구자는 논문이 보고한 사실과 그 사실에서 새로 도출한 결론을 구분해 살펴볼 수 있습니다.
