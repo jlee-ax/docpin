@@ -1,5 +1,16 @@
 <h1 align="center"><img src="plugins/docpin/assets/docpin-brand.png" width="44" height="44" alt=""> DocPin</h1>
 
+<p align="center">
+  <a href="#성능-평가"><img src="docs/images/badges/evidence.png" width="290" height="55" alt="Evidence: 원문에 근거한 유도"></a>
+  <a href="#답변의-보존과-후속-연구"><img src="docs/images/badges/history.png" width="256" height="55" alt="History: 문헌 간 출처 추적"></a>
+  <br />
+  <a href="#설치"><img src="docs/images/badges/codex.png" width="95" height="24" alt="Codex 플러그인"></a>
+  <a href="https://pi.dev/"><img src="docs/images/badges/pi.png" width="79" height="24" alt="모델 실행 프레임워크 Pi"></a>
+  <a href="LICENSE"><img src="docs/images/badges/license.png" width="165" height="24" alt="DocPin 소스 공개 라이선스"></a>
+  <a href="#설치"><img src="docs/images/badges/windows.png" width="98" height="24" alt="Windows x64"></a>
+  <a href="#설치"><img src="docs/images/badges/macos.png" width="145" height="24" alt="macOS · Apple silicon"></a>
+</p>
+
 DocPin은 질문별 연구 계획을 수립해 탐색과 추론을 통합합니다.<br />
 연구자는 논문이 보고한 사실과 그 사실에서 새로 도출한 결론을 구분해 살펴볼 수 있습니다.
 

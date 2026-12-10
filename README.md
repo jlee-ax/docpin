@@ -1,5 +1,16 @@
 <h1 align="center"><img src="plugins/docpin/assets/docpin-brand.png" width="44" height="44" alt=""> DocPin</h1>
 
+<p align="center">
+  <a href="#evaluation"><img src="docs/images/badges/evidence.png" width="290" height="55" alt="Evidence: Source-grounded derivations"></a>
+  <a href="#preserving-an-answer-and-reusing-its-evidence"><img src="docs/images/badges/history.png" width="256" height="55" alt="History: Cross-paper provenance"></a>
+  <br />
+  <a href="#installation"><img src="docs/images/badges/codex.png" width="95" height="24" alt="Codex plugin"></a>
+  <a href="https://pi.dev/"><img src="docs/images/badges/pi.png" width="79" height="24" alt="Pi runtime"></a>
+  <a href="LICENSE"><img src="docs/images/badges/license.png" width="165" height="24" alt="Source-Available License"></a>
+  <a href="#installation"><img src="docs/images/badges/windows.png" width="98" height="24" alt="Windows x64"></a>
+  <a href="#installation"><img src="docs/images/badges/macos.png" width="145" height="24" alt="macOS · Apple silicon"></a>
+</p>
+
 DocPin builds a research plan around your question and uses it to guide the search for evidence and the reasoning that follows.<br />
 You can distinguish the findings a paper reports from the conclusions you can draw from its evidence.
 
