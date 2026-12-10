@@ -1,8 +1,8 @@
 # README visual examples
 
-The workspace illustration, archived overview animation and static examples described below use authored data. The [evaluation screenshots](../README.md#evaluation) document separate, recorded runs.
+The workspace illustration, overview animation and static examples described below use authored data. The [evaluation screenshots](../README.md#evaluation) document separate, recorded runs.
 
-## Archived animated overview
+## Animated overview
 
 The hero animation is an edited product reconstruction, not a screen recording
 of a live model run or a response-time benchmark. It combines authored interface
@@ -10,7 +10,7 @@ states, public-paper excerpts and rendered water/knowledge-graph scenes.
 
 The silent AVIF delivery file is 1600 × 1500, with all 1,729 frames at 30 fps
 (57.633 seconds). It repeats automatically without a playback limit and contains
-no audio track. The earlier README used static interface images when reduced motion was requested or the AVIF source was unsupported.
+no audio track. Both READMEs show a static workspace image when reduced motion is requested or the browser does not support AVIF.
 
 ## Static interface examples
 

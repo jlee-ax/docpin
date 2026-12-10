@@ -8,11 +8,12 @@ You can distinguish the findings a paper reports from the conclusions you can dr
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/research-workspace.png">
+  <source type="image/avif" srcset="docs/media/docpin-overview-1600-loop-e8d74ab2f68c.avif">
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
-  <img src="docs/images/research-workspace.png" width="800" alt="The DocPin workspace, with a PDF on the left and a response linked to the source on the right">
+  <img src="docs/images/research-workspace.png" width="800" alt="DocPin overview showing a research question, its sources and the answer">
 </picture>
 
-<sub>Illustrative workspace. [About the workspace image](https://github.com/jlee-ax/docpin/blob/v0.1.44/docs/SCREENSHOTS.md#static-interface-examples)</sub>
+<sub>[Open the overview animation (58 s)](docs/media/docpin-overview-1600-loop-e8d74ab2f68c.avif?raw=1) · [How the overview was made](docs/SCREENSHOTS.md#animated-overview)</sub>
 
 1. DocPin is a research agent for analyzing papers in PDF format. It runs as a Codex plugin. For each question, it identifies the premises to establish and the deductions that depend on them. It traces each premise to the current document or, when needed, to an external source. Concepts and relationships identified along the way can inform subsequent research.
 2. With a **lightweight language model**, DocPin can work through calculations a paper omits and identify the conditions under which a result holds. It requires no separate embedding model or local GPU. The research harness keeps the source material fixed while the answer is drafted and independently reviewed. The review assesses both the reasoning and whether the answer addresses the question in full. **Pi**, the model runtime, calls the selected model through your linked OpenAI account. The default is GPT‑6 Luna. You can change the model and set reasoning effort separately for each role. [GPT‑5.5 and GPT‑6 Luna evaluation records](#evaluation)
@@ -30,7 +31,7 @@ DocPin runs on **Apple silicon Macs and Windows x64**.
 
 **① Register the plugin** → **② Install and open DocPin**
 
-<details>
+<details open>
 <summary>① Register the Codex plugin</summary>
 
 [Download the ChatGPT desktop app](https://chatgpt.com/download/) · [Install the Codex CLI](https://learn.chatgpt.com/docs/codex/cli)
@@ -55,7 +56,7 @@ Install DocPin and open it.
 - **Mac.** Codex starts the installation.
 - **Windows.** Open the folder Codex shows you in File Explorer and double-click **DocPin Setup.cmd**. If File Explorer hides file extensions, the file appears as **DocPin Setup**.
 
-<details>
+<details open>
 <summary>Docker Desktop and your OpenAI account</summary>
 
 - If Docker is missing, setup asks for permission to install it and opens the official **Docker Desktop** installer. Review the terms and operating system permission prompts. If Windows needs to restart, setup resumes when you sign back in with the same Windows account. [Docker Desktop documentation](https://docs.docker.com/desktop/)
@@ -65,7 +66,7 @@ Install DocPin and open it.
 
 [Installation guide](docs/INSTALL.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)
 
-<details>
+<details open>
 <summary>Installation and update checks for 0.1.44</summary>
 
 DocPin was installed on an Apple silicon Mac and a Windows x64 virtual machine, both initially without Docker. In the Windows test that required a restart to enable virtualization, setup resumed when the same user signed back in after administrator approval. On both systems, a port conflict that prevented the new version from starting triggered a rollback. The existing test PDFs, annotations and answers could be reopened. [Test conditions and results](docs/evaluation/installation.md)
@@ -101,14 +102,31 @@ When two papers rely on the same assumption, you can compare what each paper use
 
 ### DocPin in use
 
-| Mode | Capability | In the app |
-| --- | --- | --- |
-| Quick | **Ask about a document and edit annotations.** Answers draw on the current document and recent conversation. Jump to a relevant passage, then add or edit underlines and notes yourself or ask the agent to do it. | [<img src="docs/media/research-examples/01-Quick-Reading-Notes-Shorter-Transitions.gif" alt="Locating a passage and saving a note on the selected text" width="330">](docs/media/research-examples/01-Quick-Reading-Notes-Shorter-Transitions.gif) |
-| Evidence | **Derive a result from source evidence.** DocPin distinguishes premises established by the paper from assumptions you introduce. For a quantitative result, you can inspect the equations, measurements and intermediate calculations. | [<img src="docs/media/research-examples/02-Evidence-Simulator-Follow-Up.gif" alt="A threshold derived from reported measurements, with the calculation shown" width="330">](docs/media/research-examples/02-Evidence-Simulator-Follow-Up.gif) |
-| Evidence | **Check when a conclusion holds.** Examine the assumptions a derivation requires against the source. Select a region of the PDF to investigate an equation or figure, then pursue an open issue with a suggested follow-up question when one is available. | [<img src="docs/media/research-examples/03-Evidence-Neal-Positivity.gif" alt="A selected equation, the conditions it requires and a suggested follow-up" width="330">](docs/media/research-examples/03-Evidence-Neal-Positivity.gif) |
-| History | **Trace a relationship to its source.** Explore links among concepts, methods and findings in the knowledge graph, then open the passages cited when a relationship was recorded. | [<img src="docs/media/research-examples/04-History-Replay-Provenance.gif" alt="Opening the source passage for a relationship in the knowledge graph" width="330">](docs/media/research-examples/04-History-Replay-Provenance.gif) |
-| History | **Compare evidence across papers.** Examine premises, methods and results side by side. Citations from each paper show where findings agree and where an interpretation depends on the conditions of a particular study. | [<img src="docs/media/research-examples/05-History-One-Shot-and-Replay.gif" alt="A comparison of experimental conditions across papers alongside the cited table" width="330">](docs/media/research-examples/05-History-One-Shot-and-Replay.gif) |
-| History | **Rank and reassess theoretical foundations.** Premises needed to reach a conclusion take priority over principles used to explain it. Within the same role, concepts with distinct, source-supported uses (`Shared`) rank first. Reassessment can change a concept's classification and rank. | [<img src="docs/media/research-examples/06-History-Local-to-Shared-v3.gif" alt="A theoretical foundation reclassified from Local to Shared, with the source evidence" width="330">](docs/media/research-examples/06-History-Local-to-Shared-v3.gif) |
+<table>
+  <thead>
+    <tr>
+      <th width="33%" align="left">Quick</th>
+      <th width="33%" align="left">Evidence</th>
+      <th width="33%" align="left">History</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td width="33%" valign="top">
+        <a href="docs/media/research-examples/01-Quick-Reading-Notes-Shorter-Transitions.gif"><img src="docs/media/research-examples/quick-preview.png" width="100%" alt="A selected passage and its annotation in Quick"></a><br />
+        <a href="docs/media/research-examples/01-Quick-Reading-Notes-Shorter-Transitions.gif">Find and annotate passages</a>
+      </td>
+      <td width="33%" valign="top">
+        <a href="docs/media/research-examples/02-Evidence-Simulator-Follow-Up.gif"><img src="docs/media/research-examples/evidence-preview.png" width="100%" alt="A source table beside the calculation derived from it in Evidence"></a><br />
+        <a href="docs/media/research-examples/02-Evidence-Simulator-Follow-Up.gif">Derive a result</a><br /><a href="docs/media/research-examples/03-Evidence-Neal-Positivity.gif">Check assumptions</a>
+      </td>
+      <td width="33%" valign="top">
+        <a href="docs/media/research-examples/04-History-Replay-Provenance.gif"><img src="docs/media/research-examples/history-preview.png" width="100%" alt="A selected concept and its source in the History graph"></a><br />
+        <a href="docs/media/research-examples/04-History-Replay-Provenance.gif">Trace a relationship</a><br /><a href="docs/media/research-examples/05-History-One-Shot-and-Replay.gif">Compare papers</a><br /><a href="docs/media/research-examples/06-History-Local-to-Shared-v3.gif">Reassess theoretical foundations</a>
+      </td>
+    </tr>
+  </tbody>
+</table>
 
 ## Architecture
 
@@ -151,13 +169,36 @@ From those 242 answers, one citation was selected for each of 36 distinct questi
 
 The first case tests a calculation the authors left implicit. The second tests which causal directions two studies can identify under a shared set of assumptions. The screenshots show the actual answers to questions posed in Korean.
 
-| Evidence · Does the average loss gap persist if the run stops partway through a cycle? | History · Which causal directions can be identified in the two studies? |
-| :--- | :--- |
-| [![① The paper's three-step lower bound, ② the answer's calculation for one or two remaining steps, and ③ the boundary case C = 2](docs/evaluation/images/evidence-focus.png)](docs/evaluation/images/evidence-focus.png) | [![① Neal's cited passage, ② the structure identified in Runge's example, and ③ the limit on identification in Neal's figure](docs/evaluation/images/history-focus.png)](docs/evaluation/images/history-focus.png) |
-| **① The published bound.** The paper gives 2C − 4 as a lower bound on the gap between Adam’s cumulative loss and that of the best fixed decision over a three-step cycle. Here C is the loss coefficient at the first step. | **① Shared premises.** Both studies use the causal Markov and faithfulness assumptions to reason about causal structure from observed independences. |
-| **② The additional calculation.** With one step left over, the loss gap for that step is exactly 2C. With two steps left over, their combined gap is strictly greater than 2C − 2. Both results agreed with an independent calculation. | **② What Runge's example identifies.** Assuming no hidden confounding, the answer on rerun used independence and temporal order to rule out a direct edge between the two outer variables and identify a collider at the middle variable. [Box 2 and the answer](docs/evaluation/images/runge-focus.png) |
-| **③ What the bound establishes.** For C > 2, the long-run average loss gap has a positive lower bound. At C = 2, this bound alone does not settle convergence. | **③ What Neal's example leaves open.** A chain and a common-cause structure imply the same conditional independence. The answer correctly explained why that information alone cannot distinguish them, consistent with Figure 11.2. |
-| [Proof excerpt (pp. 10–11), rerun and calculation](docs/evaluation/research-cases.md#evidence) · [Full screenshot](docs/evaluation/images/evidence.png) | [Source comparison and rerun](docs/evaluation/research-cases.md#history) · [Full screenshot](docs/evaluation/images/history.png) |
+<table>
+  <thead>
+    <tr>
+      <th width="50%" align="left" valign="top">Evidence · Does the average loss gap persist if the run stops partway through a cycle?</th>
+      <th width="50%" align="left" valign="top">History · Which causal directions can be identified in the two studies?</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td width="50%" align="left" valign="top"><a href="docs/evaluation/images/evidence-focus.png"><img src="docs/evaluation/images/evidence-focus.png" width="100%" alt="① The paper&#x27;s three-step lower bound, ② the answer&#x27;s calculation for one or two remaining steps, and ③ the boundary case C = 2"></a></td>
+      <td width="50%" align="left" valign="top"><a href="docs/evaluation/images/history-focus.png"><img src="docs/evaluation/images/history-focus.png" width="100%" alt="① Neal&#x27;s cited passage, ② the structure identified in Runge&#x27;s example, and ③ the limit on identification in Neal&#x27;s figure"></a></td>
+    </tr>
+    <tr>
+      <td width="50%" align="left" valign="top"><strong>① The published bound.</strong> The paper gives 2C − 4 as a lower bound on the gap between Adam’s cumulative loss and that of the best fixed decision over a three-step cycle. Here C is the loss coefficient at the first step.</td>
+      <td width="50%" align="left" valign="top"><strong>① Shared premises.</strong> Both studies use the causal Markov and faithfulness assumptions to reason about causal structure from observed independences.</td>
+    </tr>
+    <tr>
+      <td width="50%" align="left" valign="top"><strong>② The additional calculation.</strong> With one step left over, the loss gap for that step is exactly 2C. With two steps left over, their combined gap is strictly greater than 2C − 2. Both results agreed with an independent calculation.</td>
+      <td width="50%" align="left" valign="top"><strong>② What Runge's example identifies.</strong> Assuming no hidden confounding, the answer on rerun used independence and temporal order to rule out a direct edge between the two outer variables and identify a collider at the middle variable. <a href="docs/evaluation/images/runge-focus.png">Box 2 and the answer</a></td>
+    </tr>
+    <tr>
+      <td width="50%" align="left" valign="top"><strong>③ What the bound establishes.</strong> For C &gt; 2, the long-run average loss gap has a positive lower bound. At C = 2, this bound alone does not settle convergence.</td>
+      <td width="50%" align="left" valign="top"><strong>③ What Neal's example leaves open.</strong> A chain and a common-cause structure imply the same conditional independence. The answer correctly explained why that information alone cannot distinguish them, consistent with Figure 11.2.</td>
+    </tr>
+    <tr>
+      <td width="50%" align="left" valign="top"><a href="docs/evaluation/research-cases.md#evidence">Proof excerpt (pp. 10–11), rerun and calculation</a> · <a href="docs/evaluation/images/evidence.png">Full screenshot</a></td>
+      <td width="50%" align="left" valign="top"><a href="docs/evaluation/research-cases.md#history">Source comparison and rerun</a> · <a href="docs/evaluation/images/history.png">Full screenshot</a></td>
+    </tr>
+  </tbody>
+</table>
 
 > <sub>Both cases were run on DocPin 0.1.43 with GPT‑6 Luna. [Run conditions](docs/evaluation/research-cases.md#run-conditions) · [Assessment criteria](docs/evaluation/research-cases.md#assessment-criteria) · [GPT‑5.5 drafting and review times](docs/evaluation/writing-time.md)</sub>
 

@@ -8,9 +8,12 @@ DocPin은 질문별 연구 계획을 수립해 탐색과 추론을 통합합니�
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/research-workspace.png">
+  <source type="image/avif" srcset="docs/media/docpin-overview-1600-loop-e8d74ab2f68c.avif">
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
-  <img src="docs/images/research-workspace.png" width="800" alt="PDF 원문과 근거가 연결된 답변을 보여주는 DocPin 연구 화면">
+  <img src="docs/images/research-workspace.png" width="800" alt="연구 질문과 그 근거가 된 원문, 답변을 보여주는 DocPin 소개 화면">
 </picture>
+
+<sub>[소개 영상 열기(58초)](docs/media/docpin-overview-1600-loop-e8d74ab2f68c.avif?raw=1) · [영상 제작 방식(영문)](docs/SCREENSHOTS.md#animated-overview)</sub>
 
 1. DocPin은 PDF 문헌 연구를 위한 에이전트로, Codex 플러그인으로 제공됩니다. 연구자의 질문을 바탕으로 연구 계획을 세우고, 원전에서 확인할 전제와 각 전제에 의존하는 유도 과제를 명시합니다. 현재 문서와 필요한 외부 원전을 조사해 전제별로 출처를 기록하고, 그 과정에서 확인한 개념과 관계를 후속 연구에 활용합니다.
 2. 별도 임베딩 모델이나 로컬 GPU 없이 **경량 언어 모델**(기본 모델 GPT‑6 Luna, [GPT‑5.5·GPT‑6 Luna 시험 기록](#성능-평가))로 논문에서 생략한 계산을 전개하고 그 결과가 성립하는 조건까지 밝힐 수 있습니다. 연구용 하네스는 작성에 쓰인 원문 근거를 고정하고, 유도의 타당성과 답변의 충분성을 독립적으로 검토합니다. 모델 실행 프레임워크로는 **Pi**를 사용해 연구자가 연결한 OpenAI 계정으로 모델을 호출하며, 모델과 역할별 추론 강도는 조정할 수 있습니다.
@@ -29,7 +32,7 @@ DocPin은 **Apple Silicon Mac 또는 Windows x64**에서 설치할 수 있습니
 
 **① 플러그인 등록** → **② DocPin 설치 및 실행**
 
-<details>
+<details open>
 <summary>① Codex 플러그인 등록</summary>
 
 [ChatGPT 데스크톱 앱 다운로드](https://chatgpt.com/download/) · [Codex CLI 설치 안내](https://learn.chatgpt.com/docs/codex/cli)
@@ -54,7 +57,7 @@ DocPin을 설치하고 열어 주세요.
 - **Mac**에서는 Codex가 설치를 시작합니다.
 - **Windows**에서는 Codex가 안내한 폴더를 파일 탐색기에서 열고 설치 파일 **DocPin Setup.cmd**를 실행합니다. 파일 탐색기가 확장자를 숨기면 **DocPin Setup**으로 표시됩니다.
 
-<details>
+<details open>
 <summary>Docker 설치 동의 및 OpenAI 계정 연결</summary>
 
 - Docker가 없으면 설치 동의를 요청하며, 동의하면 **Docker Desktop** 공식 설치 프로그램이 열립니다. 화면에 표시되는 이용 약관과 권한 요청을 확인합니다. Windows에서 재부팅이 필요한 경우 설치를 시작한 계정으로 로그인하면 설치가 자동으로 재개됩니다. [Docker Desktop 공식 안내](https://docs.docker.com/desktop/)
@@ -64,7 +67,7 @@ DocPin을 설치하고 열어 주세요.
 
 [상세 설치 안내](https://github.com/jlee-ax/docpin/blob/main/docs/INSTALL.ko.md) · [문제 해결](https://github.com/jlee-ax/docpin/blob/main/docs/TROUBLESHOOTING.md)
 
-<details>
+<details open>
 <summary>0.1.44 설치·업데이트 검증</summary>
 
 Docker가 없는 Apple Silicon Mac과 Windows x64 가상 머신에서 설치를 확인했습니다. Windows에서 가상화 기능을 켜기 위해 재부팅한 경우, 관리자 승인을 받은 설치 요청은 같은 사용자가 다시 로그인하자 자동으로 재개됐습니다. 두 운영체제 모두 업데이트 도중 포트 충돌로 새 버전을 시작할 수 없을 때 이전 버전으로 복구됐고, 기존 시험용 PDF·주석·답변을 다시 열 수 있었습니다. [시험 조건과 실행 기록 (영문)](docs/evaluation/installation.md)
@@ -100,14 +103,31 @@ DocPin은 수식에서 변수가 취할 수 있는 범위, 표의 수치가 측�
 
 ### 문헌 연구 사례
 
-| 연구 모드 | 기능 | 사용 화면 |
-| --- | --- | --- |
-| Quick | **문서 질의응답과 주석 편집**<br />현재 문서와 최근 대화를 바탕으로 답을 얻고 관련 구절로 이동할 수 있습니다. 밑줄과 메모는 직접 편집하거나 에이전트에게 추가·수정을 요청할 수 있습니다. | [<img src="docs/media/research-examples/01-Quick-Reading-Notes-Shorter-Transitions.gif" alt="원문 검색 결과와 선택한 구절에 저장한 메모" width="330">](docs/media/research-examples/01-Quick-Reading-Notes-Shorter-Transitions.gif) |
-| Evidence | **원문 근거를 결합한 결과 유도**<br />원문에서 확인한 전제와 연구자가 추가한 가정을 구분해 새로운 조건에서의 결론을 유도합니다. 정량적 결과는 수식·측정값부터 중간 계산까지 확인할 수 있습니다. | [<img src="docs/media/research-examples/02-Evidence-Simulator-Follow-Up.gif" alt="실험값에서 도출한 임계값과 계산 근거" width="330">](docs/media/research-examples/02-Evidence-Simulator-Follow-Up.gif) |
-| Evidence | **결론의 성립 조건과 적용 범위 검토**<br />결론을 유도할 때 사용한 가정을 원문과 대조해, 어느 조건에서 같은 결론이 성립하는지 검토합니다. PDF 영역을 지정해 수식·도표를 조사하고, 제안된 후속 질문으로 남은 쟁점을 이어갈 수 있습니다. | [<img src="docs/media/research-examples/03-Evidence-Neal-Positivity.gif" alt="PDF의 수식 선택 영역과 성립 조건에 관한 답변 및 추천 질문" width="330">](docs/media/research-examples/03-Evidence-Neal-Positivity.gif) |
-| History | **개념과 관계의 출처 추적**<br />지식 그래프에서 개념·방법·결과 사이의 관계를 탐색하고, 각 관계를 기록할 때 인용한 원문 구절을 확인할 수 있습니다. | [<img src="docs/media/research-examples/04-History-Replay-Provenance.gif" alt="지식 그래프의 개념 관계와 근거가 된 원문 구절" width="330">](docs/media/research-examples/04-History-Replay-Provenance.gif) |
-| History | **문헌 간 근거 비교와 종합**<br />여러 문헌의 전제·방법·결과를 비교해, 여러 연구 결과에서 일관되게 도출되는 결론과 특정 연구 조건에 한정되는 해석을 구분합니다. 각 판단에 사용한 구절을 문헌별로 인용합니다. | [<img src="docs/media/research-examples/05-History-One-Shot-and-Replay.gif" alt="여러 문헌의 실험 조건을 대조한 답변과 인용된 실험표" width="330">](docs/media/research-examples/05-History-One-Shot-and-Replay.gif) |
-| History | **이론적 기반의 순위와 재평가**<br />결론에 필요한 전제를 설명 원리보다 먼저 제시합니다. 같은 역할에서는 서로 다른 쓰임이 확인된 항목(`Shared`)을 우선하며, 원문 근거를 재검토하면 기존 판정과 순위가 달라질 수 있습니다. | [<img src="docs/media/research-examples/06-History-Local-to-Shared-v3.gif" alt="이론적 기반 순위표의 Local·Shared 판정과 원문 근거" width="330">](docs/media/research-examples/06-History-Local-to-Shared-v3.gif) |
+<table>
+  <thead>
+    <tr>
+      <th width="33%" align="left">Quick</th>
+      <th width="33%" align="left">Evidence</th>
+      <th width="33%" align="left">History</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td width="33%" valign="top">
+        <a href="docs/media/research-examples/01-Quick-Reading-Notes-Shorter-Transitions.gif"><img src="docs/media/research-examples/quick-preview.png" width="100%" alt="Quick에서 선택한 원문 구절과 주석"></a><br />
+        <a href="docs/media/research-examples/01-Quick-Reading-Notes-Shorter-Transitions.gif">구절 탐색과 주석 편집</a>
+      </td>
+      <td width="33%" valign="top">
+        <a href="docs/media/research-examples/02-Evidence-Simulator-Follow-Up.gif"><img src="docs/media/research-examples/evidence-preview.png" width="100%" alt="Evidence에서 원문 표와 그 값으로 도출한 계산"></a><br />
+        <a href="docs/media/research-examples/02-Evidence-Simulator-Follow-Up.gif">정량적 결과 유도</a><br /><a href="docs/media/research-examples/03-Evidence-Neal-Positivity.gif">성립 조건 검토</a>
+      </td>
+      <td width="33%" valign="top">
+        <a href="docs/media/research-examples/04-History-Replay-Provenance.gif"><img src="docs/media/research-examples/history-preview.png" width="100%" alt="History 그래프에서 선택한 개념과 출처"></a><br />
+        <a href="docs/media/research-examples/04-History-Replay-Provenance.gif">개념 관계의 출처 추적</a><br /><a href="docs/media/research-examples/05-History-One-Shot-and-Replay.gif">문헌 간 비교</a><br /><a href="docs/media/research-examples/06-History-Local-to-Shared-v3.gif">이론적 기반 재평가</a>
+      </td>
+    </tr>
+  </tbody>
+</table>
 
 ## 아키텍처
 
@@ -150,13 +170,36 @@ Evidence와 History의 운영 기록 1,031건(서로 다른 질문 문구 477개
 
 아래 두 사례는 논문이 생략한 계산을 유도한 답변과, 같은 가정 아래 두 연구에서 각각 어디까지 인과 방향을 식별할 수 있는지 비교한 답변입니다.
 
-| Evidence · 주기 도중에 멈춰도 평균 손실 차이가 남는가? | History · 두 연구에서 인과 방향을 어디까지 식별할 수 있는가? |
-| :--- | :--- |
-| [![① 논문의 세 단계 손실 하한, ② 답변의 잔여 한두 단계 계산, ③ C=2에서의 판정 한계](docs/evaluation/images/evidence-focus.png)](docs/evaluation/images/evidence-focus.png) | [![History에 표시된 Neal의 원문 구절(①), Runge의 식별 결과(②), Neal의 식별 한계(③)](docs/evaluation/images/history-focus.png)](docs/evaluation/images/history-focus.png) |
-| **① 원문의 하한** 한 주기(세 단계) 동안 Adam과 최선의 고정 선택 간 누적 손실 차이는 2C−4 이상입니다. C는 첫 단계의 손실 계수입니다. | **① 공통 전제** 두 문헌 모두 인과 Markov 조건과 충실성 가정 아래 관측된 독립성으로 인과 구조를 추론합니다. |
-| **② 답변이 유도한 값** 마지막에 한 단계가 남으면 손실 차이는 2C, 두 단계가 남으면 2C−2보다 큽니다. 두 결과 모두 검산과 일치합니다. | **② Runge의 식별 결과** 재실행 답변은 숨은 교란이 없다는 전제에서 독립성과 시간 순서로 양 끝 변수의 직접 연결을 배제하고, 두 화살표가 가운데로 모이는 구조를 식별했습니다. [Box 2 원문과 답변](docs/evaluation/images/runge-focus.png) |
-| **③ 결론의 범위** C>2이면 장기 평균 손실 차이의 하한은 양수입니다. C=2에서는 이 하한만으로 수렴 여부를 정할 수 없습니다. | **③ Neal의 식별 한계** 사슬 구조와 공통 원인 구조는 같은 조건부 독립성을 보이므로 그 정보만으로 둘을 구별할 수 없다는 답변이 그림 11.2와 일치합니다. |
-| [증명 발췌본(10·11쪽) 재실행과 검산 (영문)](docs/evaluation/research-cases.md#evidence) · [전체 화면](docs/evaluation/images/evidence.png) | [두 문헌의 원문 대조와 재실행 (영문)](docs/evaluation/research-cases.md#history) · [전체 화면](docs/evaluation/images/history.png) |
+<table>
+  <thead>
+    <tr>
+      <th width="50%" align="left" valign="top">Evidence · 주기 도중에 멈춰도 평균 손실 차이가 남는가?</th>
+      <th width="50%" align="left" valign="top">History · 두 연구에서 인과 방향을 어디까지 식별할 수 있는가?</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td width="50%" align="left" valign="top"><a href="docs/evaluation/images/evidence-focus.png"><img src="docs/evaluation/images/evidence-focus.png" width="100%" alt="① 논문의 세 단계 손실 하한, ② 답변의 잔여 한두 단계 계산, ③ C=2에서의 판정 한계"></a></td>
+      <td width="50%" align="left" valign="top"><a href="docs/evaluation/images/history-focus.png"><img src="docs/evaluation/images/history-focus.png" width="100%" alt="History에 표시된 Neal의 원문 구절(①), Runge의 식별 결과(②), Neal의 식별 한계(③)"></a></td>
+    </tr>
+    <tr>
+      <td width="50%" align="left" valign="top"><strong>① 원문의 하한</strong> 한 주기(세 단계) 동안 Adam과 최선의 고정 선택 간 누적 손실 차이는 2C−4 이상입니다. C는 첫 단계의 손실 계수입니다.</td>
+      <td width="50%" align="left" valign="top"><strong>① 공통 전제</strong> 두 문헌 모두 인과 Markov 조건과 충실성 가정 아래 관측된 독립성으로 인과 구조를 추론합니다.</td>
+    </tr>
+    <tr>
+      <td width="50%" align="left" valign="top"><strong>② 답변이 유도한 값</strong> 마지막에 한 단계가 남으면 손실 차이는 2C, 두 단계가 남으면 2C−2보다 큽니다. 두 결과 모두 검산과 일치합니다.</td>
+      <td width="50%" align="left" valign="top"><strong>② Runge의 식별 결과</strong> 재실행 답변은 숨은 교란이 없다는 전제에서 독립성과 시간 순서로 양 끝 변수의 직접 연결을 배제하고, 두 화살표가 가운데로 모이는 구조를 식별했습니다. <a href="docs/evaluation/images/runge-focus.png">Box 2 원문과 답변</a></td>
+    </tr>
+    <tr>
+      <td width="50%" align="left" valign="top"><strong>③ 결론의 범위</strong> C&gt;2이면 장기 평균 손실 차이의 하한은 양수입니다. C=2에서는 이 하한만으로 수렴 여부를 정할 수 없습니다.</td>
+      <td width="50%" align="left" valign="top"><strong>③ Neal의 식별 한계</strong> 사슬 구조와 공통 원인 구조는 같은 조건부 독립성을 보이므로 그 정보만으로 둘을 구별할 수 없다는 답변이 그림 11.2와 일치합니다.</td>
+    </tr>
+    <tr>
+      <td width="50%" align="left" valign="top"><a href="docs/evaluation/research-cases.md#evidence">증명 발췌본(10·11쪽) 재실행과 검산 (영문)</a> · <a href="docs/evaluation/images/evidence.png">전체 화면</a></td>
+      <td width="50%" align="left" valign="top"><a href="docs/evaluation/research-cases.md#history">두 문헌의 원문 대조와 재실행 (영문)</a> · <a href="docs/evaluation/images/history.png">전체 화면</a></td>
+    </tr>
+  </tbody>
+</table>
 
 > <sub>두 사례는 DocPin 0.1.43과 GPT‑6 Luna에서 실행했습니다. [실행 환경 (영문)](docs/evaluation/research-cases.md#run-conditions) · [사례별 판정 근거 (영문)](docs/evaluation/research-cases.md#assessment-criteria) · [GPT‑5.5 작성·검토 시간 측정 (영문)](docs/evaluation/writing-time.md)</sub>
 
