@@ -106,18 +106,25 @@ def historical_installer_regressions():
     with unittest.TestCase().assertRaisesRegex(ValueError, "installer release"):
         candidate.prepare({}, {"version": "0.1.43"})
     checkout = root / ".qa/installer-044"
-    repository = checkout if checkout.is_dir() else root
     with tempfile.TemporaryDirectory() as tmp:
-        archive = Path(tmp) / "inputs.zip"
-        subprocess.run(["git", "archive", "--format=zip", "-o", str(archive), commit,
-                        "LICENSE", "plugins/docpin", "tools", ".github/workflows/release-check.yml"], cwd=repository, check=True)
-        with zipfile.ZipFile(archive) as z:
-            z.extractall(tmp)
+        if checkout.is_dir():
+            head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=checkout, text=True).strip()
+            if head != commit:
+                raise AssertionError("Wrong historical installer checkout")
+            subprocess.run(["git", "diff", "--quiet", "HEAD", "--", "tools", "plugins/docpin",
+                            "LICENSE", ".github/workflows/release-check.yml"], cwd=checkout, check=True)
+        else:
+            archive = Path(tmp) / "inputs.zip"
+            subprocess.run(["git", "archive", "--format=zip", "-o", str(archive), commit,
+                            "LICENSE", "plugins/docpin", "tools", ".github/workflows/release-check.yml"], cwd=root, check=True)
+            checkout = Path(tmp)
+            with zipfile.ZipFile(archive) as z:
+                z.extractall(checkout)
         # Preserve all five original tests, including the two independent sealed builds.
-        original = Path(tmp) / "tools/prepare_setup_release.py"
+        original = checkout / "tools/prepare_setup_release.py"
         if original.read_bytes() != Path(candidate.__file__).read_bytes():
             raise AssertionError("The historical packer changed; requalify it separately")
-        subprocess.run([sys.executable, "-B", "tools/test_first_setup_release.py", "-v"], cwd=tmp, check=True)
+        subprocess.run([sys.executable, "-B", "tools/test_first_setup_release.py", "-v"], cwd=checkout, check=True)
 
 
 def load_tests(loader, tests, pattern):
