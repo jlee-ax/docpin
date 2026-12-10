@@ -62,7 +62,7 @@ DocPin runs on **Apple silicon Macs and Windows x64**.
 Run these commands in Terminal on macOS or PowerShell on Windows.
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.44
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.45
 codex plugin add docpin@docpin
 ```
 

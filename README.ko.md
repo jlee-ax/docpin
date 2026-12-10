@@ -63,7 +63,7 @@ DocPin은 **Apple Silicon Mac 또는 Windows x64**에서 설치할 수 있습니
 Mac의 터미널 또는 Windows의 PowerShell에서 다음 명령을 차례로 실행합니다.
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.44
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.45
 codex plugin add docpin@docpin
 ```
 

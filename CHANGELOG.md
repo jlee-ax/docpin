@@ -2,6 +2,13 @@
 
 [한국어](CHANGELOG.ko.md)
 
+## 0.1.45 - 2026-12-11
+
+- For an explicitly brief conceptual overview with complete local source coverage,
+  Evidence checks whether the answer explains the requested relationships without
+  requiring a separate verdict on every preparatory detail. Semantic, mathematical
+  and citation-passage review still run. Existing requests retain their review scope.
+
 ## 0.1.44 - 2026-12-09
 
 - **DocPin Setup** starts DocPin on Apple silicon Macs and Windows x64. If

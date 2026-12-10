@@ -25,10 +25,10 @@ working with confidential documents.
 
 ## 1. Register the plugin and run setup
 
-Run these commands with the Codex CLI to register DocPin 0.1.44.
+Run these commands with the Codex CLI to register DocPin 0.1.45.
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.44
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.45
 codex plugin add docpin@docpin
 ```
 
@@ -143,18 +143,18 @@ override applies only to that process.
 <details>
 <summary>Check a manually downloaded release ZIP</summary>
 
-The SHA-256 for the DocPin 0.1.44 plugin ZIP is
-`d508794ef444b9c40214ac1c91fb1b5ed3a51ebe789321c98fed4d4c44273521`.
-Compare it with the output of the command for your platform. [File inventory](../release-inventory.json) · [Release v0.1.44](https://github.com/jlee-ax/docpin/releases/tag/v0.1.44)
+The SHA-256 for the DocPin 0.1.45 plugin ZIP is
+`e5bf769468c7dbbcaed980b47089ff264b4e8ba2b9d38a7fb320494a3f28aad6`.
+Compare it with the output of the command for your platform. [File inventory](../release-inventory.json) · [Release v0.1.45](https://github.com/jlee-ax/docpin/releases/tag/v0.1.45)
 
 ```sh
 # macOS
-shasum -a 256 docpin-0.1.44.zip
+shasum -a 256 docpin-0.1.45.zip
 ```
 
 ```powershell
 # Windows
-Get-FileHash .\docpin-0.1.44.zip -Algorithm SHA256
+Get-FileHash .\docpin-0.1.45.zip -Algorithm SHA256
 ```
 
 Compare the output with the SHA256 file from the same official release. A checksum
