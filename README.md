@@ -11,7 +11,7 @@
   <a href="#installation"><img src="docs/images/badges/macos.png" width="145" height="24" alt="macOS · Apple silicon"></a>
 </p>
 
-<p align="center"><strong>English</strong> · <a href="README.ko.md" lang="ko">한국어</a></p>
+<p align="center"><strong>English</strong> · <a href="README.ko.md" lang="ko">한국어</a> · <a href="README.zh-CN.md" lang="zh-CN">简体中文</a> · <a href="README.ja.md" lang="ja">日本語</a></p>
 
 DocPin builds a research plan for each question, starting with the evidence it needs from the literature.<br />
 Its answers distinguish what the authors report from what DocPin infers.
