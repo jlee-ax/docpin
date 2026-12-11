@@ -293,12 +293,10 @@ Evidence 和 History 的历史记录包含 **1,031 次请求**，涉及 **477 �
 
 ### 第三方组件
 
-无论随插件提供还是在安装过程中下载，各第三方组件均适用其各自的许可证。完整的组件清单及其许可证见[第三方声明](THIRD_PARTY_NOTICES.zh-CN.md)。
+> **随插件提供**<br>
+> [PDF.js](https://mozilla.github.io/pdf.js/) 在浏览器中显示 PDF 原文，[KaTeX](https://katex.org/) 为回答中的数学公式排版。
+>
+> **安装时下载**<br>
+> [Pi](https://pi.dev/) 通过你关联的 OpenAI 账户调用所选模型。[Docling Serve](https://github.com/docling-project/docling-serve) 从文献中提取正文和表格，[SearXNG](https://docs.searxng.org/) 用于检索外部资料。
 
-| 组件 | 在 DocPin 中的用途 | 提供方式 |
-| --- | --- | --- |
-| PDF.js | 在浏览器中显示 PDF 原文 | 随插件提供 |
-| KaTeX | 渲染回答中的数学公式 | 随插件提供 |
-| Pi | 通过关联的 OpenAI 账户调用语言模型 | 安装时下载 npm 包 |
-| Docling Serve | 提取正文、表格等文档结构 | 安装时下载容器镜像 |
-| SearXNG | 检索外部文献与来源 | 安装时下载容器镜像 |
+各组件适用各自的许可证，详情见[第三方声明](THIRD_PARTY_NOTICES.zh-CN.md)。

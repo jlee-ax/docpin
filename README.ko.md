@@ -292,12 +292,10 @@ Evidence와 History의 운영 기록 1,031건(서로 다른 질문 문구 477개
 
 ### 주요 외부 구성 요소
 
-DocPin에 포함되거나 설치 중 내려받는 소프트웨어에는 각 프로젝트의 라이선스가 적용됩니다. 전체 목록과 라이선스는 [외부 구성 요소 고지](THIRD_PARTY_NOTICES.ko.md)에서 확인할 수 있습니다.
+> **플러그인에 포함**<br>
+> [PDF.js](https://mozilla.github.io/pdf.js/)는 브라우저에 PDF 원문을 표시하고, [KaTeX](https://katex.org/)는 답변의 수식을 조판합니다.
+>
+> **설치 중 다운로드**<br>
+> [Pi](https://pi.dev/)는 연결한 OpenAI 계정으로 선택한 모델을 호출합니다. [Docling Serve](https://github.com/docling-project/docling-serve)는 문헌에서 본문과 표를 추출하고, [SearXNG](https://docs.searxng.org/)는 외부 자료를 검색합니다.
 
-| 구성 요소 | DocPin에서의 용도 | 배포 방식 |
-| --- | --- | --- |
-| PDF.js | 브라우저에서 PDF 원문 표시 | 플러그인에 포함 |
-| KaTeX | 답변에 포함된 수식 표시 | 플러그인에 포함 |
-| Pi | 연결된 OpenAI 계정으로 언어 모델 호출 | 설치 시 npm 패키지 다운로드 |
-| Docling Serve | PDF의 본문·표 등 문서 구조 추출 | 설치 시 컨테이너 이미지 다운로드 |
-| SearXNG | 외부 문헌과 자료 검색 | 설치 시 컨테이너 이미지 다운로드 |
+각 구성 요소에는 해당 프로젝트의 라이선스가 적용됩니다. 자세한 내용은 [외부 구성 요소 고지](THIRD_PARTY_NOTICES.ko.md)에서 확인할 수 있습니다.

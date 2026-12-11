@@ -293,12 +293,10 @@ Report bugs in [GitHub Issues](https://github.com/jlee-ax/docpin/issues) or prop
 
 ### Third-party components
 
-Each third-party component is subject to its own license, whether it comes bundled with DocPin or is downloaded during setup. The [third-party notices](THIRD_PARTY_NOTICES.md) list all components and their licenses.
+> **Bundled with the plugin**<br>
+> [PDF.js](https://mozilla.github.io/pdf.js/) displays the original PDF in the browser, and [KaTeX](https://katex.org/) typesets equations in answers.
+>
+> **Downloaded during setup**<br>
+> [Pi](https://pi.dev/) calls the selected model through your linked OpenAI account. [Docling Serve](https://github.com/docling-project/docling-serve) extracts text and tables from papers, and [SearXNG](https://docs.searxng.org/) searches for external sources.
 
-| Component | Role in DocPin | How it’s provided |
-| --- | --- | --- |
-| PDF.js | Displays the original PDF in the browser | Bundled with the plugin |
-| KaTeX | Renders equations in answers | Bundled with the plugin |
-| Pi | Calls language models through your linked OpenAI account | Downloaded as an npm package during setup |
-| Docling Serve | Extracts document structure, including text and tables | Downloaded as a container image during setup |
-| SearXNG | Searches for external literature and sources | Downloaded as a container image during setup |
+Each component retains its own license. See the [third-party notices](THIRD_PARTY_NOTICES.md) for details.
