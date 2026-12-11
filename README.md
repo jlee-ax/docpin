@@ -50,7 +50,7 @@ Its answers distinguish what the authors report from what DocPin infers.
 
 ## Installation
 
-DocPin runs on **Macs with Apple silicon and x64 Windows PCs**.
+DocPin runs on **Macs with Apple silicon and x64 Windows PCs**. These instructions use [v0.1.45](https://github.com/jlee-ax/docpin/releases/tag/v0.1.45). See the [changelog](CHANGELOG.md) for changes between versions.
 
 **<img src="docs/images/badges/step-register.png" width="43" height="22" alt="Step 1"> Register the plugin** → **<img src="docs/images/badges/step-launch.png" width="43" height="22" alt="Step 2"> Install and open DocPin**
 
@@ -105,7 +105,7 @@ The installation tests used a Mac with Apple silicon and an x64 Windows virtual 
 | External literature search | DocPin sends search terms to search providers and retrieves documents from selected sites. Uploaded PDFs, document body text and selected passages are excluded from search requests. |
 | Network access | DocPin is designed for one user on a local machine. Do not expose the app, parser or search service ports to the public internet. |
 
-[Data flows and privacy](PRIVACY.md) · [Security policy](SECURITY.md)
+The [privacy policy](PRIVACY.md) describes which data DocPin sends to external services. To report a vulnerability, follow the [security policy](SECURITY.md).
 
 After updating the plugin, update the installed DocPin app as well. Application updates preserve your research and settings. Uninstalling DocPin leaves your research data on disk. You can erase that data separately.
 
@@ -285,11 +285,11 @@ The two examples below show how DocPin’s answers were assessed. In the first, 
 
 The [**DocPin Source-Available License 1.1**](docs/license.md) permits personal use, research and internal business use, including private modifications. You may offer the unmodified official release as a free web service. Hosting a modified version for free or distributing separate copies outside your organization requires prior written permission. Selling copies or charging for access to a hosted version is prohibited. For a tagged release, use the license included in that release. The installation instructions currently use [v0.1.45](https://github.com/jlee-ax/docpin/blob/v0.1.45/LICENSE), which includes license 1.0.
 
-Issues and pull requests are welcome. You can contribute from a fork and retain copyright in your work. The PR form asks for your consent to include the contribution in official GitHub and plugin marketplace releases. The maintainer decides what goes into `main`.
+Report bugs in [GitHub Issues](https://github.com/jlee-ax/docpin/issues) or propose code and documentation changes in a pull request from your fork. You retain copyright in your work. The PR form asks for your consent to include the contribution in official GitHub and plugin marketplace releases. The maintainer decides what goes into `main`.
 
 ### Third-party components
 
-Each third-party component is subject to its own license, whether it comes bundled with DocPin or is downloaded during setup.
+Each third-party component is subject to its own license, whether it comes bundled with DocPin or is downloaded during setup. The [third-party notices](THIRD_PARTY_NOTICES.md) list all components and their licenses.
 
 | Component | Role in DocPin | How it’s provided |
 | --- | --- | --- |
@@ -298,7 +298,3 @@ Each third-party component is subject to its own license, whether it comes bundl
 | Pi | Calls language models through your linked OpenAI account | Downloaded as an npm package during setup |
 | Docling Serve | Extracts document structure, including text and tables | Downloaded as a container image during setup |
 | SearXNG | Searches for external literature and sources | Downloaded as a container image during setup |
-
-[Full third-party notices and licenses](THIRD_PARTY_NOTICES.md)
-
-[Releases](https://github.com/jlee-ax/docpin/releases) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/jlee-ax/docpin/issues) · [Security policy](SECURITY.md)

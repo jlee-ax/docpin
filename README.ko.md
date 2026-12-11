@@ -51,7 +51,7 @@ DocPin은 질문별 연구 계획을 수립해 탐색과 추론을 통합합니�
 
 ## 설치
 
-DocPin은 **Apple Silicon Mac 또는 Windows x64**에서 설치할 수 있습니다.
+DocPin은 **Apple Silicon Mac 또는 Windows x64**에서 설치할 수 있습니다. 이 안내는 [v0.1.45](https://github.com/jlee-ax/docpin/releases/tag/v0.1.45)를 기준으로 합니다. 버전별 변경 사항은 [변경 이력](CHANGELOG.ko.md)에서 확인할 수 있습니다.
 
 **<img src="docs/images/badges/step-register.png" width="43" height="22" alt="1단계"> 플러그인 등록** → **<img src="docs/images/badges/step-launch.png" width="43" height="22" alt="2단계"> DocPin 설치 및 실행**
 
@@ -106,7 +106,7 @@ Docker가 없는 Apple Silicon Mac과 Windows x64 가상 머신에서 설치를 
 | 외부 문헌 검색 | 검색 서비스에 검색어를 전송하고, 선택한 출처에서 원문을 조회합니다. 업로드한 PDF, 문서 본문, 선택 구절은 검색 요청에서 제외합니다. |
 | 네트워크 접근 | 지원 범위는 단일 사용자 로컬 환경입니다. 앱, 문서 분석기, 검색 서비스의 포트는 인터넷에 공개하지 않아야 합니다. |
 
-[데이터 처리 정책 전문](PRIVACY.ko.md) · [보안 정책 전문](SECURITY.ko.md)
+컴퓨터 외부로 전송되는 정보는 [데이터 처리 정책](PRIVACY.ko.md)에, 취약점 신고 절차는 [보안 정책](SECURITY.ko.md)에 안내되어 있습니다.
 
 플러그인 갱신 후에는 설치된 DocPin 앱도 업데이트해야 합니다. 앱을 업데이트하면 연구 데이터와 설정이 유지됩니다. 앱 코드만 제거해도 연구 데이터는 남으며, 데이터 삭제는 별도로 실행합니다.
 
@@ -284,11 +284,11 @@ Evidence와 History의 운영 기록 1,031건(서로 다른 질문 문구 477개
 
 [**DocPin Source-Available License 1.1**](docs/license.ko.md)은 개인 사용과 연구, 기업 등 조직의 내부 업무를 위한 사용·수정을 허용합니다. 공식 배포본은 수정 없이 외부에 무료 웹 서비스로 제공할 수 있습니다. 수정본을 무료로 호스팅하거나 별도 사본을 조직 외부에 배포하려면 사전에 서면 허가를 받아야 합니다. 원본·수정본의 판매와 외부 이용자에게 요금을 받는 호스팅은 금지합니다. 버전별 이용 조건은 해당 배포본에 동봉된 라이선스를 따릅니다. 현재 설치 안내에서 사용하는 [v0.1.45](https://github.com/jlee-ax/docpin/blob/v0.1.45/LICENSE)에는 라이선스 1.0이 적용됩니다.
 
-이슈와 풀 리퀘스트(PR)로 기여할 수 있습니다. 포크에서 제안한 코드와 문서의 저작권은 기여자에게 있으며, PR 양식에서 GitHub 공식 릴리스와 플러그인 마켓 배포에 동의합니다. `main` 병합은 관리자가 결정합니다.
+오류는 [GitHub 이슈](https://github.com/jlee-ax/docpin/issues)로 제보하고, 코드와 문서 변경은 포크에서 풀 리퀘스트(PR)로 제안할 수 있습니다. 기여자는 저작권을 보유하며, PR 양식에서 GitHub 공식 릴리스와 플러그인 마켓 배포에 동의합니다. `main` 병합은 관리자가 결정합니다.
 
 ### 주요 외부 구성 요소
 
-DocPin에 포함되거나 설치 중 내려받는 소프트웨어에는 각 프로젝트의 라이선스가 적용됩니다.
+DocPin에 포함되거나 설치 중 내려받는 소프트웨어에는 각 프로젝트의 라이선스가 적용됩니다. 전체 목록과 라이선스는 [외부 구성 요소 고지](THIRD_PARTY_NOTICES.ko.md)에서 확인할 수 있습니다.
 
 | 구성 요소 | DocPin에서의 용도 | 배포 방식 |
 | --- | --- | --- |
@@ -297,7 +297,3 @@ DocPin에 포함되거나 설치 중 내려받는 소프트웨어에는 각 프�
 | Pi | 연결된 OpenAI 계정으로 언어 모델 호출 | 설치 시 npm 패키지 다운로드 |
 | Docling Serve | PDF의 본문·표 등 문서 구조 추출 | 설치 시 컨테이너 이미지 다운로드 |
 | SearXNG | 외부 문헌과 자료 검색 | 설치 시 컨테이너 이미지 다운로드 |
-
-[외부 구성 요소 전체 목록 및 라이선스 고지](THIRD_PARTY_NOTICES.ko.md)
-
-[릴리스](https://github.com/jlee-ax/docpin/releases) · [변경 이력](CHANGELOG.ko.md) · [오류 제보](https://github.com/jlee-ax/docpin/issues) · [보안 정책](SECURITY.ko.md)

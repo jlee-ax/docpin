@@ -50,7 +50,7 @@ DocPin 会针对每个问题制定研究计划，先明确需要从文献中找�
 
 ## 安装
 
-DocPin 支持**搭载 Apple 芯片的 Mac 和 x64 架构的 Windows 电脑**。
+DocPin 支持**搭载 Apple 芯片的 Mac 和 x64 架构的 Windows 电脑**。本指南使用 [v0.1.45](https://github.com/jlee-ax/docpin/releases/tag/v0.1.45)。各版本的变化可查阅[更新日志](CHANGELOG.zh-CN.md)。
 
 **<img src="docs/images/badges/step-register.png" width="43" height="22" alt="第 1 步"> 注册插件** → **<img src="docs/images/badges/step-launch.png" width="43" height="22" alt="第 2 步"> 安装并打开 DocPin**
 
@@ -105,7 +105,7 @@ Install DocPin and open it.
 | 外部文献检索 | DocPin 向搜索服务发送检索词，并从选定的网站获取文献。搜索请求不包含上传的 PDF、文档正文或选中的段落。 |
 | 网络访问 | DocPin 面向本地单用户使用。请勿将应用、解析器或搜索服务的端口暴露在公共互联网上。 |
 
-[数据流向与隐私](PRIVACY.zh-CN.md) · [安全政策](SECURITY.zh-CN.md)
+[隐私政策](PRIVACY.zh-CN.md)说明了 DocPin 会将哪些数据发送到外部服务。如需报告安全漏洞，请参阅[安全政策](SECURITY.zh-CN.md)。
 
 更新插件后，还需更新已安装的 DocPin 应用。应用更新会保留研究数据和设置。卸载 DocPin 后，研究数据仍保存在磁盘上，可另行删除。
 
@@ -285,11 +285,11 @@ Evidence 和 History 的历史记录包含 **1,031 次请求**，涉及 **477 �
 
 [**DocPin Source-Available License 1.1**](docs/license.zh-CN.md) 允许个人使用、研究使用和组织内部使用（包括企业内部业务），也允许为这些用途私下修改 DocPin。未经修改的官方版本可以作为免费 Web 服务向外部用户开放。免费托管修改版或向组织外另行分发副本，须事先获得书面许可。禁止出售原版或修改版，也禁止向外部用户收取托管服务的使用费。 各发行版适用随附的许可证。当前安装说明使用的 [v0.1.45](https://github.com/jlee-ax/docpin/blob/v0.1.45/LICENSE) 随附 1.0 版许可证。
 
-欢迎通过 Issue 反馈问题，或从自己的 fork 提交拉取请求（PR）。贡献者保留对所提交代码和文档的著作权，并在 PR 表单中同意将其纳入 GitHub 官方发行版和插件市场发行版。是否合并到 `main` 由维护者决定。
+欢迎在 [GitHub Issues](https://github.com/jlee-ax/docpin/issues) 中反馈问题，或从自己的 fork 提交拉取请求（PR）。贡献者保留对所提交代码和文档的著作权，并在 PR 表单中同意将其纳入 GitHub 官方发行版和插件市场发行版。是否合并到 `main` 由维护者决定。
 
 ### 第三方组件
 
-无论随插件提供还是在安装过程中下载，各第三方组件均适用其各自的许可证。
+无论随插件提供还是在安装过程中下载，各第三方组件均适用其各自的许可证。完整的组件清单及其许可证见[第三方声明](THIRD_PARTY_NOTICES.zh-CN.md)。
 
 | 组件 | 在 DocPin 中的用途 | 提供方式 |
 | --- | --- | --- |
@@ -298,7 +298,3 @@ Evidence 和 History 的历史记录包含 **1,031 次请求**，涉及 **477 �
 | Pi | 通过关联的 OpenAI 账户调用语言模型 | 安装时下载 npm 包 |
 | Docling Serve | 提取正文、表格等文档结构 | 安装时下载容器镜像 |
 | SearXNG | 检索外部文献与来源 | 安装时下载容器镜像 |
-
-[完整的第三方声明与许可证](THIRD_PARTY_NOTICES.zh-CN.md)
-
-[发布版本](https://github.com/jlee-ax/docpin/releases) · [更新日志](CHANGELOG.zh-CN.md) · [反馈问题](https://github.com/jlee-ax/docpin/issues) · [安全政策](SECURITY.zh-CN.md)
