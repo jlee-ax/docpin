@@ -62,7 +62,7 @@ DocPin runs on **Macs with Apple silicon and x64 Windows PCs**.
 Run these commands in Terminal on macOS or PowerShell on Windows.
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.46
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.45
 codex plugin add docpin@docpin
 ```
 
@@ -283,7 +283,7 @@ The two examples below show how DocPin’s answers were assessed. In the first, 
 
 ## Terms of use
 
-The [**DocPin Source-Available License 1.1**](docs/license.md) permits personal use, research and internal business use, including private modifications. You may offer the unmodified official release as a free web service. Hosting a modified version for free or distributing separate copies outside your organization requires prior written permission. Selling copies or charging for access to a hosted version is prohibited.
+The [**DocPin Source-Available License 1.1**](docs/license.md) permits personal use, research and internal business use, including private modifications. You may offer the unmodified official release as a free web service. Hosting a modified version for free or distributing separate copies outside your organization requires prior written permission. Selling copies or charging for access to a hosted version is prohibited. For a tagged release, use the license included in that release. The installation instructions currently use [v0.1.45](https://github.com/jlee-ax/docpin/blob/v0.1.45/LICENSE), which includes license 1.0.
 
 Issues and pull requests are welcome. You can contribute from a fork and retain copyright in your work. The PR form asks for your consent to include the contribution in official GitHub and plugin marketplace releases. The maintainer decides what goes into `main`.
 

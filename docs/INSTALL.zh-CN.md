@@ -18,10 +18,10 @@
 
 ## 1. 注册插件并安装
 
-使用 Codex CLI 注册 0.1.46。若仓库限制访问，请先登录有读取权限的 GitHub 账户。
+使用 Codex CLI 注册 0.1.45。若仓库限制访问，请先登录有读取权限的 GitHub 账户。
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.46
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.45
 codex plugin add docpin@docpin
 ```
 
@@ -65,16 +65,16 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<PLUGIN_ROOT>\docpin.ps
 
 ### 校验手动下载的 ZIP
 
-0.1.46 插件 ZIP 的 SHA-256 为 `8b3c48ba9eff47aca3aeda95056f9573e0b36e14691d8277bd0c23efdf8e8eb2`。[文件清单](../release-inventory.json) · [官方版本](https://github.com/jlee-ax/docpin/releases/tag/v0.1.46)
+0.1.45 插件 ZIP 的 SHA-256 为 `e5bf769468c7dbbcaed980b47089ff264b4e8ba2b9d38a7fb320494a3f28aad6`。[文件清单](https://github.com/jlee-ax/docpin/blob/v0.1.45/release-inventory.json) · [官方版本](https://github.com/jlee-ax/docpin/releases/tag/v0.1.45)
 
 ```sh
 # macOS
-shasum -a 256 docpin-0.1.46.zip
+shasum -a 256 docpin-0.1.45.zip
 ```
 
 ```powershell
 # Windows
-Get-FileHash .\docpin-0.1.46.zip -Algorithm SHA256
+Get-FileHash .\docpin-0.1.45.zip -Algorithm SHA256
 ```
 
 将结果与同一官方版本的 SHA256 文件对照。校验值验证文件完整性，不是发布者签名，不应使用无关镜像的哈希值。[更新、停止、卸载或重新安装](MANAGEMENT.zh-CN.md)；删除应用代码不会清除研究数据。

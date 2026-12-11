@@ -23,10 +23,10 @@ Intel Mac, Windows ARM, 원격 Docker, 다중 사용자·공개 서버 호스팅
 
 ## 1. 플러그인 등록과 setup
 
-아래 명령을 Codex CLI에서 실행해 DocPin 0.1.46를 등록하세요.
+아래 명령을 Codex CLI에서 실행해 DocPin 0.1.45를 등록하세요.
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.46
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.45
 codex plugin add docpin@docpin
 ```
 
@@ -133,18 +133,18 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<PLUGIN_ROOT>\docpin.ps
 <details>
 <summary>릴리스 ZIP을 직접 내려받았다면</summary>
 
-아래 명령으로 계산한 값이 DocPin 0.1.46 플러그인 ZIP의 SHA-256인
-`8b3c48ba9eff47aca3aeda95056f9573e0b36e14691d8277bd0c23efdf8e8eb2`과 일치하는지 확인하세요.
-이 값은 플러그인 패키지에 해당합니다. [배포 파일 목록](../release-inventory.json) · [릴리스 v0.1.46](https://github.com/jlee-ax/docpin/releases/tag/v0.1.46)
+아래 명령으로 계산한 값이 DocPin 0.1.45 플러그인 ZIP의 SHA-256인
+`e5bf769468c7dbbcaed980b47089ff264b4e8ba2b9d38a7fb320494a3f28aad6`과 일치하는지 확인하세요.
+이 값은 플러그인 패키지에 해당합니다. [배포 파일 목록](https://github.com/jlee-ax/docpin/blob/v0.1.45/release-inventory.json) · [릴리스 v0.1.45](https://github.com/jlee-ax/docpin/releases/tag/v0.1.45)
 
 ```sh
 # macOS
-shasum -a 256 docpin-0.1.46.zip
+shasum -a 256 docpin-0.1.45.zip
 ```
 
 ```powershell
 # Windows
-Get-FileHash .\docpin-0.1.46.zip -Algorithm SHA256
+Get-FileHash .\docpin-0.1.45.zip -Algorithm SHA256
 ```
 
 같은 공식 릴리스의 SHA256 값과 대조하세요. 체크섬은 파일 무결성 검사이지 배포자 서명은
