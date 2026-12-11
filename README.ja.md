@@ -13,8 +13,10 @@
 
 <p align="center"><a href="README.md" lang="en">English</a> · <a href="README.ko.md" lang="ko">한국어</a> · <a href="README.zh-CN.md" lang="zh-CN">简体中文</a> · <strong>日本語</strong></p>
 
-DocPin は、問いに答えるには文献からどのような根拠を得る必要があるかを整理し、問いごとに研究計画を立てます。<br />
-回答では、著者が報告した事実と、そこから DocPin が導いた結論を区別します。
+<p align="center">
+  DocPin は、問いに答えるには文献からどのような根拠を得る必要があるかを整理し、問いごとに研究計画を立てます。<br />
+  回答では、著者が報告した事実と、そこから DocPin が導いた結論を区別します。
+</p>
 
 <h3 align="center">目次</h3>
 
@@ -28,13 +30,15 @@ DocPin は、問いに答えるには文献からどのような根拠を得る�
   <a href="#利用条件">利用条件</a>
 </p>
 
-<picture>
-  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/research-workspace.png">
-  <source type="image/avif" srcset="docs/media/docpin-overview-1600-loop-e8d74ab2f68c.avif">
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
-  <img src="docs/images/research-workspace.png" width="800" alt="研究上の問い、引用した原文、回答を並べた DocPin の画面">
-</picture>
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/research-workspace.png">
+    <source type="image/avif" srcset="docs/media/docpin-overview-1600-loop-e8d74ab2f68c.avif">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
+    <img src="docs/images/research-workspace.png" width="800" alt="研究上の問い、引用した原文、回答を並べた DocPin の画面">
+  </picture>
+</p>
 
 <sub>[紹介アニメーションを見る（58 秒）](docs/media/docpin-overview-1600-loop-e8d74ab2f68c.avif?raw=1) · [アニメーションの制作方法](docs/SCREENSHOTS.ja.md#animated-overview)</sub>
 

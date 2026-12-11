@@ -13,8 +13,10 @@
 
 <p align="center"><strong>English</strong> · <a href="README.ko.md" lang="ko">한국어</a> · <a href="README.zh-CN.md" lang="zh-CN">简体中文</a> · <a href="README.ja.md" lang="ja">日本語</a></p>
 
-DocPin builds a research plan for each question, starting with the evidence it needs from the literature.<br />
-Its answers distinguish what the authors report from what DocPin infers.
+<p align="center">
+  DocPin builds a research plan for each question, starting with the evidence it needs from the literature.<br />
+  Its answers distinguish what the authors report from what DocPin infers.
+</p>
 
 <h3 align="center">Contents</h3>
 
@@ -28,13 +30,15 @@ Its answers distinguish what the authors report from what DocPin infers.
   <a href="#terms-of-use">Terms of use</a>
 </p>
 
-<picture>
-  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/research-workspace.png">
-  <source type="image/avif" srcset="docs/media/docpin-overview-1600-loop-e8d74ab2f68c.avif">
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
-  <img src="docs/images/research-workspace.png" width="800" alt="DocPin overview showing a research question, its sources and the answer">
-</picture>
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/research-workspace.png">
+    <source type="image/avif" srcset="docs/media/docpin-overview-1600-loop-e8d74ab2f68c.avif">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
+    <img src="docs/images/research-workspace.png" width="800" alt="DocPin overview showing a research question, its sources and the answer">
+  </picture>
+</p>
 
 <sub>[Open the overview animation (58 s)](docs/media/docpin-overview-1600-loop-e8d74ab2f68c.avif?raw=1) · [How the overview was made](docs/SCREENSHOTS.md#animated-overview)</sub>
 

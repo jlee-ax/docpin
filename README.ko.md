@@ -13,8 +13,10 @@
 
 <p align="center"><a href="README.md" lang="en">English</a> · <strong>한국어</strong> · <a href="README.zh-CN.md" lang="zh-CN">简体中文</a> · <a href="README.ja.md" lang="ja">日本語</a></p>
 
-DocPin은 질문별 연구 계획을 수립해 탐색과 추론을 통합합니다.<br />
-연구자는 논문이 보고한 사실과 그 사실에서 새로 도출한 결론을 구분해 살펴볼 수 있습니다.
+<p align="center">
+  DocPin은 질문별 연구 계획을 수립해 탐색과 추론을 통합합니다.<br />
+  연구자는 논문이 보고한 사실과 그 사실에서 새로 도출한 결론을 구분해 살펴볼 수 있습니다.
+</p>
 
 <h3 align="center">목차</h3>
 
@@ -28,13 +30,15 @@ DocPin은 질문별 연구 계획을 수립해 탐색과 추론을 통합합니�
   <a href="#이용-조건">이용 조건</a>
 </p>
 
-<picture>
-  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/research-workspace.png">
-  <source type="image/avif" srcset="docs/media/docpin-overview-1600-loop-e8d74ab2f68c.avif">
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
-  <img src="docs/images/research-workspace.png" width="800" alt="연구 질문과 그 근거가 된 원문, 답변을 보여주는 DocPin 소개 화면">
-</picture>
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/research-workspace.png">
+    <source type="image/avif" srcset="docs/media/docpin-overview-1600-loop-e8d74ab2f68c.avif">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
+    <img src="docs/images/research-workspace.png" width="800" alt="연구 질문과 그 근거가 된 원문, 답변을 보여주는 DocPin 소개 화면">
+  </picture>
+</p>
 
 <sub>[소개 영상 열기(58초)](docs/media/docpin-overview-1600-loop-e8d74ab2f68c.avif?raw=1) · [영상 제작 방식](docs/SCREENSHOTS.ko.md#animated-overview)</sub>
 

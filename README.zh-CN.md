@@ -13,8 +13,10 @@
 
 <p align="center"><a href="README.md" lang="en">English</a> · <a href="README.ko.md" lang="ko">한국어</a> · <strong>简体中文</strong> · <a href="README.ja.md" lang="ja">日本語</a></p>
 
-DocPin 会针对每个问题制定研究计划，先明确需要从文献中找到哪些证据。<br />
-回答会区分作者在原文中报告的事实与 DocPin 据此推导出的结论。
+<p align="center">
+  DocPin 会针对每个问题制定研究计划，先明确需要从文献中找到哪些证据。<br />
+  回答会区分作者在原文中报告的事实与 DocPin 据此推导出的结论。
+</p>
 
 <h3 align="center">目录</h3>
 
@@ -28,13 +30,15 @@ DocPin 会针对每个问题制定研究计划，先明确需要从文献中找�
   <a href="#使用条款">使用条款</a>
 </p>
 
-<picture>
-  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/research-workspace.png">
-  <source type="image/avif" srcset="docs/media/docpin-overview-1600-loop-e8d74ab2f68c.avif">
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
-  <img src="docs/images/research-workspace.png" width="800" alt="DocPin 使用概览：研究问题、引用的原文及回答">
-</picture>
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/research-workspace.png">
+    <source type="image/avif" srcset="docs/media/docpin-overview-1600-loop-e8d74ab2f68c.avif">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/research-workspace-dark.png">
+    <img src="docs/images/research-workspace.png" width="800" alt="DocPin 使用概览：研究问题、引用的原文及回答">
+  </picture>
+</p>
 
 <sub>[观看概览动画（58 秒）](docs/media/docpin-overview-1600-loop-e8d74ab2f68c.avif?raw=1) · [动画制作说明](docs/SCREENSHOTS.zh-CN.md#animated-overview)</sub>
 
