@@ -6,8 +6,8 @@
   "files": {
     "DocPin Setup with Settings.cmd": "291e2a25be334e56167a326d52b6309f7fc8f94b819a9c8e99365357bce34017",
     "DocPin Setup.cmd": "1ef349227332d56505d20144d1f5380bd716374b8c74249202045fdb16fc4f70",
-    "LICENSE": "dbbb245cf9a86d2eb484330aa68683535ba66916d530865c06d0369550633bf4",
-    "NOTICE.md": "671d57e2443888749510a9640296d156a5104d08803c5ce285c0df4025c116d2",
+    "LICENSE": "5f3eab096dbdc5f50e11664bad3d8507774efa2005bb9a88612978f8b7c9d890",
+    "NOTICE.md": "365d158f57addc27e354f4cb58f95f1576234a86bfda3c3fbbaa6f807f89e985",
     "PRIVACY.md": "f76a4b8dcdddcca1dda332fc6e533838b07e4010127b41932ad9dc0062f62c4f",
     "README.md": "4a145a0ab719aa0b12f5ddcdcab63b61b49e4726fa0c132d451ab82af4c249d6",
     "app/.dockerignore": "eebeb4d58dfca883261f05f17bc74c16c982ec08b47f6d7d889360dfdb4011ef",
@@ -97,7 +97,7 @@
     "app/extensions/statement-content-retention.js": "f7b162fac85757812f34a69d285a86d38239becc15ea2f22262fabf61b212e5b",
     "app/extensions/visual-chart-calibration.js": "682333921138bf23699cd4ae2a48f0a6d9b54cf598857bc741c513453a2afb9b",
     "app/index.html": "ec6a8774d2a9dfe51757ae7ea4a6da5b7d4ba31d7dd0bdc47472812790ba8797",
-    "app/package.json": "34737f1e2cb45a15f123dcd71d368e148f4144175c996a7f9de02c31166c0969",
+    "app/package.json": "5227b11fdd05c53fc330813b0adbe34f81dd5bea221a76c1eaf9923bd9906038",
     "app/paper_agent/__init__.py": "8e34e971ecb63d02e923a3b9696577021b86a404fb90fb86a78cc779c5d3598f",
     "app/paper_agent/annotations.py": "7305bf156ad5a33b1378c73ced121b5915535ef5351fe118f4367151a6ce9a8e",
     "app/paper_agent/chunking.py": "c0a20fcef6dcdb6845b9afddd0fd7d955b2b90bdb3faa7418aa3b8a46854730a",
@@ -267,16 +267,16 @@
     "app/vendor/pdfjs/pdf.worker.min.mjs": "1baa1844c89c80a5b2797c916e75ab29254be46d8e9cb53cb6364d7aad84be36",
     "app/vendor/thinking-orbs/LICENSE": "915a283980628a0ca9e7b423ebafc6f3a0fa1e630ff17d34e59034808d92011c",
     "assets/docpin-brand.png": "a8c7769fd7a14f2aca01893f94e2dfa2a732d2d4f4d957498ced9aefe9f7ca63",
-    "docpin-release.json": "4bd0e67d60178340939a63bb7f68d0d6fad592baae41dbdf3e62e6eb5e9dd99e",
+    "docpin-release.json": "c68bba5d1883513495d325ca241979692450b3d7af3a82b059e1678de8ccb79a",
     "docpin.ps1": "e2e4b531ed924e74012e64416590de0731b7cce44146bfc422b5d8a34b8007a3",
     "docpin.sh": "236b90d293c304ba11e58f0f4d74c1ba99b435d47e5ea6458ba223fce4a01755",
     "licenses/APACHE-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
-    "plugin.json": "1f1ab7b29856486394e12a01772b3228120fdb21e2011be17474fb261861691a",
+    "plugin.json": "be4a644f77d0deaf3b08a91d71d2f127731ad38e925b8756d0defcd9605b8aa3",
     "skills/manage/SKILL.md": "d3710e86a3e9e5199098a5986e3825496007987f4ac14c59006d8f309d5bdb2e",
     "skills/setup/SKILL.md": "6c5dd0a702c9b9ab868801920881482487d936c671e58308dd61c737ecc2b20d"
   },
-  "payload_sha256": "ad1a89a3f00a7122050de47f597d40ae229c7aa3278b43b8e84013b18bdfc316",
+  "payload_sha256": "0241ed8f5b822d7b9afb9765ab7aad6e7d6f288e4ea71d01c977937838e45eb7",
   "product": "docpin",
   "schema": 1,
-  "version": "0.1.45"
+  "version": "0.1.46"
 }

@@ -1,7 +1,7 @@
 # Distribution Notices
 
 Original DocPin code/docs use the included [LICENSE](LICENSE), DocPin
-Source-Available License 1.0, not an OSI-approved open-source license.
+Source-Available License 1.1, not an OSI-approved open-source license.
 Third-party components retain their licenses independently of DocPin's restrictions.
 
 | Included component | Notice location |

@@ -62,7 +62,7 @@ DocPin は **Apple シリコン搭載の Mac と x64 版 Windows PC** で動作�
 macOS ではターミナル、Windows では PowerShell で次のコマンドを実行します。
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.44
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.46
 codex plugin add docpin@docpin
 ```
 
@@ -283,7 +283,9 @@ Evidence と History の記録には **1,031 件のリクエスト**があり、
 
 ## 利用条件
 
-DocPin の [**Source-Available License 1.0**](docs/license.ja.md)は、非公開での改変を含む、個人利用、研究利用、組織内での利用を認めています。ライセンスに例外の定めがある場合を除き、組織外に配布する場合、複製物を販売する場合、または第三者向けのホスティングサービスとして提供する場合には、別途、著作権者の書面による許諾が必要です。
+[**DocPin Source-Available License 1.1**](docs/license.ja.md) は、個人利用、研究、社内業務を含む組織内での利用と非公開の改変を認めています。公式リリースをそのまま使う場合は、外部向けの無料 Web サービスを運営できます。改変版を無料でホスティングする場合や、複製物を組織外に別途配布する場合は、事前に書面で許諾を得てください。原版・改変版の販売と、外部利用者に料金を課すホスティングは禁止されています。
+
+不具合や改善案は Issue で、コードや文書の変更はフォークからのプルリクエスト（PR）で受け付けています。著作権は貢献者に帰属します。PR の提出時に、GitHub の公式リリースおよびプラグインマーケットでの配布に同意してください。`main` へのマージはメンテナーが判断します。
 
 ### サードパーティ製コンポーネント
 

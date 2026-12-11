@@ -29,8 +29,8 @@
     "evidence",
     "knowledge-graph"
   ],
-  "license": "LicenseRef-DocPin-Source-Available-1.0",
+  "license": "LicenseRef-DocPin-Source-Available-1.1",
   "name": "docpin",
   "repository": "https://github.com/jlee-ax/docpin",
-  "version": "0.1.45"
+  "version": "0.1.46"
 }

@@ -18,10 +18,10 @@ Codex にプラグインを登録し、セットアップを一度依頼しま�
 
 ## 1. プラグインの登録とセットアップ
 
-Codex CLI で 0.1.44 を登録します。リポジトリへのアクセスが制限されている場合は、読み取り権限のある GitHub アカウントでサインインしてください。
+Codex CLI で 0.1.46 を登録します。リポジトリへのアクセスが制限されている場合は、読み取り権限のある GitHub アカウントでサインインしてください。
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.44
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.46
 codex plugin add docpin@docpin
 ```
 
@@ -65,16 +65,16 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<PLUGIN_ROOT>\docpin.ps
 
 ### 手動でダウンロードした ZIP の検証
 
-0.1.44 プラグイン ZIP の SHA-256 は `d508794ef444b9c40214ac1c91fb1b5ed3a51ebe789321c98fed4d4c44273521` です。[ファイル一覧](../release-inventory.json) · [公式リリース](https://github.com/jlee-ax/docpin/releases/tag/v0.1.44)
+0.1.46 プラグイン ZIP の SHA-256 は `8b3c48ba9eff47aca3aeda95056f9573e0b36e14691d8277bd0c23efdf8e8eb2` です。[ファイル一覧](../release-inventory.json) · [公式リリース](https://github.com/jlee-ax/docpin/releases/tag/v0.1.46)
 
 ```sh
 # macOS
-shasum -a 256 docpin-0.1.44.zip
+shasum -a 256 docpin-0.1.46.zip
 ```
 
 ```powershell
 # Windows
-Get-FileHash .\docpin-0.1.44.zip -Algorithm SHA256
+Get-FileHash .\docpin-0.1.46.zip -Algorithm SHA256
 ```
 
 同じ公式リリースの SHA256 ファイルと比較します。チェックサムは完全性の確認用で、発行者の署名ではありません。別のミラーが示す値は使わないでください。[更新・停止・削除・再インストール](MANAGEMENT.ja.md)。アプリを削除しても研究データは残ります。

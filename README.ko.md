@@ -63,7 +63,7 @@ DocPin은 **Apple Silicon Mac 또는 Windows x64**에서 설치할 수 있습니
 Mac의 터미널 또는 Windows의 PowerShell에서 다음 명령을 차례로 실행합니다.
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.45
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.46
 codex plugin add docpin@docpin
 ```
 
@@ -282,7 +282,9 @@ Evidence와 History의 운영 기록 1,031건(서로 다른 질문 문구 477개
 
 ## 이용 조건
 
-DocPin의 [**Source-Available License 1.0**](docs/license.ko.md)은 개인·연구·조직 내부 목적의 사용과 비공개 수정을 허용합니다. 이용 조건에 명시된 예외를 제외하면 외부 재배포·판매·제삼자 대상 호스팅에는 저작권자의 별도 서면 허락이 필요합니다.
+[**DocPin Source-Available License 1.1**](docs/license.ko.md)은 개인 사용과 연구, 기업 등 조직의 내부 업무를 위한 사용·수정을 허용합니다. 공식 배포본은 수정 없이 외부에 무료 웹 서비스로 제공할 수 있습니다. 수정본을 무료로 호스팅하거나 별도 사본을 조직 외부에 배포하려면 사전에 서면 허가를 받아야 합니다. 원본·수정본의 판매와 외부 이용자에게 요금을 받는 호스팅은 금지합니다.
+
+이슈와 풀 리퀘스트(PR)로 기여할 수 있습니다. 포크에서 제안한 코드와 문서의 저작권은 기여자에게 있으며, PR 양식에서 GitHub 공식 릴리스와 플러그인 마켓 배포에 동의합니다. `main` 병합은 관리자가 결정합니다.
 
 ### 주요 외부 구성 요소
 

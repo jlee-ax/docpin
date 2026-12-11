@@ -47,5 +47,5 @@ jobs:
       - run: python -B tools/test_suggestion_handoff.py
       - run: python -B tools/build_release.py
       - run: node --test tools/test_synopsis_review.mjs
-      - run: python -B tools/verify_release.py --archive dist/docpin-0.1.45.zip
-      - run: python -B tools/check_foundation_archive.py dist/docpin-0.1.45.zip
+      - run: python -B tools/verify_release.py --archive dist/docpin-0.1.46.zip
+      - run: python -B tools/check_foundation_archive.py dist/docpin-0.1.46.zip

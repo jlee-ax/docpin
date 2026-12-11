@@ -1,4 +1,4 @@
-DocPin Source-Available License 1.0
+DocPin Source-Available License 1.1
 Copyright (c) 2026 jlee-ax. All rights reserved except as granted below.
 
 1. Scope
@@ -13,20 +13,40 @@ including internal business use. You may provide copies to personnel acting on
 your behalf solely for that permitted internal use, subject to these terms.
 Keep this license and applicable copyright and third-party notices with copies.
 
-3. Redistribution and services
-Except for section 4 or rights independently granted by a third-party license,
-you must obtain separate written permission from the copyright holder before
-redistributing DocPin or modified versions outside your organization, selling
-copies, sublicensing it, or providing DocPin as a hosted service to third parties.
-No exclusive right is claimed over your own documents, research or model outputs
-by this license; other applicable rights and provider terms are unaffected.
+3. Redistribution and hosted services
+You may operate an unmodified official release as a hosted service for third
+parties without separate permission if you provide access free of charge. You
+must obtain prior written permission from jlee-ax before offering a modified
+version as a free hosted service. In either case, you may serve the browser
+files needed to use the authorized service.
 
-4. GitHub platform exception
-You may view and fork this public repository using GitHub's normal functionality
-under GitHub's applicable terms. You may submit proposed changes through GitHub.
-This exception does not grant a general right to distribute builds, sell copies,
-or operate a third-party hosted service. No trademark license is granted beyond
-identifying DocPin and making accurate attribution.
+Except for sections 2 and 4 and the browser files described above, you must
+obtain prior written permission from jlee-ax to distribute copies of DocPin or
+modified versions to third parties, even free of charge, or to sublicense
+DocPin.
+
+You may not sell copies of DocPin or modified versions, or charge third parties
+for access to either as a hosted service, including through a paid
+subscription.
+
+No exclusive right is claimed over your own documents, research or model
+outputs by this license. Other applicable rights and provider terms are
+unaffected.
+
+4. GitHub contributions
+Anyone with access to the repository may report issues, fork the repository and
+submit pull requests using GitHub’s normal functionality under its terms. The
+maintainer decides which changes to merge into the official main branch. The
+fork permission does not extend to distributing separate builds. No trademark
+license is granted beyond identifying DocPin and making accurate attribution.
+
+If you submit code or documentation in a pull request and check the
+contribution consent box, you confirm that you have the right to submit it. You
+retain your copyright and grant jlee-ax, as DocPin’s maintainer, a
+nonexclusive, worldwide, royalty-free license to reproduce, modify and
+incorporate the contribution into DocPin, distribute it in official releases
+under this license, and authorize GitHub and plugin marketplaces to host and
+deliver those releases. Reporting an issue does not require this consent.
 
 5. No open-source designation
 This is a source-available license with use and redistribution restrictions. It
@@ -42,6 +62,5 @@ cannot lawfully be excluded. Model outputs require independent judgment; no
 accuracy, uptime, support-response or continued provider-access warranty is made.
 
 7. Permission requests
-Contact the maintainer at https://github.com/jlee-ax/docpin/issues for licensing
-inquiries without posting confidential material. Only an explicit grant from the
-copyright holder changes these permissions.
+For permission requests under section 3, contact the maintainer at
+https://github.com/jlee-ax/docpin/issues without posting confidential material.

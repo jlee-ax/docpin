@@ -62,7 +62,7 @@ DocPin 支持**搭载 Apple 芯片的 Mac 和 x64 架构的 Windows 电脑**。
 在 macOS 的“终端”或 Windows 的 PowerShell 中运行以下命令。
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.44
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.46
 codex plugin add docpin@docpin
 ```
 
@@ -283,7 +283,9 @@ Evidence 和 History 的历史记录包含 **1,031 次请求**，涉及 **477 �
 
 ## 使用条款
 
-DocPin 的 [**Source-Available License 1.0**](docs/license.zh-CN.md) 允许个人使用、研究使用和组织内部使用，包括不对外公开的修改。除许可证另有规定外，向组织外部分发 DocPin、销售副本，或以托管服务的形式向第三方提供 DocPin，均须另行取得著作权人的书面许可。
+[**DocPin Source-Available License 1.1**](docs/license.zh-CN.md) 允许个人使用、研究使用和组织内部使用（包括企业内部业务），也允许为这些用途私下修改 DocPin。未经修改的官方版本可以作为免费 Web 服务向外部用户开放。免费托管修改版或向组织外另行分发副本，须事先获得书面许可。禁止出售原版或修改版，也禁止向外部用户收取托管服务的使用费。
+
+欢迎通过 Issue 反馈问题，或从自己的 fork 提交拉取请求（PR）。贡献者保留对所提交代码和文档的著作权，并在 PR 表单中同意将其纳入 GitHub 官方发行版和插件市场发行版。是否合并到 `main` 由维护者决定。
 
 ### 第三方组件
 

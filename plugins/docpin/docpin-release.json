@@ -88,7 +88,7 @@
     "extensions/statement-content-retention.js": "f7b162fac85757812f34a69d285a86d38239becc15ea2f22262fabf61b212e5b",
     "extensions/visual-chart-calibration.js": "682333921138bf23699cd4ae2a48f0a6d9b54cf598857bc741c513453a2afb9b",
     "index.html": "ec6a8774d2a9dfe51757ae7ea4a6da5b7d4ba31d7dd0bdc47472812790ba8797",
-    "package.json": "34737f1e2cb45a15f123dcd71d368e148f4144175c996a7f9de02c31166c0969",
+    "package.json": "5227b11fdd05c53fc330813b0adbe34f81dd5bea221a76c1eaf9923bd9906038",
     "paper_agent/__init__.py": "8e34e971ecb63d02e923a3b9696577021b86a404fb90fb86a78cc779c5d3598f",
     "paper_agent/annotations.py": "7305bf156ad5a33b1378c73ced121b5915535ef5351fe118f4367151a6ce9a8e",
     "paper_agent/chunking.py": "c0a20fcef6dcdb6845b9afddd0fd7d955b2b90bdb3faa7418aa3b8a46854730a",
@@ -258,9 +258,9 @@
     "vendor/pdfjs/pdf.worker.min.mjs": "1baa1844c89c80a5b2797c916e75ab29254be46d8e9cb53cb6364d7aad84be36",
     "vendor/thinking-orbs/LICENSE": "915a283980628a0ca9e7b423ebafc6f3a0fa1e630ff17d34e59034808d92011c"
   },
-  "payload_sha256": "ad1a89a3f00a7122050de47f597d40ae229c7aa3278b43b8e84013b18bdfc316",
+  "payload_sha256": "0241ed8f5b822d7b9afb9765ab7aad6e7d6f288e4ea71d01c977937838e45eb7",
   "pi_version": "0.87.1",
   "product": "docpin",
   "schema": 1,
-  "version": "0.1.45"
+  "version": "0.1.46"
 }
