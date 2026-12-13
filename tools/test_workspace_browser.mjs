@@ -109,6 +109,13 @@ async function fixture({pairs, papers}) {
   await new Promise(requestAnimationFrame);
   expect(!final.dataset.kind && final.querySelector('button[data-citation-id]') && final.querySelector('.katex')
     && final.querySelectorAll('tbody tr').length===1 && !final.querySelector('.chat-waiting-companion'),'completed answer integrity');
+  for (const [status, kind] of [['failed','error'], ['cancelled','stopped']]) {
+    Object.assign(chatTurns.at(-1), {kind:'pending', pollSignature:'', text:'Working'});
+    renderChatTurns();
+    apiJson=async()=>({...state,status,cancelled:status==='cancelled'});
+    await poll();
+    expect(chatMessages.lastElementChild.dataset.kind===kind && !activeStatusRequestId,'incorrect terminal state');
+  }
   historySurface.hidden=false;
   documentSurface.hidden=true;
   historyLibraryMenu.hidden=false;
@@ -128,7 +135,8 @@ async function fixture({pairs, papers}) {
   const control=lookup(4);
   control.focus({preventScroll:true});
   const histTimes=[[],[]], mutations=[0,0], discarded=[0,0];
-  const observer=new MutationObserver(()=>{});
+  const delivered=[];
+  const observer=new MutationObserver(records=>delivered.push(...records));
   observer.observe(historyLibraryList,{subtree:true,childList:true,attributes:true,characterData:true});
   for(let i=0;i<16;i++){
     const change=i%2;
@@ -138,7 +146,7 @@ async function fixture({pairs, papers}) {
     await refreshHistoryState();
     void historyLibraryList.offsetHeight;
     histTimes[change].push(performance.now()-t);
-    const records=observer.takeRecords();
+    const records=[...delivered.splice(0),...observer.takeRecords()];
     const touched=new Set(records.map(r=>r.target.closest?.('.history-paper-row')).filter(Boolean));
     const removed=before.filter(r=>!r.isConnected).length;
     discarded[change]=Math.max(discarded[change],removed);
@@ -171,6 +179,21 @@ async function fixture({pairs, papers}) {
   historyLibrarySearch.value='';
   renderHistoryLibrary();
   expect(rows().length===papers,'clear search');
+  historyState.library[4].source_fingerprint='same';
+  historyState.library[5].source_fingerprint='same';
+  historyState.library[4].reader_available=false;
+  renderHistoryLibrary();
+  expect(rows().length===papers-1 && !lookup(4) && lookup(5)?.previousElementSibling.textContent.includes('2 imports merged'),
+    'duplicate representative');
+  historyState.library[4].reader_available=true;
+  historyState.library[5].archived=true;
+  renderHistoryLibrary();
+  expect(lookup(4)?.disabled===false && !lookup(5),'old representative action still present');
+  const first=historyState.library[0];
+  first.title='000 <span>example</span>';
+  renderHistoryLibrary();
+  expect(rows()[0].querySelector('.history-paper-title').textContent===first.title
+    && !rows()[0].querySelector('.history-paper-title span'),'ordering or unescaped title');
   return {rerenders,jumps,repeated,stable,chatMs:median(times),discarded,mutations,held,
     idleMs:median(histTimes[0]),updateMs:median(histTimes[1])};
 }
