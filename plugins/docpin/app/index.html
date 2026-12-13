@@ -8702,6 +8702,7 @@
     const historyBatchPendingSubmissionActions = new Map();
     let historyLibraryManaging = false;
     let historyLibraryGroupMap = new Map();
+    const libraryKnowledgeByNodes = new WeakMap();
     const historyGraphView = {
       nodes: [],
       edges: [],
@@ -9801,14 +9802,16 @@
       return true;
     }
 
+    function activityStepStatuses(visibleEvents, isActive) {
+      return visibleEvents.map(event => event.display_status === "recorded"
+        || (!isActive && event.status === "active") ? "recorded" : event.status);
+    }
+
     function renderActivityEvents(parent, events, open, active, view = {}) {
       const details = document.createElement("details");
       details.className = "chat-activity";
       details.dataset.testid = "chat-activity";
       details.open = Boolean(open);
-      const list = document.createElement("div");
-      list.className = "chat-activity-list";
-      list.setAttribute("role", "list");
       const visibleEvents = activityEventsForDisplay(events);
       const isActive = Boolean(active);
       const citations = !isActive && view.completed && view.trace?.mode === "evidence"
@@ -9824,10 +9827,27 @@
       titleLabel.textContent = "Activity";
       const meta = document.createElement("span");
       meta.className = "chat-activity-meta";
-      const stepStatuses = visibleEvents.map((event) => event.display_status === "recorded"
-        || !isActive && event.status === "active" ? "recorded" : event.status);
+      const stepStatuses = activityStepStatuses(visibleEvents, isActive);
       const completed = stepStatuses.filter((status) => status === "complete").length;
       const hasIssue = stepStatuses.some((status) => status === "warning" || status === "error");
+      const completedSummary = completed === 1 ? "1 step completed" : `${completed} steps completed`;
+      if (isActive) {
+        meta.classList.add("chat-activity-wheel");
+        meta.setAttribute("aria-hidden", "true");
+        meta.append(createActivityGalaxy());
+        summary.setAttribute("aria-label", "Activity, working");
+      } else {
+        meta.textContent = hasIssue || stepStatuses.includes("recorded") ? `${visibleEvents.length} steps recorded` : completedSummary;
+      }
+      summary.append(titleLabel, meta);
+      details.append(summary, buildActivityList(events, visibleEvents, stepStatuses, isActive, citations, view));
+      parent.append(details);
+    }
+
+    function buildActivityList(events, visibleEvents, stepStatuses, isActive, citations, view) {
+      const list = document.createElement("div");
+      list.className = "chat-activity-list";
+      list.setAttribute("role", "list");
       let currentStepIndex = -1;
       if (isActive) {
         const live = events?.findLast(event => event?.kind === "research_live" && event.status === "active" && event.display_status !== "recorded");
@@ -9839,16 +9859,6 @@
             || (event.progress_sequence || 0) >= (visibleEvents[currentStepIndex].progress_sequence || 0))) currentStepIndex = index;
         });
       }
-      const completedSummary = completed === 1 ? "1 step completed" : `${completed} steps completed`;
-      if (isActive) {
-        meta.classList.add("chat-activity-wheel");
-        meta.setAttribute("aria-hidden", "true");
-        meta.append(createActivityGalaxy());
-        summary.setAttribute("aria-label", "Activity, working");
-      } else {
-        meta.textContent = hasIssue || stepStatuses.includes("recorded") ? `${visibleEvents.length} steps recorded` : completedSummary;
-      }
-      summary.append(titleLabel, meta);
       visibleEvents.forEach((event, index) => {
         const step = document.createElement("div");
         step.className = "chat-activity-step";
@@ -9907,8 +9917,7 @@
         step.append(status, body);
         list.append(step);
       });
-      details.append(summary, list);
-      parent.append(details);
+      return list;
     }
 
     function shouldShowWaitingCompanion(turn, now = Date.now()) {
@@ -10066,17 +10075,21 @@
       parent.append(note);
     }
 
+    function updateCompanionCopy(note, turn, now) {
+      const focus = waitingCompanionFocus(turn, now);
+      const title = note.querySelector(".chat-waiting-copy strong");
+      const detail = note.querySelector(".chat-waiting-copy span");
+      const elapsed = note.querySelector(".chat-waiting-elapsed");
+      if (title && title.textContent !== focus.title) title.textContent = focus.title;
+      if (detail && detail.textContent !== focus.detail) detail.textContent = focus.detail;
+      if (elapsed && elapsed.textContent !== focus.elapsed) elapsed.textContent = focus.elapsed;
+    }
+
     function refreshWaitingCompanions(now = Date.now()) {
       document.querySelectorAll(".chat-waiting-companion[data-turn-id]").forEach((note) => {
         const turn = chatTurns.find((item) => item.id === note.dataset.turnId);
         if (!turn || !shouldShowWaitingCompanion(turn, now)) return;
-        const focus = waitingCompanionFocus(turn, now);
-        const title = note.querySelector(".chat-waiting-copy strong");
-        const detail = note.querySelector(".chat-waiting-copy span");
-        const elapsed = note.querySelector(".chat-waiting-elapsed");
-        if (title) title.textContent = focus.title;
-        if (detail) detail.textContent = focus.detail;
-        if (elapsed) elapsed.textContent = focus.elapsed;
+        updateCompanionCopy(note, turn, now);
       });
       if (chatMode === "history" && !historyLoading && now >= historyRefreshDueAt) {
         historyRefreshDueAt = Number.POSITIVE_INFINITY;
@@ -10774,8 +10787,13 @@
       if (latest && !latest.kind) void loadResearchSuggestions(latest.id);
     }
 
+    function hasAnswerBody(value) {
+      // Match the host's whitespace, BOM and zero-width space checks without changing citation offsets.
+      return typeof value === "string" && /[^\s\u001c-\u001f\u0085\u200b]/u.test(value);
+    }
+
     function archivedAnswerTurn(state, number) {
-      if (!state?.assistant_message) return null;
+      if (!hasAnswerBody(state?.assistant_message)) return null;
       return {
         id: `answer-version-${state.request_id}`, requestId: state.request_id,
         role: "assistant", kind: "", text: state.assistant_message, question: state.user_message,
@@ -11382,27 +11400,41 @@
       return id;
     }
 
-    function updateChatTurn(turnId, updates) {
-      const preserveScroll = updates.activityEvents && !updates.kind
-        && chatTurns.some((turn) => turn.id === turnId && turn.kind === "pending")
-        && chatMessages.scrollHeight - chatMessages.scrollTop - chatMessages.clientHeight > 48;
-      const scrollTop = chatMessages.scrollTop;
-      chatTurns = chatTurns.map((turn) => (turn.id === turnId ? { ...turn, ...updates } : turn));
-      renderChatTurns();
-      if (preserveScroll) chatMessages.scrollTop = scrollTop;
+    // Pending polls have no answer or citation authority. Keep the disclosure, focus,
+    // previous answer and all other turns mounted until a structural transition.
+    function refreshPendingActivity(turn) {
+      const item = chatMessages.lastElementChild;
+      if (item?.dataset.turnId !== turn.id || item.dataset.kind !== "pending") return false;
+      const details = item.querySelector(".chat-bubble > .chat-activity[data-status='active']");
+      const oldList = details?.querySelector(".chat-activity-list");
+      if (!oldList) return false;
+      const events = turn.activityEvents;
+      const visible = activityEventsForDisplay(events);
+      const list = buildActivityList(events, visible, activityStepStatuses(visible, true), true, [], {});
+      const note = item.querySelector(".chat-waiting-companion");
+      if (!turn.waitingCompanionVisible) note?.remove();
+      else if (note) updateCompanionCopy(note, turn, Date.now());
+      else {
+        const fragment = document.createDocumentFragment();
+        renderWaitingCompanion(fragment, turn);
+        details.before(fragment);
+      }
+      oldList.querySelectorAll("[data-activity-motion]").forEach(node => activityMotionObserver?.unobserve(node));
+      oldList.replaceWith(list);
+      list.querySelectorAll("[data-activity-motion]").forEach(node => activityMotionObserver?.observe(node));
+      return true;
     }
 
-    async function revealChatActivityEvents(turnId, requestId, nextEvents) {
-      // Apply one current snapshot, never replay obsolete intermediate states with delays.
-      await Promise.resolve();
-      const boundedEvents = Array.isArray(nextEvents) ? nextEvents : [];
-      if (requestId !== activeStatusRequestId) return null;
-      const turn = chatTurns.find((item) => item.id === turnId && item.requestId === requestId);
-      if (!turn) return null;
-      if (JSON.stringify(turn.activityEvents) !== JSON.stringify(boundedEvents)) {
-        updateChatTurn(turnId, { activityEvents: [...boundedEvents] });
-      }
-      return boundedEvents;
+    function updateChatTurn(turnId, updates, pendingPoll = false) {
+      const latest = chatTurns.at(-1);
+      const incremental = pendingPoll && latest?.id === turnId && latest.role === "assistant"
+        && latest.kind === "pending" && updates.kind === "pending" && latest.requestId === updates.requestId;
+      const top = chatMessages.scrollTop;
+      const follow = incremental && !chatRevisionDraft
+        && chatMessages.scrollHeight - top - chatMessages.clientHeight <= 48;
+      chatTurns = chatTurns.map(turn => turn.id === turnId ? { ...turn, ...updates } : turn);
+      if (!incremental || !refreshPendingActivity(chatTurns.at(-1))) renderChatTurns();
+      if (incremental) chatMessages.scrollTop = follow ? chatMessages.scrollHeight : top;
     }
 
     function syncChatComposerState() {
@@ -15065,46 +15097,79 @@
       const activeLibrary = library.filter((source) => source.archived !== true);
       const query = historyLibrarySearch.value.trim().toLocaleLowerCase();
       const availableLibrary = historyLibraryManaging ? library : activeLibrary;
-      const knowledgeSourceIds = new Set(historyGraphView.nodes.flatMap(historyKnowledgeSourceIds));
+      // A graph rebuild replaces the nodes array. Its camera/layout ticks never change source membership.
+      const {nodes} = historyGraphView;
+      if (!libraryKnowledgeByNodes.has(nodes)) {
+        libraryKnowledgeByNodes.set(nodes, new Set(nodes.flatMap(historyKnowledgeSourceIds)));
+      }
+      const knowledgeSourceIds = libraryKnowledgeByNodes.get(nodes);
       const visibleLibrary = availableLibrary.filter((source) => {
+        if (!query) return true;
         const searchable = [historySourceTitle(source), source.source_type, source.page_count]
           .filter((value) => value !== null && value !== undefined)
           .join(" ")
           .toLocaleLowerCase();
         return !query || searchable.includes(query);
       });
-      historyLibraryCount.textContent = String(activeLibrary.length);
-      historyLibraryList.replaceChildren();
+      if (historyLibraryCount.textContent !== String(activeLibrary.length)) {
+        historyLibraryCount.textContent = String(activeLibrary.length);
+      }
       if (!visibleLibrary.length) {
-        const empty = document.createElement("div");
-        empty.className = "history-empty";
-        empty.textContent = query
+        const message = query
           ? "No matching papers"
           : historyLibraryManaging && library.length
             ? "No sources to manage"
             : "No registered papers yet";
-        historyLibraryList.append(empty);
+        if (historyLibraryList.querySelector(".history-empty")?.textContent !== message) {
+          const empty = document.createElement("div");
+          empty.className = "history-empty";
+          empty.textContent = message;
+          historyLibraryList.replaceChildren(empty);
+        }
         return;
       }
+      const visibleKeys = new Set(visibleLibrary.map(source => source.group_key));
+      const rows = new Map();
+      for (const row of Array.from(historyLibraryList.children)) {
+        const key = row.firstElementChild?.dataset.focusHistoryGroupKey;
+        if (visibleKeys.has(key)) rows.set(key, row);
+        else row.remove();
+      }
+      let position = historyLibraryList.firstElementChild;
       visibleLibrary.forEach((source) => {
-        const row = document.createElement("div");
-        row.className = "history-paper-row";
-        row.classList.toggle("is-archived", source.archived === true);
-        const copy = document.createElement("button");
-        copy.type = "button";
-        copy.className = "history-paper-copy";
-        copy.dataset.focusHistoryGroupKey = source.group_key;
+        let row = rows.get(source.group_key);
+        if (!row) {
+          row = document.createElement("div");
+          row.className = "history-paper-row";
+          const copy = document.createElement("button");
+          copy.type = "button";
+          copy.className = "history-paper-copy";
+          copy.dataset.focusHistoryGroupKey = source.group_key;
+          const title = document.createElement("span");
+          title.className = "history-paper-title";
+          const meta = document.createElement("span");
+          meta.className = "history-paper-meta";
+          copy.append(title, meta);
+          row.append(copy);
+        }
+        if (row !== position) historyLibraryList.insertBefore(row, position);
+        position = row.nextElementSibling;
+        const copy = row.firstElementChild;
+        const title = copy.firstElementChild;
+        const meta = copy.lastElementChild;
         const hasKnowledge = source.source_ids.some((sourceId) => knowledgeSourceIds.has(sourceId));
-        copy.disabled = source.archived === true || !hasKnowledge;
+        const disabled = source.archived === true || !hasKnowledge;
+        if (copy.disabled !== disabled) copy.disabled = disabled;
         const isFocused = source.group_key === historyGraphView.focusGroupKey;
-        copy.setAttribute("aria-pressed", String(isFocused));
-        copy.setAttribute("aria-label", `Focus ${historySourceTitle(source)} in knowledge graph`);
+        if (copy.getAttribute("aria-pressed") !== String(isFocused)) copy.setAttribute("aria-pressed", String(isFocused));
         row.classList.toggle("is-focused", isFocused);
-        const title = document.createElement("span");
-        title.className = "history-paper-title";
-        title.textContent = historySourceTitle(source);
-        const meta = document.createElement("span");
-        meta.className = "history-paper-meta";
+        row.classList.toggle("is-archived", source.archived === true);
+        const sourceTitle = historySourceTitle(source);
+        const renamed = title.textContent !== sourceTitle;
+        if (renamed) {
+          title.textContent = sourceTitle;
+          copy.setAttribute("aria-label", `Focus ${sourceTitle} in knowledge graph`);
+        }
         const importLabel = source.import_count > 1 ? ` · ${source.import_count} imports merged` : "";
         const lifecycleLabel = ({
           updating: "Updating knowledge · ",
@@ -15114,12 +15179,16 @@
           queued: "Knowledge queued · ",
           preparing: "Preparing source · "
         })[source.history_status] || "";
-        meta.textContent = source.archived === true
+        const description = source.archived === true
           ? `Archived${importLabel}`
           : source.reader_available !== true
             ? `Source unavailable${importLabel}`
             : `${lifecycleLabel}${String(source.source_type || "paper").toUpperCase()} · ${source.page_count || "?"} pages${importLabel}`;
-        copy.append(title, meta);
+        if (meta.textContent !== description) meta.textContent = description;
+        const previous = row.children[1];
+        if (previous && !renamed && (historyLibraryManaging
+          ? previous.dataset.archiveGroupKey === source.group_key && previous.dataset.archived === String(source.archived === true)
+          : previous.dataset.openHistorySourceId === source.source_id && previous.disabled === (source.reader_available !== true))) return;
         const action = document.createElement("button");
         action.type = "button";
         action.className = historyLibraryManaging
@@ -15137,8 +15206,8 @@
           action.dataset.tooltip = action.disabled ? "Source file unavailable" : "Open in reader";
           action.textContent = "→";
         }
-        row.append(copy, action);
-        historyLibraryList.append(row);
+        if (previous) previous.replaceWith(action);
+        else row.append(action);
       });
     }
 
@@ -19690,7 +19759,14 @@
         return { terminal: true, kind: "stopped", text: "Response stopped.", contextCards: state.context_cards || [], activityEvents: state.activity_events || [], evidenceTrace: null, status: "Response stopped.", statusKind: "" };
       }
       if (state.status === "complete") {
-        const text = state.assistant_message || "Completed";
+        const text = state.assistant_message;
+        if (!hasAnswerBody(text)) {
+          return {
+            terminal: true, kind: "error", text: "No answer text was received. Please retry.",
+            contextCards: state.context_cards || [], activityEvents: [], evidenceTrace: null,
+            status: "Response incomplete", statusKind: "warning"
+          };
+        }
         const activityEvents = Array.isArray(state.activity_events) ? [...state.activity_events] : [];
         const knowledgeFailureCode = typeof state.evidence_trace?.knowledge_failure_code === "string"
           ? state.evidence_trace.knowledge_failure_code
@@ -19826,12 +19902,15 @@
         }
         if (requestId === terminalStatusRequestId && requestId !== activeStatusRequestId) return null;
         if (!chatTurns.some(turn => turn.id === assistantTurnId && turn.requestId === requestId)) return null;
+        if (requestId !== activeStatusRequestId) return null;
+        let routeChanged = false;
         for (const turn of chatTurns) if (turn.requestId === requestId) {
+          if (turn.deliveryMode !== state.delivery_mode || turn.chatMode !== state.chat_mode) routeChanged = true;
           turn.deliveryMode = state.delivery_mode;
           turn.chatMode = state.chat_mode;
         }
         const view = chatViewForState(state);
-        if (view.terminal && state.chat_mode === "quick") {
+        if (view.terminal && !view.kind && state.chat_mode === "quick") {
           updateChatTurn(assistantTurnId, {
             text: view.text, kind: view.kind, waitingCompanionVisible: false,
             completedAt: state.completed_at || state.updated_at || "",
@@ -19851,8 +19930,8 @@
             view.statusKind = "warning";
           }
         }
-        const activityEvents = await revealChatActivityEvents(assistantTurnId, requestId, view.activityEvents);
-        if (activityEvents === null) return null;
+        if (requestId !== activeStatusRequestId) return null;
+        const activityEvents = Array.isArray(view.activityEvents) ? view.activityEvents : [];
         const currentTurn = chatTurns.find((turn) => turn.id === assistantTurnId && turn.requestId === requestId);
         if (!currentTurn) return null;
         const waitingCompanionVisible = shouldShowWaitingCompanion({ ...currentTurn, kind: view.kind });
@@ -19865,7 +19944,7 @@
           waitingCompanionVisible,
           view.terminal ? (state.completed_at || state.updated_at || "") : ""
         ]);
-        if (currentTurn.pollSignature !== pollSignature) {
+        if (routeChanged || currentTurn.pollSignature !== pollSignature) {
           updateChatTurn(assistantTurnId, {
             text: view.text,
             kind: view.kind,
@@ -19878,7 +19957,7 @@
             waitingCompanionVisible,
             completedAt: view.terminal ? (state.completed_at || state.updated_at || currentTurn.createdAt) : "",
             pollSignature
-          });
+          }, !routeChanged);
         }
         if (requestId === activeStatusRequestId) {
           setStatus(view.status, view.statusKind);
@@ -19967,12 +20046,13 @@
         createdAt: state.created_at || latest.created_at
       });
       const view = chatViewForState(state);
+      const priorAnswerCount = Math.max(0, (latest.answer_count || 0) - (view.terminal && !view.kind ? 1 : 0));
       const assistantTurnId = appendChatTurn("assistant", view.text, view.kind, {
         requestId: state.request_id,
         deliveryMode: state.delivery_mode,
         revision: state.revision,
-        previousAnswer: archivedAnswerTurn(latest.previous_answer, (latest.answer_count || 0) - (state.status === "complete" ? 1 : 0)),
-        priorAnswerCount: Math.max(0, (latest.answer_count || 0) - (state.status === "complete" ? 1 : 0)),
+        previousAnswer: archivedAnswerTurn(latest.previous_answer, priorAnswerCount),
+        priorAnswerCount,
         chatMode: state.chat_mode,
         activityEvents: view.activityEvents,
         evidenceTrace: view.evidenceTrace,

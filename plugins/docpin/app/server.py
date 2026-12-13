@@ -46,7 +46,7 @@ from urllib.parse import parse_qs, quote, unquote, urlencode, urljoin, urlparse,
 
 from paper_agent import prepare_source, status_for_source, validate_source_id
 from scripts.additional_context import normalize_additional_context
-from scripts.answer_layout import FIELDS as PRESENTATION_FIELDS, normalized_presentation_fields
+from scripts.answer_layout import FIELDS as PRESENTATION_FIELDS, has_answer_body, normalized_presentation_fields
 from scripts.research_suggestions import (SUGGESTION_SECONDS, SUGGESTION_RETRY_SECONDS,
     SUGGESTION_FAILURE_CODES, suggestion_status,
     suggestion_context, normalize_suggestions, normalize_research_followup)
@@ -1293,7 +1293,7 @@ def chat_answer_count(config: AppConfig, record: JsonObject) -> int:
         if request_id in seen:
             raise AppError(HTTPStatus.CONFLICT, "Answer version chain is invalid.")
         seen.add(request_id)
-        count += int(record.get("status") == "processed")
+        count += int(has_stored_answer(record))
         revision = record.get("revision") or {}
         cached = revision.get("previous_answer_count")
         if isinstance(cached, int) and not isinstance(cached, bool) and cached >= 0:
@@ -6946,7 +6946,7 @@ def history_relation_patch_present(raw: JsonObject, patch: JsonObject) -> bool:
 
 
 def history_answer_has_reviewed_support(trace: object, answer: str) -> bool:
-    if not isinstance(trace, dict):
+    if not isinstance(trace, dict) or not has_answer_body(answer):
         return False
     if trace.get("sufficiency") == "sufficient":
         return True
@@ -7187,7 +7187,7 @@ def dispatch_research_context_outbox_locked(config: AppConfig, request_id: str) 
     task = text_field(payload, "task") if isinstance(payload, dict) else ""
     chat_mode = explicit_chat_mode(payload) if isinstance(payload, dict) else ""
     if (
-        record.get("status") != "processed"
+        not has_stored_answer(record)
         or bool(record.get("replaced_by"))
         or not isinstance(scope_id, str)
         or RESEARCH_SCOPE_ID_RE.fullmatch(scope_id) is None
@@ -10006,26 +10006,48 @@ def initial_chat_state(config: AppConfig, payload: JsonObject, delivery_mode: st
     }
 
 
+def stored_answer_body(record: JsonObject) -> str:
+    """Only a processed record's own terminal copies can supply its answer."""
+    if record.get("status") != "processed" or record.get("cancelled"):
+        return ""
+    chat = record.get("chat")
+    body = text_field(chat, "assistant_message") if isinstance(chat, dict) else ""
+    if not has_answer_body(body):
+        body = text_field(record, "result_message")
+    return body if has_answer_body(body) else ""
+
+
+def has_stored_answer(record: JsonObject) -> bool:
+    return bool(stored_answer_body(record))
+
+
 def chat_state_response(record: JsonObject) -> JsonObject:
     request_id = record.get("request_id")
     if not isinstance(request_id, str):
         raise AppError(HTTPStatus.BAD_REQUEST, "request archive is invalid")
     payload = record.get("payload") if isinstance(record.get("payload"), dict) else {}
     chat = record.get("chat") if isinstance(record.get("chat"), dict) else {}
-    result_message = record.get("result_message") if isinstance(record.get("result_message"), str) else ""
+    result_message = text_field(record, "result_message")
+    chat_mode = explicit_chat_mode(payload)
     status = chat.get("status") if isinstance(chat.get("status"), str) else record.get("status")
     if not isinstance(status, str):
         status = "queued"
     delivery_mode = chat.get("delivery_mode") if chat.get("delivery_mode") in {"queue", "thread"} else "queue"
-    assistant_message = chat.get("assistant_message") if isinstance(chat.get("assistant_message"), str) else result_message
-    assistant_message = scrub_sensitive_text(assistant_message)
+    assistant_message = text_field(chat, "assistant_message")
     failure_text = chat.get("failure_text") if isinstance(chat.get("failure_text"), str) else None
     if failure_text is not None:
         failure_text = scrub_sensitive_text(failure_text)
     record_status = record.get("status")
-    if delivery_mode == "queue" and record_status == "processed":
+    if record_status == "processed":
         status = "complete"
-        assistant_message = assistant_message or scrub_sensitive_text(result_message)
+        assistant_message = stored_answer_body(record)
+    assistant_message = scrub_sensitive_text(assistant_message)
+    # Mode-less queue clients also use processed/null as a work-only acknowledgment.
+    # Project damaged chat archives without rewriting their original bytes or receipts.
+    if status == "complete" and chat_mode and not has_answer_body(assistant_message):
+        status = "failed"
+        failure_text = "No answer text was saved. Please retry."
+        chat = {**chat, "viewer_intent": None, "evidence_trace": None, "activity_events": []}
     if delivery_mode == "queue" and record_status == "failed":
         status = "failed"
         assistant_message = ""
@@ -10039,7 +10061,6 @@ def chat_state_response(record: JsonObject) -> JsonObject:
     user_message = scrub_sensitive_text(user_message)
     context_cards = bounded_context_cards(chat.get("context_cards"), payload)
     activity_events = normalized_activity_events(chat.get("activity_events"))
-    chat_mode = explicit_chat_mode(payload)
     viewer_intent: JsonObject | None = None
     if chat_mode == "quick":
         try:
@@ -10098,7 +10119,7 @@ def chat_state_response(record: JsonObject) -> JsonObject:
             trace=evidence_trace, answer=assistant_message, epoch=text_field(record, "activity_epoch")),
         "evidence_trace": evidence_trace,
         "viewer_intent": viewer_intent,
-        "viewer_actions_allowed": record.get("viewer_actions_allowed") is not False and not record.get("replaced_by") and not record.get("cancelled"),
+        "viewer_actions_allowed": status != "failed" and record.get("viewer_actions_allowed") is not False and not record.get("replaced_by") and not record.get("cancelled"),
         "revision": record.get("revision"),
         "replaced_by": record.get("replaced_by"),
         "cancelled": record.get("cancelled") is True,
@@ -10421,12 +10442,11 @@ def request_claim_record_response(record: JsonObject, config: AppConfig) -> Json
                 previous = read_json_file(request_archive_path_for_id(config, previous_id))
             except (AppError, OSError, UnicodeError, ValueError):
                 previous = None
-            previous_chat = previous.get("chat") if isinstance(previous, dict) and isinstance(previous.get("chat"), dict) else {}
             previous_payload = previous.get("payload") if isinstance(previous, dict) and isinstance(previous.get("payload"), dict) else {}
             output["revision_context"] = {
                 "action": revision.get("action"),
                 "previous_question": scrub_sensitive_text(text_field(previous_payload or {}, "task"))[:4000],
-                "previous_answer": scrub_sensitive_text(text_field(previous_chat or {}, "assistant_message"))[:16000],
+                "previous_answer": scrub_sensitive_text(stored_answer_body(previous or {}))[:16000],
                 "viewer_actions_allowed": record.get("viewer_actions_allowed") is not False,
             }
         navigation_sources = revision_external_navigation_sources(record, config)
@@ -11142,6 +11162,10 @@ def update_latest_request_if_current(config: AppConfig, request_id: str, record:
 def current_suggestion_record(config: AppConfig, request_id: str = "") -> tuple | None:
     record = chat_head_record(config)
     if record is None or request_id and record.get("request_id") != request_id or foreground_request_pending(config):
+        return None
+    # Suggestions bind the original chat text, never a display fallback from another field.
+    chat = record.get("chat")
+    if not isinstance(chat, dict) or not has_answer_body(chat.get("assistant_message")):
         return None
     context = suggestion_context(record)
     if context is None:
@@ -12936,7 +12960,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
             if record is None:
                 raise AppError(HTTPStatus.NOT_FOUND, "Answer version is unavailable.")
             revision = record.get("revision") or {}
-            if (revision.get("root_id") or request_id) != root_id or record.get("status") != "processed":
+            if (revision.get("root_id") or request_id) != root_id or not has_stored_answer(record):
                 raise AppError(HTTPStatus.CONFLICT, "This is not an accepted version of this question.")
             chat = chat_state_response(record)
             chat.pop("viewer_intent", None)
@@ -14060,7 +14084,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 or payload.get("source_type") != "pdf"
                 or not isinstance(evidence_trace, dict)
                 or evidence_trace.get("sufficiency") != "sufficient"
-                or not isinstance(message, str)
+                or not has_answer_body(message)
                 or hashlib.sha256(message.encode("utf-8")).hexdigest() != answer_receipt
             ):
                 raise AppError(HTTPStatus.CONFLICT, "history contribution does not match an accepted Evidence answer")
@@ -16282,7 +16306,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
     def viewer_action_record(self, request_id: str) -> JsonObject:
         record = read_json_file(request_archive_path_for_id(self.config, request_id))
         head = chat_head_record(self.config)
-        if (record is None or record.get("status") != "processed" or record.get("replaced_by")
+        if (record is None or not has_stored_answer(record) or record.get("replaced_by")
                 or record.get("cancelled") or record.get("viewer_actions_allowed") is False
                 or not head or head.get("request_id") != request_id
                 or explicit_chat_mode(record.get("payload") or {}) != "quick"
@@ -16368,7 +16392,9 @@ class ViewerHandler(BaseHTTPRequestHandler):
             head = chat_head_record(self.config)
             if record.get("replaced_by") or not head or head.get("request_id") != request_id:
                 raise AppError(HTTPStatus.CONFLICT, "Only the latest question can be retried.")
-            if record.get("status") not in {"failed", "superseded"}:
+            missing_body = (record.get("status") == "processed" and not has_stored_answer(record)
+                            and explicit_chat_mode(record.get("payload") or {}))
+            if record.get("status") not in {"failed", "superseded"} and not missing_body:
                 raise AppError(HTTPStatus.CONFLICT, "only a failed request can be retried")
             archived_payload = record.get("payload")
             if not isinstance(archived_payload, dict):
@@ -16413,7 +16439,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 "root_id": prior_revision.get("root_id") or revision_parent["request_id"],
                 "action": revision_action,
                 "operation_id": operation_id,
-                "previous_answer_id": revision_parent["request_id"] if revision_parent.get("status") == "processed" else prior_revision.get("previous_answer_id", ""),
+                "previous_answer_id": revision_parent["request_id"] if has_stored_answer(revision_parent) else prior_revision.get("previous_answer_id", ""),
                 "previous_answer_count": chat_answer_count(self.config, revision_parent),
             }
             if revision_parent.get("agent_settings_snapshot") is not None:
@@ -16827,6 +16853,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
                     saved_trace = saved_trace if isinstance(saved_trace, dict) else {}
                     incoming = raw_evidence_trace if isinstance(raw_evidence_trace, dict) else {}
                     mode = explicit_chat_mode(current_record.get("payload") or {})
+                    if mode and result_status == "processed" and not has_answer_body(safe_message):
+                        raise AppError(HTTPStatus.CONFLICT, "Stored answer body is unavailable.")
                     if mode == "evidence" and (PRESENTATION_FIELDS.intersection(saved_trace) or PRESENTATION_FIELDS.intersection(incoming)):
                         if normalized_presentation_fields(saved_trace, safe_message) != normalized_presentation_fields(incoming, safe_message):
                             raise AppError(HTTPStatus.CONFLICT, "Terminal answer presentation differs from the stored result")
@@ -16872,6 +16900,9 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 raise AppError(HTTPStatus.BAD_REQUEST, "viewer intent requires Quick mode")
             if current_claim and retained_claim_ids and grounded_mode:
                 raise AppError(HTTPStatus.CONFLICT, "a retained terminal result is pending delivery")
+            # A broken delivery must not occupy the claim before the intact outbox can replay.
+            if chat_mode and result_status == "processed" and not has_answer_body(safe_message):
+                raise AppError(HTTPStatus.BAD_REQUEST, "A completed chat answer requires nonempty text.")
             if evidence_mode:
                 evidence_trace = normalized_evidence_trace(
                     raw_evidence_trace, answer=safe_message if result_status == "processed" else None,

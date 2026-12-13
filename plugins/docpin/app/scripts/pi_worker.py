@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 from additional_context import context_references, normalize_additional_context
+from answer_layout import has_answer_body
 from research_suggestions import normalize_research_followup
 from research_continuation import normalize_continuation
 
@@ -597,7 +598,8 @@ def read_terminal_outbox() -> dict[str, object] | None:
         or set(payload) - allowed
         or not all(isinstance(payload.get(key), str) and payload.get(key) for key in ("request_id", "claim_id", "status"))
         or payload.get("status") not in {"processed", "failed"}
-        or not isinstance(payload.get("message"), str)
+        or not (isinstance(payload.get("message"), str)
+                or payload["status"] == "processed" and "message" in payload and payload["message"] is None)
         or ("evidence_trace" in payload and not isinstance(payload.get("evidence_trace"), dict))
         or ("knowledge_patch" in payload and not isinstance(payload.get("knowledge_patch"), dict))
         or ("viewer_intent" in payload and not isinstance(payload.get("viewer_intent"), dict))
@@ -663,7 +665,8 @@ def terminal_receipt_outcome(payload: dict[str, object], receipt: object) -> str
     message = terminal_receipt_message(payload)
     if receipt.get("status") != payload["status"] or (
         payload["status"] == "processed" and (
-            chat.get("status") != "complete" or chat.get("assistant_message") != message
+            not has_answer_body(payload["message"]) or chat.get("status") != "complete"
+            or chat.get("assistant_message") != message
             or chat.get("failure_text") is not None
         )
         or payload["status"] == "failed" and (
@@ -738,6 +741,13 @@ def history_delivery_failure_payload(payload: dict[str, object], error: Exceptio
 
 
 def deliver_terminal_payload(base_url: str, payload: dict[str, object], token: str | None) -> str:
+    if payload["status"] == "processed" and not has_answer_body(payload.get("message")):
+        # No replayable text. Retain the original outbox until the same claim acknowledges
+        # failure. Never turn the error into answer text or carry over a review or action.
+        failure = {"request_id": payload["request_id"], "claim_id": payload["claim_id"],
+                   "status": "failed", "message": "No answer text was saved. Please retry."}
+        outcome = deliver_terminal_payload(base_url, failure, token)
+        return "missing_body" if outcome == "accepted" else outcome
     for attempt in range(RESULT_DELIVERY_ATTEMPTS):
         try:
             receipt = post_request_result(

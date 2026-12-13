@@ -1,0 +1,103 @@
+"""Exercise trust decisions offline. No GitHub credentials, Actions or network."""
+from copy import deepcopy
+from datetime import datetime, timezone, timedelta
+from io import BytesIO
+import json
+import unittest
+from unittest.mock import patch
+from zipfile import ZipFile
+
+import distribution_policy as p
+
+
+class DistributionChecks(unittest.TestCase):
+    def setUp(self):
+        self.now = datetime.now(timezone.utc)
+        self.repo = "unit/example"
+        self.commit, self.digest = "c" * 40, "b" * 64
+        self.run = dict(id=23, head_sha=self.commit, run_attempt=1, status="completed", event="push",
+                        head_branch="main", conclusion="success", path=p.WORKFLOW,
+                        created_at=self.now.isoformat(), repository={"full_name": self.repo},
+                        head_repository={"full_name": self.repo})
+        self.jobs, self.items, self.bytes = [], [], {}
+        for number, label in enumerate(p.RUNNERS):
+            tests = p.TESTS | {"Upload main receipt"}
+            if label == "ubuntu-latest":
+                tests.add("Workspace browser tests")
+            self.jobs.append(dict(name=f"verify ({label})", head_sha=self.commit, runner_id=100+number,
+                                  labels=[label], conclusion="success",
+                                  steps=[dict(name=t, conclusion="success") for t in tests]))
+            stream = BytesIO()
+            with ZipFile(stream, "w") as z:
+                z.writestr("verification.json", json.dumps(dict(sha256=self.digest, commit=self.commit,
+                    label=label, platform=p.RUNNERS[label], os=label, image="build", python="3.12.10", node="v24.1")))
+            blob = self.bytes[number] = stream.getvalue()
+            self.items.append(dict(id=number, name=p.receipt_name(label, 1, self.digest), expired=False,
+                size_in_bytes=len(blob), digest="sha256:"+p.sha(blob), workflow_run=self.run.copy()))
+
+    def eligible(self, **kwargs):
+        args = dict(run=self.run, jobs=self.jobs, artifacts=self.items, repo=self.repo, commit=self.commit,
+                    digest=self.digest, now=self.now, read=lambda repo, number: self.bytes[number])
+        return p.reusable(**{**args, **kwargs})
+
+    def test_only_same_main(self):
+        self.assertTrue(self.eligible())
+        for key, value in dict(event="pull_request", head_branch="fork", run_attempt=2, conclusion="failure",
+                              path="other", head_repository={"full_name":"other/repo"}).items():
+            with self.subTest(key=key):
+                self.assertFalse(self.eligible(run={**self.run, key:value}))
+        self.assertFalse(self.eligible(commit="d"*40))
+        self.assertFalse(self.eligible(digest="d"*64))
+        self.assertFalse(self.eligible(now=self.now+timedelta(days=2)))
+
+    def test_missing_ineligible_or_replaced_os(self):
+        for index in range(3):
+            with self.subTest(index=index):
+                jobs = deepcopy(self.jobs)
+                jobs[index]["conclusion"] = "skipped"
+                self.assertFalse(self.eligible(jobs=jobs))
+                jobs[index]["conclusion"] = "success"
+                jobs[index]["steps"][0]["conclusion"] = "cancelled"
+                self.assertFalse(self.eligible(jobs=jobs))
+                jobs.pop(index)
+                self.assertFalse(self.eligible(jobs=jobs))
+        self.assertFalse(self.eligible(artifacts=self.items[1:]))
+        self.assertFalse(self.eligible(artifacts=[self.items[0]]*3))
+        self.items[0]["expired"] = True
+        self.assertFalse(self.eligible())
+
+    def test_tamper(self):
+        self.bytes[1] = self.bytes[1].replace(b"3.12", b"3.11")
+        self.assertFalse(self.eligible())
+        self.bytes[1] = self.bytes[2]
+        self.items[1].update(digest=self.items[2]["digest"], size_in_bytes=len(self.bytes[1]))
+        self.assertFalse(self.eligible())
+
+    def test_gate_requires_os_success_and_never_accepts_pr_reuse(self):
+        env = dict(GITHUB_REPOSITORY=self.repo, GITHUB_SHA="merge", GITHUB_REF="refs/pull/1/merge",
+                   GITHUB_EVENT_NAME="pull_request", VERIFY_RESULT="success", PROOF_RESULT="skipped",
+                   GITHUB_RUN_ID="12", PR_HEAD=self.commit)
+        with patch.dict(p.os.environ, env, clear=True), patch.object(p.sys, 'argv', ['policy','gate']), \
+                patch.object(p, 'records', return_value=self.jobs):
+            p.main()
+            p.os.environ.update(VERIFY_RESULT="skipped", PROOF_RESULT="success", REUSE_RUN="23")
+            with self.assertRaises(SystemExit):
+                p.main()
+            p.os.environ.update(GITHUB_REF=f"refs/tags/v{p.VERSION}", GITHUB_EVENT_NAME="push")
+            p.main()
+            p.os.environ["REUSE_RUN"] = ""
+            with self.assertRaises(SystemExit):
+                p.main()
+
+    def test_workflow_keeps_required_steps(self):
+        workflow = (p.ROOT / p.WORKFLOW).read_text(encoding="utf8")
+        for item in p.TESTS | {"Workspace browser tests", "Upload main receipt"}:
+            self.assertEqual(workflow.count("- name: "+item+"\n"), 1)
+        self.assertIn("os: [ubuntu-latest, macos-latest, windows-latest]", workflow)
+        self.assertIn("cancel-in-progress: " + "$" + "{{ github.event_name == 'pull_request' }}", workflow)
+        self.assertIn("needs: [tag-proof, verify]", workflow)
+        self.assertNotIn("continue-on-error:", workflow)
+
+
+if __name__ == "__main__":
+    unittest.main()

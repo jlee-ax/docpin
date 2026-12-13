@@ -30,7 +30,7 @@ jobs:
           api="repos/$GH_REPO"
           run="$api/actions/runs/$RUN_ID"
           job_id=$(gh api "$run/attempts/$ATTEMPT/jobs?per_page=100" | jq -r '
-            [.jobs[] | select(.conclusion != "success")] as $unsuccessful
+            [.jobs[] | select(.name | startswith("verify (")) | select(.conclusion != "success")] as $unsuccessful
             | select(.total_count == (.jobs | length) and ($unsuccessful | length) == 1)
             | $unsuccessful[0]
             | select(.name == "verify (macos-latest)" and .conclusion == "cancelled"
