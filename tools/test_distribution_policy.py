@@ -89,6 +89,23 @@ class DistributionChecks(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 p.main()
 
+    def test_invalid_distribution_blocks_receipt_creation_and_tag_reuse(self):
+        env = dict(GITHUB_REPOSITORY=self.repo, GITHUB_SHA=self.commit, GITHUB_EVENT_NAME="push")
+        for action, ref in (("resolve", f"refs/tags/v{p.VERSION}"), ("record", "refs/heads/main")):
+            with (
+                self.subTest(action=action),
+                patch.dict(p.os.environ, dict(env, GITHUB_REF=ref), clear=True),
+                patch.object(p.sys, "argv", ["policy", action]),
+                patch.object(p, "tree", return_value={}),
+                patch.object(p, "verify_distribution", side_effect=ValueError("bad release docs")),
+                patch.object(p, "trusted_main", return_value="23") as lookup,
+                patch.object(p, "output") as output,
+            ):
+                with self.assertRaisesRegex(ValueError, "bad release docs"):
+                    p.main()
+                lookup.assert_not_called()
+                output.assert_not_called()
+
     def test_workflow_keeps_required_steps(self):
         workflow = (p.ROOT / p.WORKFLOW).read_text(encoding="utf8")
         for item in p.TESTS | {"Workspace browser tests", "Upload main receipt"}:

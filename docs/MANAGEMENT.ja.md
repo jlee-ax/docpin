@@ -17,10 +17,10 @@ Codex に **DocPin manage** で必要な操作を依頼し、既存のインス�
 
 変更履歴と対応範囲を読み、必要に応じて Research Vault でバックアップします。エクスポートは非公開資料です。確認した新タグで GitHub マーケットプレイスの登録とプラグインを更新し、Codex が使う版を確認します。新プラグインに**既存アプリの更新**を依頼すればホーム・ポート・データを引き継ぎます。プラグインの更新だけでアプリは更新されません。返された版と状態を確認し、場所不明や使用中のエラーを避けるために別のインストールを作らないでください。
 
-以下は 0.1.43 を指定する例です。導入する版のタグは[インストールガイド](INSTALL.ja.md)で確認してください。
+[インストールガイド](INSTALL.ja.md)と同じタグでプラグインを登録し、Codex に既存アプリの更新を依頼してください。
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.43
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.47
 codex plugin add docpin@docpin
 ```
 

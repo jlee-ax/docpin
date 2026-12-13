@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+from io import BytesIO
 import json
 from pathlib import Path, PurePosixPath
 import re
@@ -86,6 +87,10 @@ def validate(files: dict[str, bytes], inventory: dict) -> None:
         raise ValueError("Branding differs from app")
     if files["LICENSE"] != (ROOT / "LICENSE").read_bytes():
         raise ValueError("Package and repository licenses differ")
+    title = files["LICENSE"].decode("utf-8").splitlines()[0]
+    if (not re.fullmatch(r"DocPin Source-Available License \d+\.\d+", title)
+            or manifest.get("license") != "LicenseRef-DocPin-Source-Available-" + title.split()[-1]):
+        raise ValueError("plugin.json license differs from LICENSE")
 
 
 def check_links() -> int:
@@ -107,6 +112,16 @@ def check_links() -> int:
     return count
 
 
+def write_archive(target: Path | BytesIO, files: dict[str, bytes]) -> None:
+    """Use the same reproducible bytes for source-only checks and release builds."""
+    with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_STORED) as archive:
+        for name, raw in sorted(files.items()):
+            entry = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
+            entry.create_system = 3
+            entry.external_attr = (stat.S_IFREG | 0o644) << 16
+            archive.writestr(entry, raw)
+
+
 def verify_archive(path: Path, expected: dict[str, bytes]) -> None:
     with zipfile.ZipFile(path) as archive:
         names = archive.namelist()
@@ -119,6 +134,24 @@ def verify_archive(path: Path, expected: dict[str, bytes]) -> None:
                 raise ValueError("Unexpected archive attributes")
             if archive.read(item) != expected[item.filename]:
                 raise ValueError("Archive differs from repository")
+
+
+def verify_distribution(files: dict[str, bytes], archive: Path | None = None) -> str:
+    # The standalone package builder does not ship the repository documentation.
+    from release_docs import check_release_docs
+
+    with BytesIO() as buffer:
+        write_archive(buffer, files)
+        digest = sha(buffer.getvalue())
+    if archive is not None:
+        verify_archive(archive, files)
+        if archive.name != f"docpin-{VERSION}.zip" or sha(archive.read_bytes()) != digest:
+            raise ValueError(f"{archive.name}: expected docpin-{VERSION}.zip with SHA-256 {digest}")
+        checksum = archive.with_suffix(".zip.sha256")
+        if not checksum.is_file() or checksum.read_bytes() != f"{digest}  {archive.name}\n".encode():
+            raise ValueError(f"{checksum.name}: missing or inconsistent with the release ZIP")
+    check_release_docs(ROOT, files, VERSION, digest)
+    return digest
 
 
 def main() -> None:
@@ -135,9 +168,9 @@ def main() -> None:
         "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"}, "category": "Productivity"}]}
     if catalog != expected:
         raise ValueError("Unexpected marketplace")
-    if args.archive:
-        verify_archive(args.archive, files)
+    digest = verify_distribution(files, args.archive)
     print(json.dumps({"passed": True, "version": VERSION, "plugin_files": len(files), "local_links": links,
+                      "sha256": digest, "release_docs": True,
                       "services_started": False, "models_called": False}))
 
 

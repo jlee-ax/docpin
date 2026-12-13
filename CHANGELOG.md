@@ -2,6 +2,12 @@
 
 <p align="center"><a href="README.md">DocPin</a> · <strong>English</strong> · <a href="CHANGELOG.ko.md" lang="ko">한국어</a> · <a href="CHANGELOG.zh-CN.md" lang="zh-CN">简体中文</a> · <a href="CHANGELOG.ja.md" lang="ja">日本語</a></p>
 
+## 0.1.47 - 2026-12-14
+
+- Activity updates keep previous answers on screen. The History library refreshes changed rows without moving focus or resetting the scroll position.
+- Quick, Evidence and History no longer mark empty replies as complete. After a restart, DocPin reuses an intact saved answer without another model call. If no text remains, the reply is marked incomplete and can be retried.
+- This release includes DocPin Source-Available License 1.1.
+
 ## 0.1.45 - 2026-12-11
 
 - For an explicitly brief conceptual overview with complete local source coverage,

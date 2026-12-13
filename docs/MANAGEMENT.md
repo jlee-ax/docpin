@@ -26,10 +26,10 @@ commands after a manager error.
 4. Confirm the returned app version/health. Do not create a second installation
    to bypass missing-location or busy errors.
 
-The following example pins 0.1.43. For the current installation tag, see the [installation guide](INSTALL.md).
+Register the plugin at the same tag as the [installation guide](INSTALL.md), then request the app update in Codex.
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.43
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.47
 codex plugin add docpin@docpin
 ```
 

@@ -1,13 +1,17 @@
 """Negative and reproducibility checks for the distribution boundary only."""
 import copy
+from io import BytesIO
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 
-from verify_release import ROOT, PLUGIN, VERSION, canonical, safe_name, sha, tree, validate, verify_archive
+from release_docs import LOCALES, check_release_docs
+from verify_release import (ROOT, PLUGIN, VERSION, canonical, safe_name, sha, tree,
+                            validate, verify_archive, verify_distribution, write_archive)
 
 
 class ReleaseChecks(unittest.TestCase):
@@ -65,6 +69,84 @@ assert (root / 'history.sqlite3').is_file()
         inventory = copy.deepcopy(self.inventory)
         inventory["files"]["plugin.json"] = sha(files["plugin.json"])
         self.assert_rejected(files, inventory)
+
+    def test_license_disagreement_even_with_matching_inventory(self):
+        manifest = json.loads(self.files["plugin.json"])
+        manifest["license"] = "LicenseRef-DocPin-Source-Available-0.0"
+        files = {**self.files, "plugin.json": canonical(manifest)}
+        inventory = copy.deepcopy(self.inventory)
+        inventory["files"]["plugin.json"] = sha(files["plugin.json"])
+        with self.assertRaisesRegex(ValueError, "plugin.json license"):
+            validate(files, inventory)
+
+    def test_checksum_binds_file_name_and_exact_zip_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / f"docpin-{VERSION}.zip"
+            write_archive(archive, self.files)
+            checksum = archive.with_suffix(".zip.sha256")
+            digest = sha(archive.read_bytes())
+            with self.assertRaisesRegex(ValueError, "zip.sha256"):
+                verify_distribution(self.files, archive)
+            for bad in (f"{digest}  other.zip\n", f"{'0' * 64}  {archive.name}\n"):
+                checksum.write_bytes(bad.encode())
+                with self.assertRaisesRegex(ValueError, "zip.sha256"):
+                    verify_distribution(self.files, archive)
+            checksum.write_bytes(f"{digest}  {archive.name}\n".encode())
+            self.assertEqual(verify_distribution(self.files, archive), digest)
+            # A ZIP comment or trailer can leave the hashes of every member unchanged.
+            with archive.open("ab") as stream:
+                stream.write(b"extra")
+            checksum.write_bytes(f"{sha(archive.read_bytes())}  {archive.name}\n".encode())
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                verify_distribution(self.files, archive)
+
+    def test_release_guides_reject_stale_and_missing_values(self):
+        with tempfile.TemporaryDirectory() as tmp, BytesIO() as buf:
+            write_archive(buf, self.files)
+            digest = sha(buf.getvalue())
+            root = Path(tmp)
+            for pattern in ("README*.md", "CHANGELOG*.md", "PRIVACY*.md", "docs/INSTALL*.md",
+                            "docs/MANAGEMENT*.md", "docs/license*.md", ".github/pull_request_template.md"):
+                for src in ROOT.glob(pattern):
+                    dest = root / src.relative_to(ROOT)
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(src, dest)
+
+            def verify():
+                check_release_docs(root, self.files, VERSION, digest)
+
+            verify()
+            tag = f"v{VERSION}"
+            title = self.files["LICENSE"].decode().splitlines()[0]
+            for locale in LOCALES:
+                for stem, old, new in (
+                    ("README", f"--ref {tag}", "--ref main"),
+                    ("README", f"releases/tag/{tag}", "releases/tag/v0.0.0"),
+                    ("README", f"blob/{tag}/LICENSE", "blob/main/LICENSE"),
+                    ("README", title, title + " (license 0.0)"),
+                    ("docs/MANAGEMENT", f"--ref {tag}", "--ref v0.0.0"),
+                    ("docs/INSTALL", digest, "0" * 64),
+                    ("docs/INSTALL", digest, ""),
+                    ("docs/INSTALL", ".zip.sha256)", ".zip)"),
+                    ("docs/INSTALL", f"blob/{tag}/release-inventory", "blob/main/release-inventory"),
+                    ("docs/INSTALL", "shasum -a 256", "shasum -a 1"),
+                    ("docs/INSTALL", "-Algorithm SHA256", "-Algorithm SHA1"),
+                    ("docs/license", title, "DocPin Source-Available License 0.0"),
+                    ("PRIVACY", "plugins/docpin/PRIVACY.md", "PRIVACY.md"),
+                    ("CHANGELOG", f"## {VERSION} ", "## 0.0.0 "),
+                ):
+                    path = root / f"{stem}{locale}.md"
+                    original = path.read_bytes()
+                    with self.subTest(document=path.name, field=old):
+                        self.assertIn(old.encode(), original)
+                        path.write_bytes(original.replace(old.encode(), new.encode(), 1))
+                        with self.assertRaises(ValueError) as caught:
+                            verify()
+                        self.assertIn(path.name, str(caught.exception))
+                    path.write_bytes(original)
+            (root / "docs/INSTALL.ko.md").unlink()
+            with self.assertRaisesRegex(ValueError, "INSTALL.ko.md: missing"):
+                verify()
 
     def test_hook_even_with_matching_inventory(self):
         files = {**self.files, "hooks/session.json": b"{}"}

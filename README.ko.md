@@ -55,7 +55,7 @@
 
 ## 설치
 
-DocPin은 **Apple Silicon Mac 또는 Windows x64**에서 설치할 수 있습니다. 이 안내는 [v0.1.45](https://github.com/jlee-ax/docpin/releases/tag/v0.1.45)를 기준으로 합니다. 버전별 변경 사항은 [변경 이력](CHANGELOG.ko.md)에서 확인할 수 있습니다.
+DocPin은 **Apple Silicon Mac 또는 Windows x64**에서 설치할 수 있습니다. 설치 기준 버전은 [v0.1.47](https://github.com/jlee-ax/docpin/releases/tag/v0.1.47)입니다. 버전별 변경 사항은 [변경 이력](CHANGELOG.ko.md)에서 확인할 수 있습니다.
 
 **<img src="docs/images/badges/step-register.png" width="43" height="22" alt="1단계"> 플러그인 등록** → **<img src="docs/images/badges/step-launch.png" width="43" height="22" alt="2단계"> DocPin 설치 및 실행**
 
@@ -67,7 +67,7 @@ DocPin은 **Apple Silicon Mac 또는 Windows x64**에서 설치할 수 있습니
 Mac의 터미널 또는 Windows의 PowerShell에서 다음 명령을 차례로 실행합니다.
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.45
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.47
 codex plugin add docpin@docpin
 ```
 
@@ -227,7 +227,7 @@ DocPin은 서버에 보내기 전에 답변과 검토 기록을 보존합니다.
 
   > <sub>검색어와 일치하는 표현을 찾아 인접 개념으로 탐색을 확장하므로, 같은 주제를 다른 용어로 다룬 문헌은 탐색 범위 안에 연결 경로가 없으면 검색 결과에서 누락될 수 있습니다.</sub>
 
-[연구 계획과 전제 의존 관계](https://github.com/jlee-ax/docpin/blob/v0.1.44/plugins/docpin/app/extensions/evidence-obligation-graph.js) · [Evidence 실행](https://github.com/jlee-ax/docpin/blob/v0.1.44/plugins/docpin/app/scripts/pi_evidence_answer.mjs) · [검토와 인용 판정](https://github.com/jlee-ax/docpin/blob/v0.1.44/plugins/docpin/app/extensions/answer-quality.js) · [Quick 문서 조회](https://github.com/jlee-ax/docpin/blob/v0.1.44/plugins/docpin/app/extensions/quick-reader.js) · [History 원문 탐색](https://github.com/jlee-ax/docpin/blob/v0.1.44/plugins/docpin/app/extensions/history-mode.js)
+[연구 계획과 전제 의존 관계](plugins/docpin/app/extensions/evidence-obligation-graph.js) · [Evidence 실행](plugins/docpin/app/scripts/pi_evidence_answer.mjs) · [검토와 인용 판정](plugins/docpin/app/extensions/answer-quality.js) · [Quick 문서 조회](plugins/docpin/app/extensions/quick-reader.js) · [History 원문 탐색](plugins/docpin/app/extensions/history-mode.js)
 
 ## 성능 평가
 
@@ -286,7 +286,7 @@ Evidence와 History의 운영 기록 1,031건(서로 다른 질문 문구 477개
 
 ## 이용 조건
 
-[**DocPin Source-Available License 1.1**](docs/license.ko.md)은 개인 사용과 연구, 기업 등 조직의 내부 업무를 위한 사용·수정을 허용합니다. 공식 배포본은 수정 없이 외부에 무료 웹 서비스로 제공할 수 있습니다. 수정본을 무료로 호스팅하거나 별도 사본을 조직 외부에 배포하려면 사전에 서면 허가를 받아야 합니다. 원본·수정본의 판매와 외부 이용자에게 요금을 받는 호스팅은 금지합니다. 버전별 이용 조건은 해당 배포본에 동봉된 라이선스를 따릅니다. 현재 설치 안내에서 사용하는 [v0.1.45](https://github.com/jlee-ax/docpin/blob/v0.1.45/LICENSE)에는 라이선스 1.0이 적용됩니다.
+[**DocPin Source-Available License 1.1**](docs/license.ko.md)은 개인 사용과 연구, 기업 등 조직의 내부 업무를 위한 사용·수정을 허용합니다. 공식 배포본은 수정 없이 외부에 무료 웹 서비스로 제공할 수 있습니다. 수정본을 무료로 호스팅하거나 별도 사본을 조직 외부에 배포하려면 사전에 서면 허가를 받아야 합니다. 원본·수정본의 판매와 외부 이용자에게 요금을 받는 호스팅은 금지합니다. 전체 이용 조건은 [v0.1.47에 동봉된 라이선스](https://github.com/jlee-ax/docpin/blob/v0.1.47/LICENSE)에서 확인하세요.
 
 오류는 [GitHub 이슈](https://github.com/jlee-ax/docpin/issues)로 제보하고, 코드와 문서 변경은 포크에서 풀 리퀘스트(PR)로 제안할 수 있습니다. 기여자는 저작권을 보유하며, PR 양식에서 GitHub 공식 릴리스와 플러그인 마켓 배포에 동의합니다. `main` 병합은 관리자가 결정합니다.
 
