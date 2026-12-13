@@ -8702,6 +8702,7 @@
     const historyBatchPendingSubmissionActions = new Map();
     let historyLibraryManaging = false;
     let historyLibraryGroupMap = new Map();
+    const libraryKnowledgeByNodes = new WeakMap();
     const historyGraphView = {
       nodes: [],
       edges: [],
@@ -15091,46 +15092,79 @@
       const activeLibrary = library.filter((source) => source.archived !== true);
       const query = historyLibrarySearch.value.trim().toLocaleLowerCase();
       const availableLibrary = historyLibraryManaging ? library : activeLibrary;
-      const knowledgeSourceIds = new Set(historyGraphView.nodes.flatMap(historyKnowledgeSourceIds));
+      // A graph rebuild replaces the nodes array. Its camera/layout ticks never change source membership.
+      const {nodes} = historyGraphView;
+      if (!libraryKnowledgeByNodes.has(nodes)) {
+        libraryKnowledgeByNodes.set(nodes, new Set(nodes.flatMap(historyKnowledgeSourceIds)));
+      }
+      const knowledgeSourceIds = libraryKnowledgeByNodes.get(nodes);
       const visibleLibrary = availableLibrary.filter((source) => {
+        if (!query) return true;
         const searchable = [historySourceTitle(source), source.source_type, source.page_count]
           .filter((value) => value !== null && value !== undefined)
           .join(" ")
           .toLocaleLowerCase();
         return !query || searchable.includes(query);
       });
-      historyLibraryCount.textContent = String(activeLibrary.length);
-      historyLibraryList.replaceChildren();
+      if (historyLibraryCount.textContent !== String(activeLibrary.length)) {
+        historyLibraryCount.textContent = String(activeLibrary.length);
+      }
       if (!visibleLibrary.length) {
-        const empty = document.createElement("div");
-        empty.className = "history-empty";
-        empty.textContent = query
+        const message = query
           ? "No matching papers"
           : historyLibraryManaging && library.length
             ? "No sources to manage"
             : "No registered papers yet";
-        historyLibraryList.append(empty);
+        if (historyLibraryList.querySelector(".history-empty")?.textContent !== message) {
+          const empty = document.createElement("div");
+          empty.className = "history-empty";
+          empty.textContent = message;
+          historyLibraryList.replaceChildren(empty);
+        }
         return;
       }
+      const visibleKeys = new Set(visibleLibrary.map(source => source.group_key));
+      const rows = new Map();
+      for (const row of Array.from(historyLibraryList.children)) {
+        const key = row.firstElementChild?.dataset.focusHistoryGroupKey;
+        if (visibleKeys.has(key)) rows.set(key, row);
+        else row.remove();
+      }
+      let position = historyLibraryList.firstElementChild;
       visibleLibrary.forEach((source) => {
-        const row = document.createElement("div");
-        row.className = "history-paper-row";
-        row.classList.toggle("is-archived", source.archived === true);
-        const copy = document.createElement("button");
-        copy.type = "button";
-        copy.className = "history-paper-copy";
-        copy.dataset.focusHistoryGroupKey = source.group_key;
+        let row = rows.get(source.group_key);
+        if (!row) {
+          row = document.createElement("div");
+          row.className = "history-paper-row";
+          const copy = document.createElement("button");
+          copy.type = "button";
+          copy.className = "history-paper-copy";
+          copy.dataset.focusHistoryGroupKey = source.group_key;
+          const title = document.createElement("span");
+          title.className = "history-paper-title";
+          const meta = document.createElement("span");
+          meta.className = "history-paper-meta";
+          copy.append(title, meta);
+          row.append(copy);
+        }
+        if (row !== position) historyLibraryList.insertBefore(row, position);
+        position = row.nextElementSibling;
+        const copy = row.firstElementChild;
+        const title = copy.firstElementChild;
+        const meta = copy.lastElementChild;
         const hasKnowledge = source.source_ids.some((sourceId) => knowledgeSourceIds.has(sourceId));
-        copy.disabled = source.archived === true || !hasKnowledge;
+        const disabled = source.archived === true || !hasKnowledge;
+        if (copy.disabled !== disabled) copy.disabled = disabled;
         const isFocused = source.group_key === historyGraphView.focusGroupKey;
-        copy.setAttribute("aria-pressed", String(isFocused));
-        copy.setAttribute("aria-label", `Focus ${historySourceTitle(source)} in knowledge graph`);
+        if (copy.getAttribute("aria-pressed") !== String(isFocused)) copy.setAttribute("aria-pressed", String(isFocused));
         row.classList.toggle("is-focused", isFocused);
-        const title = document.createElement("span");
-        title.className = "history-paper-title";
-        title.textContent = historySourceTitle(source);
-        const meta = document.createElement("span");
-        meta.className = "history-paper-meta";
+        row.classList.toggle("is-archived", source.archived === true);
+        const sourceTitle = historySourceTitle(source);
+        const renamed = title.textContent !== sourceTitle;
+        if (renamed) {
+          title.textContent = sourceTitle;
+          copy.setAttribute("aria-label", `Focus ${sourceTitle} in knowledge graph`);
+        }
         const importLabel = source.import_count > 1 ? ` · ${source.import_count} imports merged` : "";
         const lifecycleLabel = ({
           updating: "Updating knowledge · ",
@@ -15140,12 +15174,16 @@
           queued: "Knowledge queued · ",
           preparing: "Preparing source · "
         })[source.history_status] || "";
-        meta.textContent = source.archived === true
+        const description = source.archived === true
           ? `Archived${importLabel}`
           : source.reader_available !== true
             ? `Source unavailable${importLabel}`
             : `${lifecycleLabel}${String(source.source_type || "paper").toUpperCase()} · ${source.page_count || "?"} pages${importLabel}`;
-        copy.append(title, meta);
+        if (meta.textContent !== description) meta.textContent = description;
+        const previous = row.children[1];
+        if (previous && !renamed && (historyLibraryManaging
+          ? previous.dataset.archiveGroupKey === source.group_key && previous.dataset.archived === String(source.archived === true)
+          : previous.dataset.openHistorySourceId === source.source_id && previous.disabled === (source.reader_available !== true))) return;
         const action = document.createElement("button");
         action.type = "button";
         action.className = historyLibraryManaging
@@ -15163,8 +15201,8 @@
           action.dataset.tooltip = action.disabled ? "Source file unavailable" : "Open in reader";
           action.textContent = "→";
         }
-        row.append(copy, action);
-        historyLibraryList.append(row);
+        if (previous) previous.replaceWith(action);
+        else row.append(action);
       });
     }
 
