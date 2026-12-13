@@ -24,6 +24,8 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -B tools/build_release.py
+      - name: Require native update and interrupted-launch evidence
+        run: python3 -B tools/stable_gate.py verify --archive dist/docpin-0.1.48.zip
       - id: check
         run: python3 -B tools/distribution_policy.py resolve
         env:
@@ -32,6 +34,7 @@ jobs:
     needs: tag-proof
     if: >-
       always() && !cancelled() &&
+      needs.tag-proof.result != 'failure' &&
       (needs.tag-proof.result != 'success' || !needs.tag-proof.outputs.source)
     strategy:
       fail-fast: false
@@ -70,6 +73,8 @@ jobs:
         run: python -B tools/test_answer_delivery.py
       - name: Installer tests
         run: python -B -m unittest discover -s tools -p 'test_first_setup*.py'
+      - name: Stable update recovery
+        run: python -B -m unittest discover -s tools -p 'test_stable*.py'
       - name: Suggestion submission
         run: python -B tools/test_suggestion_submit.py
       - name: Suggestion handoff
@@ -79,9 +84,9 @@ jobs:
       - name: Review tests
         run: node --test tools/test_synopsis_review.mjs
       - name: Verify archive
-        run: python -B tools/verify_release.py --archive dist/docpin-0.1.47.zip
+        run: python -B tools/verify_release.py --archive dist/docpin-0.1.48.zip
       - name: History archive tests
-        run: python -B tools/check_foundation_archive.py dist/docpin-0.1.47.zip
+        run: python -B tools/check_foundation_archive.py dist/docpin-0.1.48.zip
       - name: Policy tests
         run: python -B tools/test_distribution_policy.py
       - name: Workspace browser tests

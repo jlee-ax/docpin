@@ -54,7 +54,7 @@ class ExistingWindowsSetup(unittest.TestCase):
         manager.write_json(self.home / "run/runtime.json", {"instance_id": self.instance, "installation_id": self.owner,
                           "version": "0.1.44", "release_key": key})
         self.enterContext(manager.locked(self.home / "run/supervisor.lock"))
-        self.journal = self.root / "setup.json"
+        self.journal = self.home / "run/window.json"
         manager.write_json(self.journal, {"phase": "prepared"})
         self.mock(windows, "is_app_container", return_value=False)
         self.choose = self.mock(windows, "confirm_existing_ports", return_value=True)
@@ -95,7 +95,10 @@ class ExistingWindowsSetup(unittest.TestCase):
         code, output, error = self.start(self.requested_ports)
         self.assertEqual((code, output[-1]["state"]), (0, "opened_in_browser"), error)
         self.assertEqual(output[-1]["url"], "http://127.0.0.1:62172/")
-        self.assertEqual(self.run.call_count, 2)
+        self.prep.assert_not_called()
+        self.assertEqual(self.run.call_count, 1)
+        self.assertEqual(self.run.call_args.args[0][-1], "start")
+        self.assertIn(str(self.home / "control/docpin_manage.py"), self.run.call_args.args[0])
         self.assertNotIn("--open", self.run.call_args_list[-1].args[0])
         self.browser.assert_called_once_with(output[-1]["url"])
         self.assertEqual(manager.read_json(self.journal)["phase"], "complete")

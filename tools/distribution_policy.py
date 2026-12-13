@@ -16,7 +16,7 @@ RUNNERS = {"ubuntu-latest": ("Linux", "X64"), "macos-latest": ("macOS", "ARM64")
            "windows-latest": ("Windows", "X64")}
 TESTS = {"Verify sources", "Release tests", "Answer delivery", "Installer tests", "Suggestion submission",
          "Suggestion handoff", "Build distribution", "Review tests", "Verify archive",
-         "History archive tests", "Policy tests", "Record verified package"}
+         "History archive tests", "Policy tests", "Stable update recovery", "Record verified package"}
 
 
 def receipt_name(label, attempt, digest):

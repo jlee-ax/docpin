@@ -2,6 +2,10 @@
 
 <p align="center"><a href="README.zh-CN.md">DocPin</a> · <a href="CHANGELOG.md" lang="en">English</a> · <a href="CHANGELOG.ko.md" lang="ko">한국어</a> · <strong>简体中文</strong> · <a href="CHANGELOG.ja.md" lang="ja">日本語</a></p>
 
+## 0.1.48 - 尚未发布
+
+可选择加入 GitHub 稳定通道。插件更新与应用版本批准相互独立。若切换中断，下次打开时将验证应用，失败时恢复到先前兼容版本。
+
 ## 0.1.47 · 2026-12-14
 
 - 更新 Activity 时不再重新绘制之前的回答。History 文献库只刷新有变化的行，保留焦点和滚动位置。

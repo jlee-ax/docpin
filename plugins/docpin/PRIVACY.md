@@ -1,7 +1,12 @@
 # DocPin Data Flows
 
 Publisher: [jlee-ax](https://github.com/jlee-ax).
-[Full disclosure](https://github.com/jlee-ax/docpin/blob/v0.1.43/PRIVACY.md).
+[Full disclosure](https://github.com/jlee-ax/docpin/blob/v0.1.48/PRIVACY.md).
+
+Stable enrollment and update checks contact GitHub via Git, Codex CLI and the
+public releases API. Verification uses public version tags, commit IDs and
+package hashes. DocPin does not send PDFs, questions, answers or Pi credentials
+to check for updates. The selected channel and pending consent are stored locally.
 
 - Local storage includes PDFs, parser artifacts, questions, answers, graph
   references, Vault and settings. Uninstall does not erase research. Current

@@ -219,11 +219,19 @@ def open_existing_window(home, release, state):
 def run_managed_action(args, home: Path, bundle: Path, *, fresh: bool = False, check=None) -> int:
     env = toolchain.docker_environment(manager.host_environment())
     prepared = None
-    previous_key = None
     action = args.action
-    native_window = action == "setup" and not fresh and getattr(args, "interactive_setup", False)
-    if action in {"setup", "install", "update", "prepare"}:
-        # Port conflicts are reported before downloads on a fresh installation.
+    existing = action == "setup" and not fresh and (home / "installation.json").exists()
+    native_window = existing and getattr(args, "interactive_setup", False)
+    if existing:
+        # Plugin refresh is not permission to replace an installed app. The
+        # installed controller owns pending-launch recovery, including offline.
+        state = manager.installation(home)
+        if native_window and (state["installation_id"] != args.existing_installation_id or
+                              state["ports"] != {"app": args.port, "docling": args.docling_port, "search": args.search_port}):
+            raise manager.ManageError("The selected DocPin installation changed before opening.")
+        if state.get("current"):
+            action = "start"
+    if action in {"setup", "install", "prepare"}:
         if not (home / "installation.json").exists():
             manager.check_ports({"app": args.port, "docling": args.docling_port, "search": args.search_port})
         prepared = prepare_install(home, bundle, args.bootstrap_archive, check=check)
@@ -231,21 +239,21 @@ def run_managed_action(args, home: Path, bundle: Path, *, fresh: bool = False, c
         if action == "prepare":
             print(json.dumps({"ok": True, "state": "prepared", "app_started": False}))
             return 0
-        if action == "setup" and fresh:
-            first_setup.validate_target(home)
+        if action == "setup":
+            if fresh:
+                first_setup.validate_target(home)
             action = "install"
-        elif action == "setup":
-            state = manager.installation(home) if (home / "installation.json").exists() else {}
-            if native_window and (state.get("installation_id") != args.existing_installation_id or
-                                  state.get("ports") != {"app": args.port, "docling": args.docling_port, "search": args.search_port}):
-                raise manager.ManageError("The selected DocPin installation changed while preparing setup.")
-            previous_key = (state.get("current") or {}).get("key")
-            action = "update" if state.get("current") else "install"
-    script = (home / "control/docpin_manage.py") if (home / "control/docpin_manage.py").exists() and action not in {"install", "update"} else bundle / "app/scripts/docpin_manage.py"
-    invocation = [env.get("DOCPIN_MANAGED_PYTHON", sys.executable), "-B", str(script), "--home", str(home), action]
-    if action in {"install", "update"}:
+    control = home / "control/docpin_manage.py"
+    script = control if action != "install" and (existing or control.exists()) else bundle / "app/scripts/docpin_manage.py"
+    if action == "start" and (home / "installation.json").exists():
+        installed = manager.installation(home)
+        if "activation_pending" not in installed and manager.pending_activation(home, installed):
+            # Older controllers cannot recognize an interrupted pointer write.
+            script = bundle / "app/scripts/docpin_manage.py"
+    invocation = [env.get("DOCPIN_MANAGED_PYTHON", sys.executable), "-E", "-s", "-B", str(script), "--home", str(home), action]
+    if action == "install":
         invocation += ["--bundle", str(bundle), "--port", str(args.port), "--docling-port", str(args.docling_port), "--search-port", str(args.search_port)]
-    if action == "start" and args.open:
+    if action == "start" and args.open and not native_window:
         invocation.append("--open")
     if action == "stop" and args.cancel:
         invocation.append("--cancel")
@@ -262,33 +270,27 @@ def run_managed_action(args, home: Path, bundle: Path, *, fresh: bool = False, c
     except (manager.ManageError, OSError) as error:
         print(json.dumps({"warning": "App operation succeeded, but installation location could not be saved; keep using --home",
                           "home": str(home), "detail": str(error)}), file=sys.stderr)
-    if args.action == "setup":
+    if args.action == "setup" and action == "install":
         if check:
             check()
         event("start")
-        control = [env["DOCPIN_MANAGED_PYTHON"], "-B", str(home / "control/docpin_manage.py"), "--home", str(home)]
-        start = control + ["start"]
-        if args.open and not fresh and not native_window:
-            start.append("--open")
-        result = subprocess.run(start, env=env, timeout=1000)
-        release = prepared["release"]
-        key = f"{release['version']}-{release['payload_sha256'][:16]}"
-        if result.returncode and action == "update" and previous_key != key:
-            # Also protect a previously stopped installation when setup launches it.
-            undo = subprocess.run(control + ["rollback", "--expected-key", key], env=env, timeout=90)
-            if undo.returncode == 0:
-                subprocess.run(start, env=env, timeout=1000)
+        result = subprocess.run([env["DOCPIN_MANAGED_PYTHON"], "-E", "-s", "-B", str(control),
+                                 "--home", str(home), "start"], env=env, timeout=1600)
+    if native_window:
+        running = manager.installation(home)
+        if running["installation_id"] != state["installation_id"] or running["ports"] != state["ports"]:
+            raise manager.ManageError("Installation changed while opening")
+        log = home / "run/window.json"
+        manager.write_json(log, {"phase": "opening_browser"})
+        try:
+            view = open_existing_window(home, running["current"], running)
+        except (manager.ManageError, OSError, ValueError):
+            manager.write_json(log, {"phase": "window_failed", "finished_at": int(time.time())})
+            raise
+        manager.write_json(log, {"phase": "complete", "finished_at": int(time.time())})
+        print(json.dumps({"ok": True, "state": "opened_in_browser", **view}), flush=True)
     if prepared:
         journal = manager.read_json(prepared["journal"])
-        if native_window and result.returncode == 0:
-            journal.update(phase="opening_browser", finished_at=None)
-            manager.write_json(prepared["journal"], journal)
-            try:
-                view = open_existing_window(home, release, state)
-            except (manager.ManageError, OSError, ValueError):
-                manager.write_json(prepared["journal"], {**journal, "phase": "window_failed", "finished_at": int(time.time())})
-                raise
-            print(json.dumps({"ok": True, "state": "opened_in_browser", **view}), flush=True)
         journal.update(phase="complete" if result.returncode == 0 else "startup_failed", finished_at=int(time.time()))
         manager.write_json(prepared["journal"], journal)
     return result.returncode
@@ -335,7 +337,9 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--home", type=Path, default=None)
     parser.add_argument("--bootstrap-archive", type=Path)
-    parser.add_argument("action", choices=["setup", "install", "update", "doctor", "start", "status", "stop", "uninstall", "rollback", "prepare"])
+    parser.add_argument("action", choices=["setup", "install", "channel", "check-update", "update",
+                                           "doctor", "start", "status", "stop", "uninstall", "rollback", "prepare"])
+    parser.add_argument("--approve")
     parser.add_argument("--bundle", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--docling-port", type=int, default=5001)
@@ -378,6 +382,15 @@ def main(argv=None) -> int:
         if reply and args.action != "setup":
             raise manager.ManageError("A Docker decision applies only to a fresh setup request")
         installed = (home / "installation.json").exists()
+        if args.approve and args.action != "update":
+            raise manager.ManageError("Approval applies only to an application update")
+        if args.action in {"channel", "check-update", "update"}:
+            if not installed:
+                raise manager.ManageError("Install DocPin before configuring updates")
+            import docpin_channel
+            result = docpin_channel.dispatch(home, args.action, args.approve)
+            print(json.dumps(result))
+            return 0 if result["ok"] else 1
         ports = {"app": args.port, "docling": args.docling_port, "search": args.search_port}
         if args.action == "setup" and installed and not reply:
             if interactive:
@@ -385,8 +398,6 @@ def main(argv=None) -> int:
             recovered = first_setup.pending_window(home, bundle, ports)
             if recovered is not None:
                 return recovered
-        if args.action == "update" and not installed:
-            raise manager.ManageError("Install DocPin before updating")
         if args.action == "setup" and (not installed or reply):
             release = first_setup.verified_package(bundle)
             toolchain.load_spec(bundle / "app/scripts/docpin_toolchain.json")
@@ -402,7 +413,7 @@ def main(argv=None) -> int:
         if interactive and code:
             show_setup_failure(f"The DocPin installer exited with code {code}.")
         return code
-    except (manager.ManageError, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+    except (manager.ManageError, OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as error:
         print(json.dumps({"ok": False, "error": str(error)}), file=sys.stderr)
         if interactive:
             show_setup_failure(error)

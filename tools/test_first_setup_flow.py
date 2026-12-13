@@ -224,7 +224,7 @@ class FirstSetup(unittest.TestCase):
         self.assertEqual(self.browser.call_count, 2)
         self.launch.assert_called_once()
 
-    def test_native_existing_installation_keeps_managed_update_and_exit_code(self):
+    def test_native_existing_installation_keeps_managed_open_and_exit_code(self):
         self.env_platform.return_value = "win32-x64"
         self.home.mkdir()
         data = self.home / "research"
@@ -532,7 +532,7 @@ finally:
         def independent(process):
             peer = self.peer_result(process)
             self.assertEqual((peer["code"], peer["result"].get("state"), peer["manager"], peer["browser"]),
-                             (0, "opened_in_browser", ["update", "start"], 1), peer)
+                             (0, "opened_in_browser", ["start"], 1), peer)
         independent(self.existing_peer())  # A genuinely later user invocation.
         independent(self.existing_peer(native_entry=native_entry, boot="different-boot"))
         legacy = self.journal()
@@ -825,10 +825,13 @@ finally:
         self.app.return_value = 0
         self.home.mkdir()
         (self.home / "installation.json").write_text("{}")
-        for action in ("setup", "install", "update", "prepare", "doctor", "status", "rollback"):
+        for action in ("setup", "install", "prepare", "doctor", "status", "rollback"):
             self.assertEqual(self.command(action)[0], 0, action)
+        self.assertEqual(self.app.call_count, 6)
+        self.app.reset_mock()
+        self.assertEqual(self.command("update")[0], 1)
         self.assertEqual(self.command("update", "--docker-decision", "install", "--request-id", "e"*32)[0], 1)
-        self.assertEqual(self.app.call_count, 7)
+        self.app.assert_not_called()
         self.probe.assert_not_called()
         self.register.assert_not_called()
         self.vendor.assert_not_called()

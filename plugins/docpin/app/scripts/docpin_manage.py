@@ -67,6 +67,12 @@ def write_json(path: Path, value: dict) -> None:
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(name, path)
+        if os.name == "posix" and path.name == "installation.json":
+            directory = os.open(path.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
     finally:
         with contextlib.suppress(FileNotFoundError):
             os.unlink(name)
@@ -196,6 +202,10 @@ def installation(home: Path) -> dict:
         raise ManageError("Installation port metadata is invalid")
     for part in ("run", "data", "releases", "control", "logs"):
         safe_path(home / part)
+    if type(value.get("activation_pending", False)) is not bool:
+        raise ManageError("Invalid release confirmation state")
+    if value.get("activation_pending") and not isinstance(value.get("previous"), dict):
+        raise ManageError("An unconfirmed update requires a retained release")
     return value
 
 
@@ -204,6 +214,35 @@ def current_release(home: Path, state: dict) -> Path:
     if not isinstance(current, dict) or re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+-[0-9a-f]{16}", str(current.get("key"))) is None:
         raise ManageError("DocPin runtime is not installed; install a verified bundle")
     return safe_path(home / "releases" / current["key"])
+
+
+def release_identity(manifest: dict) -> dict:
+    digest = manifest["payload_sha256"]
+    return {"key": f"{manifest['version']}-{digest[:16]}", "version": manifest["version"],
+            "payload_sha256": digest, "data_schema": manifest["data_schema"]}
+
+
+def checked_release(home: Path, state: dict) -> Path:
+    path = current_release(home, state)
+    if release_identity(verify_bundle(path)) != state["current"]:
+        raise ManageError("The installed files do not match the authorized release")
+    return path
+
+
+def pending_activation(home: Path, state: dict) -> bool:
+    current = state.get("current")
+    if not current:
+        return False
+    # The pointer and confirmation bit live in one atomic record. Older managers
+    # wrote a separate journal first and could die between the two renames.
+    if "activation_pending" in state:
+        return state["activation_pending"] is True
+    journal = home / "run" / "activation.json"
+    if not journal.exists() or not state.get("previous"):
+        return False
+    entry = read_json(journal)
+    return (entry.get("phase") == "prepared" and entry.get("candidate") == current
+            and entry.get("previous") == state["previous"])
 
 
 def runtime_record(home: Path):
@@ -225,9 +264,14 @@ def request_json(url: str, *, payload=None, headers=None, timeout: float = 3):
 
 
 def owned_health(state: dict, record: dict):
+    current = state.get("current") or {}
+    if (record.get("installation_id") != state["installation_id"]
+            or record.get("release_key") != current.get("key")
+            or record.get("version") != current.get("version")):
+        raise ManageError("Runtime and installed release do not match")
     value = request_json(f"http://127.0.0.1:{state['ports']['app']}/healthz")
     expected = {"installation_id": state["installation_id"], "instance_id": record["instance_id"], "version": record["version"]}
-    if value.get("runtime") != expected:
+    if not isinstance(value, dict) or value.get("runtime") != expected:
         raise ManageError("The port belongs to another app or DocPin instance; no process was stopped")
     return value
 
@@ -244,6 +288,8 @@ def status(home: Path) -> dict:
         except (OSError, ValueError, ManageError):
             pass
     return {"ok": True, "installation_id": state["installation_id"], "version": (state.get("current") or {}).get("version"),
+            "running_version": record["version"] if health and held else None,
+            "activation_pending": pending_activation(home, state),
             "state": "running" if health and held else "orphaned" if health else "starting" if held and record and record.get("state") == "starting" else "unhealthy" if held else "stopped",
             "url": f"http://127.0.0.1:{state['ports']['app']}/", "data_preserved": (home / "data").is_dir()}
 
@@ -363,7 +409,21 @@ def cleanup_staging(home: Path) -> None:
             shutil.rmtree(path)
 
 
-def install(home: Path, bundle: Path, *, ports: dict, update: bool = False) -> dict:
+def ensure_delivery_idle(home: Path) -> None:
+    # There is no live API barrier after an abnormal shutdown. Do not let
+    # another runtime take over a claim or acknowledge an outstanding result.
+    requests = safe_path(home / "data/requests")
+    for name in ("chat_transition.json", "terminal_result_outbox.json"):
+        if safe_path(requests / name).exists():
+            raise ManageError("Reopen this version to finish pending delivery before switching apps")
+    latest = safe_path(requests / "latest_request.json")
+    if latest.exists() and read_json(latest, maximum=32 * 1024**2).get("status") not in {
+            "processed", "failed", "superseded"}:
+        raise ManageError("Reopen this version to finish active work before switching apps")
+
+
+def install(home: Path, bundle: Path, *, ports: dict, update: bool = False,
+            approval: dict | None = None) -> dict:
     home = safe_path(home)
     manifest = verify_bundle(bundle)
     env = runtime_environment(home, bundle)  # Dependencies must be staged before activation.
@@ -398,58 +458,106 @@ def install(home: Path, bundle: Path, *, ports: dict, update: bool = False) -> d
             if comparison[0] == comparison[1] and old["payload_sha256"] != manifest["payload_sha256"]:
                 raise ManageError("This version already identifies different bytes; publish a new version")
             if old["payload_sha256"] == manifest["payload_sha256"] and old["version"] == manifest["version"]:
-                verify_bundle(current_release(home, state))
-                return {"ok": True, "state": "already_installed", "version": old["version"]}
+                checked_release(home, state)
+                waiting = pending_activation(home, state)
+                return {"ok": True, "state": "awaiting_start" if waiting else "already_installed",
+                        "version": old["version"], "activation_pending": waiting}
             if not update:
                 raise ManageError("Use update to activate a newer runtime")
             if old["data_schema"] != manifest["data_schema"]:
                 raise ManageError("Data migration requires a separately qualified release")
+            if pending_activation(home, state):
+                raise ManageError("Open the pending version before applying another update")
+            if state["ports"] != ports or approval != {"installation_id": state["installation_id"], "from": old,
+                            "to": release_identity(manifest)}:
+                raise ManageError("A verified update approved for this installation is required")
+            checked_release(home, state)
+        elif update:
+            raise ManageError("The approved installation is no longer present")
         was_running = lock_held(home / "run" / "supervisor.lock") or lock_held(home / "run" / "launcher.lock")
         if status(home)["state"] == "orphaned":
             raise ManageError("An orphaned runtime still serves this installation; code was not replaced")
-        key = f"{manifest['version']}-{manifest['payload_sha256'][:16]}"
+        if old and not was_running:
+            ensure_delivery_idle(home)
+        current = release_identity(manifest)
+        key = current["key"]
         target = home / "releases" / key
         staging = Path(tempfile.mkdtemp(prefix=".staging-", dir=home / "releases"))
+        stopped_here = False
         try:
             if shutil.disk_usage(home).free < manifest["payload_bytes"] * 2 + 64 * 1024 * 1024:
                 raise ManageError("Not enough disk space to stage the release safely")
             shutil.copytree(bundle / "app", staging / "app")
             write_json(staging / "docpin-release.json", manifest)
-            verify_bundle(staging)
+            checked = verify_bundle(staging)
+            if release_identity(checked) != current:
+                raise ManageError("Release identity changed during staging")
             if target.exists():
-                verified = verify_bundle(target)
-                if verified["payload_sha256"] != manifest["payload_sha256"]:
-                    raise ManageError("Existing release directory is not the expected payload")
+                checked_release(home, {**state, "current": current})
             else:
                 os.replace(staging, target)
             if was_running:
-                stop_runtime(home, cancel=False)
+                stopped_here = not stop_runtime(home, cancel=False).get("already_stopped")
+                if old:
+                    ensure_delivery_idle(home)
             pin = home / "data" / ".pi-agent-runtime.json"
             if not pin.exists():
                 write_json(pin, {"version": manifest["pi_version"]})
-            # The persistent controller remains usable after plugin removal.
-            for name in ("docpin_manage.py", "file_lock.py", "windows_process.py", "owned_process.py"):
-                source = target / "app" / "scripts" / name
-                temp = home / "control" / f".{name}.new"
-                shutil.copyfile(source, temp)
-                os.replace(temp, home / "control" / name)
-            toolchain = target / "app/scripts/docpin_toolchain.py"
-            if toolchain.exists():
-                temp = home / "control/.docpin_toolchain.py.new"
-                shutil.copyfile(toolchain, temp)
-                os.replace(temp, home / "control/docpin_toolchain.py")
-            current = {"key": key, "version": manifest["version"], "payload_sha256": manifest["payload_sha256"], "data_schema": manifest["data_schema"]}
+            # Install the trusted controller, not an older controller from an
+            # app-only payload. Replace the entry point last.
+            for name in ("file_lock.py", "windows_process.py", "owned_process.py",
+                         "docpin_toolchain.py", "docpin_manage.py"):
+                source = Path(__file__).resolve().parent / name
+                if source == home / "control" / name:
+                    continue
+                fd, temp = tempfile.mkstemp(dir=home / "control", prefix=f".{name}.")
+                try:
+                    with os.fdopen(fd, "wb") as output:
+                        output.write(safe_path(source).read_bytes())
+                        output.flush()
+                        os.fsync(output.fileno())
+                    os.replace(temp, home / "control" / name)
+                finally:
+                    with contextlib.suppress(FileNotFoundError):
+                        os.unlink(temp)
             write_json(home / "run" / "activation.json", {"schema": 1, "previous": old, "candidate": current, "phase": "prepared"})
             write_json(marker, {**state, "current": current, "previous": old,
+                                "previous_python": state.get("controller_python") if old else None,
+                                "activation_pending": bool(old),
                                 "controller_python": env.get("DOCPIN_MANAGED_PYTHON", sys.executable)})
-            write_json(home / "run" / "activation.json", {"schema": 1, "previous": old, "candidate": current, "phase": "activated"})
+            write_json(home / "run" / "activation.json", {"schema": 1, "previous": old, "candidate": current,
+                                                           "phase": "awaiting_start" if old else "installed"})
+        except (OSError, ManageError, ValueError, KeyError):
+            # A failed handoff before the pointer swap must not strand the
+            # user's previously running app. Only restart our own old release.
+            if stopped_here and old and installation(home) == state:
+                _launch_locked(home, state, 780)
+            raise
         finally:
             if staging.exists():
                 shutil.rmtree(staging)
         return {"ok": True, "state": "installed", "version": manifest["version"], "data_preserved": True,
+                "activation_pending": bool(old),
                 "start_required": True, "restart_required": was_running, "release_key": key,
                 "controller_python": env.get("DOCPIN_MANAGED_PYTHON", sys.executable),
                 "controller": str(home / "control" / "docpin_manage.py")}
+
+
+def _restore_locked(home: Path, state: dict) -> dict:
+    previous = state.get("previous")
+    if not isinstance(previous, dict) or previous.get("data_schema") != (state.get("current") or {}).get("data_schema"):
+        raise ManageError("There is no schema-compatible previous runtime")
+    restored = {**state, "current": previous, "previous": None, "activation_pending": False,
+                "controller_python": state.get("previous_python") or state.get("controller_python"),
+                "previous_python": None}
+    checked_release(home, restored)
+    if (lock_held(home / "run/supervisor.lock") or lock_held(home / "run/launcher.lock")
+            or status(home)["state"] == "orphaned"):
+        stop_runtime(home)
+    ensure_delivery_idle(home)
+    write_json(home / "installation.json", restored)
+    write_json(home / "run" / "activation.json", {"schema": 1, "phase": "rolled_back", "current": previous})
+    return restored
 
 
 def rollback(home: Path, *, expected_key: str | None = None) -> dict:
@@ -457,69 +565,111 @@ def rollback(home: Path, *, expected_key: str | None = None) -> dict:
         state = installation(home)
         if expected_key is not None and (state.get("current") or {}).get("key") != expected_key:
             raise ManageError("Another operation changed the active release; it was not rolled back")
-        previous = state.get("previous")
-        if not isinstance(previous, dict) or previous.get("data_schema") != (state.get("current") or {}).get("data_schema"):
-            raise ManageError("There is no schema-compatible previous runtime")
-        verify_bundle(current_release(home, {**state, "current": previous}))
-        stop_runtime(home)
-        write_json(home / "installation.json", {**state, "current": previous, "previous": None})
-        write_json(home / "run" / "activation.json", {"schema": 1, "phase": "rolled_back", "current": previous})
-        return {"ok": True, "state": "rolled_back", "version": previous["version"], "data_preserved": True, "start_required": True}
+        restored = _restore_locked(home, state)
+        return {"ok": True, "state": "rolled_back", "version": restored["current"]["version"],
+                "data_preserved": True, "start_required": True}
 
 
-def start_runtime(home: Path, *, timeout: float = 660, open_browser: bool = False, expected_key: str | None = None) -> dict:
+def _launch_locked(home: Path, state: dict, timeout: float) -> dict:
+    release = checked_release(home, state)
+    current = status(home)
+    if current["state"] == "running":
+        return {**current, "reused": True}
+    if current["state"] == "orphaned":
+        raise ManageError("An orphaned owned app is still running; no duplicate runtime was launched")
+    if lock_held(home / "run" / "supervisor.lock") or lock_held(home / "run" / "launcher.lock"):
+        raise ManageError("DocPin is starting or stopping; no duplicate runtime was launched")
+    env = runtime_environment(home, release)
+    verified = doctor(env)
+    if not verified["ok"]:
+        raise ManageError(json.dumps(verified))
+    cleanup_owned_services(home, state)
+    check_ports(state["ports"])
+    instance = secrets.token_hex(16)
+    record = {"schema": 1, "installation_id": state["installation_id"], "instance_id": instance,
+              "version": state["current"]["version"], "release_key": state["current"]["key"],
+              "state": "starting", "control_token": secrets.token_hex(32)}
+    write_json(home / "run" / "runtime.json", record)
+    script = home / "control" / "docpin_manage.py"
+    command = [env.get("DOCPIN_MANAGED_PYTHON", sys.executable), "-B", str(script), "--home", str(home), "_serve", "--instance", instance]
+    kwargs = {"start_new_session": True} if os.name != "nt" else {
+        "creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP}
+    log = home / "logs" / "runtime.log"
+    if log.exists() and log.stat().st_size > 8 * 1024 * 1024:
+        os.replace(log, log.with_suffix(".previous.log"))
+    with log.open("ab", buffering=0) as handle:
+        process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=handle, stderr=handle,
+                                   env=env, cwd=home, **kwargs)
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise ManageError("DocPin startup exited; inspect the local runtime log")
+        current = status(home)
+        if current["state"] == "running":
+            return current
+        time.sleep(0.25)
+    # An answer may have arrived while the supervisor was becoming ready.
+    # A missed health deadline never authorizes cancellation.
+    raise ManageError("Launch is not confirmed; open again after startup finishes")
+
+
+def confirm_worker(home: Path, state: dict, timeout: float) -> None:
+    # /healthz becomes available before the answer worker connects. Do not
+    # commit a candidate that can display the UI but cannot accept work.
+    deadline = time.monotonic() + min(60, timeout)
+    while time.monotonic() < deadline:
+        if not lock_held(home / "run/supervisor.lock"):
+            raise ManageError("Updated supervisor stopped before the answer worker connected")
+        try:
+            owned_health(state, runtime_record(home) or {})
+            info = request_json(f"http://127.0.0.1:{state['ports']['app']}/api/agent-settings")
+            if isinstance(info, dict) and info.get("worker_online") is True:
+                owned_health(state, runtime_record(home) or {})
+                return
+        except (ManageError, OSError, ValueError):
+            pass
+        time.sleep(0.4)
+    # An active answer or an unknown owner always takes precedence over
+    # rollback. Only the normal idle-only shutdown path is authorized.
+    stop_runtime(home, cancel=False)
+    raise ManageError("Updated answer worker did not connect")
+
+
+def start_runtime(home: Path, *, timeout: float = 780, open_browser: bool = False, expected_key: str | None = None) -> dict:
     with locked(home / "run" / "management.lock"):
         state = installation(home)
         if expected_key is not None and (state.get("current") or {}).get("key") != expected_key:
             raise ManageError("Another operation changed the active release; no stale restart was performed")
-        current = status(home)
-        if current["state"] == "running":
-            if open_browser:
-                webbrowser.open(current["url"])
-            return {**current, "reused": True}
-        if current["state"] == "orphaned":
-            raise ManageError("An orphaned owned app is still running; no duplicate runtime was launched")
-        if lock_held(home / "run" / "supervisor.lock") or lock_held(home / "run" / "launcher.lock"):
-            raise ManageError("DocPin is starting or stopping; no duplicate runtime was launched")
-        release = current_release(home, state)
-        verify_bundle(release)
-        env = runtime_environment(home, release)
-        verified = doctor(env)
-        if not verified["ok"]:
-            raise ManageError(json.dumps(verified))
-        cleanup_owned_services(home, state)
-        check_ports(state["ports"])
-        instance = secrets.token_hex(16)
-        record = {"schema": 1, "installation_id": state["installation_id"], "instance_id": instance,
-                  "version": state["current"]["version"], "release_key": state["current"]["key"],
-                  "state": "starting", "control_token": secrets.token_hex(32)}
-        write_json(home / "run" / "runtime.json", record)
-        script = home / "control" / "docpin_manage.py"
-        command = [env.get("DOCPIN_MANAGED_PYTHON", sys.executable), "-B", str(script), "--home", str(home), "_serve", "--instance", instance]
-        kwargs = {"start_new_session": True} if os.name != "nt" else {
-            "creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP}
-        log = home / "logs" / "runtime.log"
-        if log.exists() and log.stat().st_size > 8 * 1024 * 1024:
-            os.replace(log, log.with_suffix(".previous.log"))
-        with log.open("ab", buffering=0) as handle:
-            process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=handle, stderr=handle,
-                                       env=env, cwd=home, **kwargs)
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            if process.poll() is not None:
-                raise ManageError("DocPin startup exited; inspect the local runtime log")
-            current = status(home)
-            if current["state"] == "running":
-                if open_browser:
-                    webbrowser.open(current["url"])
-                return current
-            time.sleep(0.25)
-        write_json(home / "run" / "cancel.json", {"instance_id": instance})
+        pending = pending_activation(home, state)
+        # A previous caller may have disappeared after starting the supervisor.
+        # Rejoin that launch; never race or terminate it to make rollback easier.
+        if pending and lock_held(home / "run/supervisor.lock"):
+            deadline = time.monotonic() + timeout
+            while status(home)["state"] == "starting" and time.monotonic() < deadline:
+                time.sleep(0.25)
         try:
-            process.wait(timeout=30)
-        except subprocess.TimeoutExpired:
-            raise ManageError("Startup exceeded its deadline; cleanup remains in progress") from None
-        raise ManageError("DocPin startup exceeded its deadline and was stopped")
+            result = _launch_locked(home, state, timeout)
+            if pending:
+                confirm_worker(home, state, timeout)
+        except (ManageError, OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+            if (not pending or lock_held(home / "run/supervisor.lock")
+                    or lock_held(home / "run/launcher.lock") or status(home)["state"] == "orphaned"):
+                raise
+            restored = _restore_locked(home, state)
+            result = _launch_locked(home, restored, timeout)
+            confirm_worker(home, restored, timeout)
+            result.update(recovered=True, failed_version=state["current"]["version"])
+        else:
+            if pending:
+                # Only an owned health response for this exact version commits
+                # activation. A failed confirmation write remains restartable.
+                write_json(home / "run/activation.json", {"schema": 1, "phase": "confirmed",
+                                                         "current": state["current"]})
+                write_json(home / "installation.json", {**state, "activation_pending": False})
+                result["activation_pending"] = False
+    if open_browser:
+        webbrowser.open(result["url"])
+    return result
 
 
 def stop_runtime(home: Path, *, cancel: bool = False) -> dict:
@@ -620,7 +770,10 @@ def uninstall(home: Path) -> dict:
             if path.is_symlink() or path.is_junction() or not path.is_dir():
                 raise ManageError("Unexpected release entry; nothing was removed")
             verify_bundle(path)
-        write_json(home / "installation.json", {**state, "current": None, "previous": None})
+        write_json(home / "installation.json", {**state, "current": None, "previous": None,
+                                                 "previous_python": None, "activation_pending": False})
+        for note in ("stable-channel.json", "update-offer.json"):
+            (home / "run" / note).unlink(missing_ok=True)
         for path in (home / "releases").iterdir():
             shutil.rmtree(path)
         return {"ok": True, "state": "uninstalled", "data_preserved": True, "accounts_unchanged": True,
@@ -642,7 +795,7 @@ def main(argv=None) -> int:
         item.add_argument("--search-port", type=int, default=8888)
     start = commands.add_parser("start")
     start.add_argument("--open", action="store_true")
-    start.add_argument("--timeout", type=float, default=660)
+    start.add_argument("--timeout", type=float, default=780)
     commands.add_parser("status")
     stop = commands.add_parser("stop")
     stop.add_argument("--cancel", action="store_true", help="Explicitly cancel this owned launch instead of waiting for a safe checkpoint")
@@ -659,13 +812,9 @@ def main(argv=None) -> int:
         elif args.command in {"install", "update"}:
             result = install(home, safe_path(args.bundle), ports={"app": args.port, "docling": args.docling_port, "search": args.search_port}, update=args.command == "update")
             if result.get("restart_required"):
-                try:
-                    running = start_runtime(home, expected_key=result["release_key"])
-                    result.update(start_required=False, runtime=running)
-                except (ManageError, OSError) as error:
-                    rollback(home, expected_key=result["release_key"])
-                    restored = start_runtime(home)
-                    raise ManageError(f"Update startup failed; previous runtime restored ({restored['version']}): {error}") from error
+                running = start_runtime(home, expected_key=result["release_key"])
+                result.update(ok=not running.get("recovered"), start_required=False, runtime=running,
+                              activation_pending=False, version=running["version"])
         elif args.command == "start":
             result = start_runtime(home, timeout=max(1, min(900, args.timeout)), open_browser=args.open)
         elif args.command == "status":

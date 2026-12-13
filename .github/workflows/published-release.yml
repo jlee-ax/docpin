@@ -4,6 +4,7 @@ on:
     types: [published]
 permissions:
   contents: read
+  attestations: read
 jobs:
   verify-assets:
     runs-on: ubuntu-latest
@@ -25,6 +26,11 @@ jobs:
           gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --pattern "$name" --pattern "$name.sha256" --dir "$RUNNER_TEMP/docpin-assets"
       - name: Compare uploaded files with the tagged sources and guides
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           python3 -B tools/verify_release.py --archive "$RUNNER_TEMP/docpin-assets/docpin-${GITHUB_REF_NAME#v}.zip"
+          python3 -B tools/stable_gate.py verify --archive "$RUNNER_TEMP/docpin-assets/docpin-${GITHUB_REF_NAME#v}.zip"
+          gh release verify "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY"
+          gh release verify-asset "$GITHUB_REF_NAME" "$RUNNER_TEMP/docpin-assets/docpin-${GITHUB_REF_NAME#v}.zip" --repo "$GITHUB_REPOSITORY"

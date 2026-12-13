@@ -23,10 +23,12 @@ Intel Mac, Windows ARM, 원격 Docker, 다중 사용자·공개 서버 호스팅
 
 ## 1. 플러그인 등록과 setup
 
-아래 명령을 Codex CLI에서 실행해 DocPin [v0.1.47](https://github.com/jlee-ax/docpin/releases/tag/v0.1.47)을 등록하세요.
+**이미 설치했다면** 새 태그를 덧붙이지 말고 [안정 채널 전환 안내](MANAGEMENT.ko.md)를 따르세요. 아래 등록 명령은 처음 설치할 때 사용합니다.
+
+아래 명령을 Codex CLI에서 실행해 DocPin [v0.1.48](https://github.com/jlee-ax/docpin/releases/tag/v0.1.48)을 등록하세요.
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.47
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.48
 codex plugin add docpin@docpin
 ```
 
@@ -133,20 +135,20 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<PLUGIN_ROOT>\docpin.ps
 <details>
 <summary>릴리스 ZIP을 직접 내려받았다면</summary>
 
-릴리스의 **Assets**에서 소스 코드 압축 파일이 아닌 [docpin-0.1.47.zip](https://github.com/jlee-ax/docpin/releases/download/v0.1.47/docpin-0.1.47.zip)을 내려받으세요. 사용 중인 운영체제에 맞는 명령을 실행하고 결과를 다음 SHA-256과 대조하세요.
+릴리스의 **Assets**에서 소스 코드 압축 파일이 아닌 [docpin-0.1.48.zip](https://github.com/jlee-ax/docpin/releases/download/v0.1.48/docpin-0.1.48.zip)을 내려받으세요. 사용 중인 운영체제에 맞는 명령을 실행하고 결과를 다음 SHA-256과 대조하세요.
 
-`0a223fa35f9d2de2ea200c34e5a6016367f1804445ed4fc9d3380e4e2f4bb575`
+`ba1d91a659c448c996885ebfd4e5c1365bf84a4912853dba1ae45125cd9f84a6`
 
-[체크섬 파일](https://github.com/jlee-ax/docpin/releases/download/v0.1.47/docpin-0.1.47.zip.sha256) · [배포 파일 목록](https://github.com/jlee-ax/docpin/blob/v0.1.47/release-inventory.json) · [DocPin Source-Available License 1.1](https://github.com/jlee-ax/docpin/blob/v0.1.47/LICENSE)
+[체크섬 파일](https://github.com/jlee-ax/docpin/releases/download/v0.1.48/docpin-0.1.48.zip.sha256) · [배포 파일 목록](https://github.com/jlee-ax/docpin/blob/v0.1.48/release-inventory.json) · [DocPin Source-Available License 1.1](https://github.com/jlee-ax/docpin/blob/v0.1.48/LICENSE)
 
 ```sh
 # macOS
-shasum -a 256 docpin-0.1.47.zip
+shasum -a 256 docpin-0.1.48.zip
 ```
 
 ```powershell
 # Windows
-Get-FileHash .\docpin-0.1.47.zip -Algorithm SHA256
+Get-FileHash .\docpin-0.1.48.zip -Algorithm SHA256
 ```
 
 값이 다르면 설치하지 마세요. 체크섬은 파일의 무결성을 확인하는 값으로, 배포자의 신원을 증명하지는 않습니다.

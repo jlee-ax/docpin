@@ -13,18 +13,21 @@ Codex に **DocPin manage** で必要な操作を依頼し、既存のインス�
 | Remove app | コードを削除し、研究・アカウント・設定・専用ランタイム・単独コントローラーを保持。 |
 | Reinstall | 元のホームと保存済みデータを使用。 |
 
-## タグを指定した更新
+## GitHub 安定チャネルで更新する
 
-変更履歴と対応範囲を読み、必要に応じて Research Vault でバックアップします。エクスポートは非公開資料です。確認した新タグで GitHub マーケットプレイスの登録とプラグインを更新し、Codex が使う版を確認します。新プラグインに**既存アプリの更新**を依頼すればホーム・ポート・データを引き継ぎます。プラグインの更新だけでアプリは更新されません。返された版と状態を確認し、場所不明や使用中のエラーを避けるために別のインストールを作らないでください。
+Git と Git マーケットプレイス対応の最新 Codex CLI が必要です。今のプラグインに `channel` がなければ、最初の一度だけ[インストール手順](INSTALL.ja.md)に従い公式 ZIP を検証して新しいフォルダーに展開してください。ここが `<PLUGIN_ROOT>` です。アプリや Codex のキャッシュには上書きしません。
 
-[インストールガイド](INSTALL.ja.md)と同じタグでプラグインを登録し、Codex に既存アプリの更新を依頼してください。
+1. 既存のインストールを `stable` に切り替えるよう依頼します（`channel`）。DocPin の Git 登録だけを変更し、アプリはそのままです。チャネルが未公開の場合は既存登録を維持します。独自の登録、無効化された登録、管理者の設定は自動変更しません。
+2. 更新確認を依頼します（`check-update`）。Codex の起動時にプラグインだけが先に更新される場合もあります。インストール版、実行中の版、対象リリース、ライセンス、ZIP のハッシュを確認します。常駐サービスは不要です。
+3. 提示された版を承認するとアプリが切り替わります（`update`）。承認は15分間、一度だけ有効です。対象の変更や期限切れ、処理中の場合は作業完了後に再確認してください。実行中なら再起動し、停止中なら次に開く際に確認します。
 
-```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.47
-codex plugin add docpin@docpin
-```
+| macOS | Windows PowerShell |
+| --- | --- |
+| `/bin/sh "<PLUGIN_ROOT>/docpin.sh" channel` | `& "<PLUGIN_ROOT>\docpin.ps1" -Action channel` |
+| `/bin/sh "<PLUGIN_ROOT>/docpin.sh" check-update` | `& "<PLUGIN_ROOT>\docpin.ps1" -Action check-update` |
+| `/bin/sh "<PLUGIN_ROOT>/docpin.sh" update --approve <approval>` | `& "<PLUGIN_ROOT>\docpin.ps1" -Action update -Approve <approval>` |
 
-固定タグは将来版を自動追跡しません。同じ版の公開タグやパッケージを差し替えないでください。アプリ更新には停止時間があります。Pi の承認制のアプリ内更新は別です。
+中断したら通常どおり開きます。アプリと回答ワーカーが起動しない場合は以前の互換版に復帰します。`status` で `activation_pending` が真なら未確定です。研究フォルダーの上書き、回答の強制中止、二重インストールは避けてください。Pi の更新は別です。公式ストアではなく GitHub の公開リリースと Codex の登録を使用します。
 
 ## 設置先を指定する場合
 

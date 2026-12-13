@@ -18,10 +18,12 @@ Codex にプラグインを登録し、セットアップを一度依頼しま�
 
 ## 1. プラグインの登録とセットアップ
 
-Codex CLI で DocPin [v0.1.47](https://github.com/jlee-ax/docpin/releases/tag/v0.1.47) を登録します。
+**すでにインストール済みの場合**は新しいタグを重ねて登録せず、[安定チャネルへの移行手順](MANAGEMENT.ja.md)に従ってください。以下は初回登録用です。
+
+Codex CLI で DocPin [v0.1.48](https://github.com/jlee-ax/docpin/releases/tag/v0.1.48) を登録します。
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.47
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.48
 codex plugin add docpin@docpin
 ```
 
@@ -67,20 +69,20 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<PLUGIN_ROOT>\docpin.ps
 
 ### 手動でダウンロードした ZIP の検証
 
-リリースの **Assets** から、ソースコードのアーカイブではなく [docpin-0.1.47.zip](https://github.com/jlee-ax/docpin/releases/download/v0.1.47/docpin-0.1.47.zip) をダウンロードします。お使いの OS に対応するコマンドの出力を、次の SHA-256 と照合してください。
+リリースの **Assets** から、ソースコードのアーカイブではなく [docpin-0.1.48.zip](https://github.com/jlee-ax/docpin/releases/download/v0.1.48/docpin-0.1.48.zip) をダウンロードします。お使いの OS に対応するコマンドの出力を、次の SHA-256 と照合してください。
 
-`0a223fa35f9d2de2ea200c34e5a6016367f1804445ed4fc9d3380e4e2f4bb575`
+`ba1d91a659c448c996885ebfd4e5c1365bf84a4912853dba1ae45125cd9f84a6`
 
-[チェックサムファイル](https://github.com/jlee-ax/docpin/releases/download/v0.1.47/docpin-0.1.47.zip.sha256) · [ファイル一覧](https://github.com/jlee-ax/docpin/blob/v0.1.47/release-inventory.json) · [DocPin Source-Available License 1.1](https://github.com/jlee-ax/docpin/blob/v0.1.47/LICENSE)
+[チェックサムファイル](https://github.com/jlee-ax/docpin/releases/download/v0.1.48/docpin-0.1.48.zip.sha256) · [ファイル一覧](https://github.com/jlee-ax/docpin/blob/v0.1.48/release-inventory.json) · [DocPin Source-Available License 1.1](https://github.com/jlee-ax/docpin/blob/v0.1.48/LICENSE)
 
 ```sh
 # macOS
-shasum -a 256 docpin-0.1.47.zip
+shasum -a 256 docpin-0.1.48.zip
 ```
 
 ```powershell
 # Windows
-Get-FileHash .\docpin-0.1.47.zip -Algorithm SHA256
+Get-FileHash .\docpin-0.1.48.zip -Algorithm SHA256
 ```
 
 値が一致しない場合はインストールしないでください。チェックサムはファイルの完全性を確認するもので、配布者の署名ではありません。[更新・停止・削除・再インストール](MANAGEMENT.ja.md)。アプリを削除しても研究データは残ります。

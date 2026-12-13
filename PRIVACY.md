@@ -10,6 +10,8 @@ repository. Local storage does not mean all-local inference.
 
 ## What Leaves Your Computer
 
+Stable enrollment and update checks contact GitHub to verify the repository, tag, release and package hash. They do not send research documents, prompts, answers or Pi credentials. The registered profile and temporary approval stay on this computer.
+
 | Operation | Recipient | Material involved |
 | --- | --- | --- |
 | Model answers, independent review and background knowledge work | Your selected OpenAI model through the host Pi runtime | Questions, document passages, selected content and inspected document images as needed |

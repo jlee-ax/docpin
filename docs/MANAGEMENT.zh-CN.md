@@ -13,18 +13,21 @@
 | Remove app | 移除代码，保留研究、账户、设置、专用运行时及独立控制器。 |
 | Reinstall | 复用原目录和保留的数据。 |
 
-## 按标签更新
+## 通过 GitHub 稳定通道更新
 
-先检查更新日志和支持范围，需要时用 Research Vault 备份，导出文件应保密。用经核实的新标签更新 GitHub 插件来源并安装插件，确认 Codex 将用的版本。让新插件**更新现有应用**，保留目录、端口与数据。刷新插件本身不会更新运行中的应用。检查返回的版本与状态，不要为绕过目录缺失或忙碌错误再建一个安装。
+需要 Git 和支持 Git 插件市场的新版 Codex CLI。如果原插件不支持 `channel`，请先按照[安装指南](INSTALL.zh-CN.md)验证官方 ZIP 并解压到新目录，仅需一次。该目录即 `<PLUGIN_ROOT>`。不要覆盖应用或 Codex 缓存。
 
-使用与[安装指南](INSTALL.zh-CN.md)相同的标签注册插件，然后请 Codex 更新现有应用。
+1. 请 Codex 将现有安装切换到 `stable`（`channel`）。此操作仅更改 DocPin 的 Git 注册，不替换应用。如果通道尚未发布，则保留原有注册。自定义、已禁用或由管理员配置的来源不会自动更改。
+2. 请求检查更新（`check-update`）。Codex 启动时也可能先刷新插件。请核对已安装版本、实际运行版本、目标发行版、许可证和 ZIP 哈希。无需后台常驻服务。
+3. 批准显示的版本后才会切换应用（`update`）。批准在15分钟内仅可使用一次。若目标变化、已过期或正在处理任务，请在任务完成后重新检查。应用若在运行则重启，若已停止则下次打开时验证。
 
-```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.47
-codex plugin add docpin@docpin
-```
+| macOS | Windows PowerShell |
+| --- | --- |
+| `/bin/sh "<PLUGIN_ROOT>/docpin.sh" channel` | `& "<PLUGIN_ROOT>\docpin.ps1" -Action channel` |
+| `/bin/sh "<PLUGIN_ROOT>/docpin.sh" check-update` | `& "<PLUGIN_ROOT>\docpin.ps1" -Action check-update` |
+| `/bin/sh "<PLUGIN_ROOT>/docpin.sh" update --approve <approval>` | `& "<PLUGIN_ROOT>\docpin.ps1" -Action update -Approve <approval>` |
 
-固定标签不会自动跟进新版本，不得替换同一已发布版本的标签或包内容。应用更新会有短暂停机；Pi 在应用内经用户批准的更新另行处理。
+若中断，请正常打开 DocPin。程序会确认应用和回答进程已启动，失败时恢复到先前的兼容版本。`status` 中的 `activation_pending` 为真表示尚未确认。不要覆盖研究目录、强制取消回答或创建第二套安装。Pi 需单独更新。本通道使用 GitHub 公开发行版及 Codex 注册，无需官方市场。
 
 ## 自定义安装位置
 
