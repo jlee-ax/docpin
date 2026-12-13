@@ -1,5 +1,6 @@
 """Run the History regressions on independently extracted release bytes."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -16,7 +17,7 @@ from verify_release import PLUGIN, ROOT, tree, verify_archive
 def run_tests(root):
     tools = root / "tools"
     results = {}
-    for name in (
+    suites = (
         "test_foundation_backoff.py",
         "test_foundation_protocol_upgrade.py",
         "test_foundation_queue_turns.py",
@@ -29,7 +30,9 @@ def run_tests(root):
         "test_foundation_source_quotes.py",
         "test_foundation_workflow.py",
         "test_history_restart_reconciliation.py",
-    ):
+    )
+
+    def run_suite(name):
         path = tools / name
         args = [sys.executable, "-B", "-X", "utf8", str(path), "-v"]
         output = checked_run(args, root)
@@ -37,7 +40,11 @@ def run_tests(root):
         count = re.search(r"^Ran (\d+) tests? in ", output, re.M)
         if not cases or not count or len(cases) != int(count[1]) or not output.rstrip().endswith("OK"):
             raise ValueError(f"Unverified test count or skipped cases in {path.name}\n{output[-2000:]}")
-        results[path.name] = {"passed": cases}
+        return name, {"passed": cases}
+
+    # Each suite owns its temp data, runs in a distinct interpreter, and reads the same extracted ZIP.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results.update(pool.map(run_suite, suites))
     path = tools / "test_foundation_relation_boundaries.mjs"
     output = checked_run(["node", "--test", "--test-reporter=tap", str(path)], root)
     passed, skipped = [], []
