@@ -70,6 +70,8 @@ codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.48
 codex plugin add docpin@docpin
 ```
 
+<sub>バージョンタグを指定して登録した場合は、一度[安定チャネルに切り替える](docs/MANAGEMENT.ja.md)と、以降はプラグインが自動で更新されます。</sub>
+
 </details>
 
 **<img src="docs/images/badges/step-launch.png" width="43" height="22" alt="手順 2"> DocPin をインストールして開く**
@@ -93,6 +95,8 @@ Install DocPin and open it.
 
 [インストールガイド](docs/INSTALL.ja.md) · [トラブルシューティング](docs/TROUBLESHOOTING.ja.md)
 
+> <sub>**アップデート** · DocPin プラグインは Codex が自動で更新します。DocPin アプリはユーザーの承認後に更新されます。</sub><br><sub>v0.1.48 から正式に対応しています。以前のバージョンをお使いの場合は、[最新版に更新してください。](docs/MANAGEMENT.ja.md#github-安定チャネルで更新する)</sub>
+
 <details open>
 <summary>0.1.44 のインストール・更新テスト</summary>
 
@@ -111,7 +115,7 @@ Docker が入っていない Apple シリコン搭載 Mac と x64 版 Windows �
 
 端末の外部に送信される情報は[プライバシーポリシー](PRIVACY.ja.md)に、脆弱性の報告手順は[セキュリティポリシー](SECURITY.ja.md)に記載しています。
 
-[安定チャネル](docs/MANAGEMENT.ja.md)に一度登録すれば、毎回 ZIP を取得したりタグを指定したりする必要はありません。プラグインとは別に、アプリは承認した版にだけ切り替わります。アプリを削除しても研究データと設定は残ります。
+アプリを削除しても研究データと設定は残ります。
 
 ## 主な機能
 

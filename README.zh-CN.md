@@ -70,6 +70,8 @@ codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.48
 codex plugin add docpin@docpin
 ```
 
+<sub>如果您使用版本标签注册了插件，只需[切换到稳定通道](docs/MANAGEMENT.zh-CN.md)一次，即可启用插件自动更新。</sub>
+
 </details>
 
 **<img src="docs/images/badges/step-launch.png" width="43" height="22" alt="第 2 步"> 安装并打开 DocPin**
@@ -93,6 +95,8 @@ Install DocPin and open it.
 
 [安装指南](docs/INSTALL.zh-CN.md) · [故障排查](docs/TROUBLESHOOTING.zh-CN.md)
 
+> <sub>**更新** · Codex 会自动更新 DocPin 插件。DocPin 应用会在您批准后更新。</sub><br><sub>此功能自 v0.1.48 起正式支持。如果您使用的是旧版本，请[更新至最新版本](docs/MANAGEMENT.zh-CN.md#通过-github-稳定通道更新)。</sub>
+
 <details open>
 <summary>0.1.44 安装与更新测试</summary>
 
@@ -111,7 +115,7 @@ Install DocPin and open it.
 
 [隐私政策](PRIVACY.zh-CN.md)说明了 DocPin 会将哪些数据发送到外部服务。如需报告安全漏洞，请参阅[安全政策](SECURITY.zh-CN.md)。
 
-一次注册[稳定通道](docs/MANAGEMENT.zh-CN.md)后，无需每次下载 ZIP 或指定标签。插件可独立更新，应用仅切换到您批准的版本。卸载应用会保留研究数据和设置。
+卸载应用会保留研究数据和设置。
 
 ## 主要功能
 

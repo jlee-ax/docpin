@@ -70,6 +70,8 @@ codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.48
 codex plugin add docpin@docpin
 ```
 
+<sub>If you registered the plugin with a version tag, [switch to the stable channel](docs/MANAGEMENT.md) once to enable automatic plugin updates.</sub>
+
 </details>
 
 **<img src="docs/images/badges/step-launch.png" width="43" height="22" alt="Step 2"> Install and open DocPin**
@@ -93,6 +95,8 @@ Install DocPin and open it.
 
 [Installation guide](docs/INSTALL.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)
 
+> <sub>**Updates** · Codex updates the DocPin plugin automatically. The DocPin app updates only with your approval.</sub><br><sub>Available since v0.1.48. If you’re using an earlier version, [update to the latest version](docs/MANAGEMENT.md#stable-updates).</sub>
+
 <details open>
 <summary>Installation and update checks for 0.1.44</summary>
 
@@ -111,7 +115,7 @@ The installation tests used a Mac with Apple silicon and an x64 Windows virtual 
 
 The [privacy policy](PRIVACY.md) describes which data DocPin sends to external services. To report a vulnerability, follow the [security policy](SECURITY.md).
 
-Opt in once to the [stable channel](docs/MANAGEMENT.md) to follow GitHub releases. Codex can refresh the plugin independently. DocPin switches the app only with your approval. Removing the app leaves research and settings on disk.
+Removing the app leaves research and settings on disk.
 
 ## Features
 

@@ -71,6 +71,8 @@ codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.48
 codex plugin add docpin@docpin
 ```
 
+<sub>버전 태그로 등록한 경우 [안정 채널로 한 번 전환](docs/MANAGEMENT.ko.md)하면 플러그인이 자동으로 갱신됩니다.</sub>
+
 </details>
 
 **<img src="docs/images/badges/step-launch.png" width="43" height="22" alt="2단계"> DocPin 설치 및 실행**
@@ -94,6 +96,8 @@ DocPin을 설치하고 열어 주세요.
 
 [상세 설치 안내](docs/INSTALL.ko.md) · [문제 해결](docs/TROUBLESHOOTING.ko.md)
 
+> <sub>**업데이트** · DocPin 플러그인은 Codex에서 자동 갱신되며, DocPin 앱은 사용자 승인 후 업데이트됩니다.</sub><br><sub>v0.1.48부터 정식 지원됩니다. 이전 버전을 사용 중이시라면 [최신 버전으로 업데이트해 주세요.](docs/MANAGEMENT.ko.md#github-안정-채널로-업데이트)</sub>
+
 <details open>
 <summary>0.1.44 설치·업데이트 검증</summary>
 
@@ -112,7 +116,7 @@ Docker가 없는 Apple Silicon Mac과 Windows x64 가상 머신에서 설치를 
 
 컴퓨터 외부로 전송되는 정보는 [데이터 처리 정책](PRIVACY.ko.md)에, 취약점 신고 절차는 [보안 정책](SECURITY.ko.md)에 안내되어 있습니다.
 
-[안정 채널](docs/MANAGEMENT.ko.md)에 한 번 등록하면 매번 ZIP을 받거나 태그를 지정할 필요가 없습니다. 플러그인 갱신과 별개로 앱은 사용자가 승인한 버전으로만 전환합니다. 앱을 제거해도 연구 데이터와 설정은 남습니다.
+앱을 제거해도 연구 데이터와 설정은 남습니다.
 
 ## 주요 기능
 
