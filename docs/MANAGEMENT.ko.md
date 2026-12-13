@@ -13,18 +13,21 @@ Codex에 **DocPin manage**로 원하는 작업을 요청하고 기존 설치를 
 | Remove app | 코드만 제거하고 연구·계정·설정·전용 런타임·독립 제어기를 보존합니다. |
 | Reinstall | 원래 홈과 데이터를 재사용합니다. |
 
-## 태그를 지정해 업데이트하기
+## GitHub 안정 채널로 업데이트
 
-변경 이력과 지원 범위를 확인하고 필요하면 Research Vault에서 백업하세요. 내보낸 파일은 비공개 자료입니다. 검증한 새 태그로 GitHub 마켓플레이스 등록과 플러그인을 갱신한 뒤 Codex가 사용할 버전을 확인하세요. 새 플러그인에 **기존 앱을 업데이트**하도록 요청하면 홈·포트·데이터를 보존합니다. 플러그인 등록 갱신만으로 앱이 바뀌지는 않습니다. 반환된 버전과 상태를 확인하고, 경로 미확인·작업 중 오류를 피해 두 번째 설치를 만들지 마세요.
+Git과 Git 마켓플레이스를 지원하는 최신 Codex CLI가 필요합니다. 기존 플러그인에 `channel`이 없다면 처음 한 번만 [설치 안내](INSTALL.ko.md)에 따라 공식 ZIP을 검증하고 새 폴더에 푸세요. 그 폴더가 아래의 `<PLUGIN_ROOT>`입니다. 앱 설치 위치나 Codex 캐시에 덮어쓰지 마세요.
 
-[설치 안내](INSTALL.ko.md)와 같은 태그로 플러그인을 등록한 뒤 Codex에 기존 앱 업데이트를 요청하세요.
+1. 기존 설치를 `stable`로 전환해 달라고 요청하세요(`channel`). DocPin의 Git 등록만 변경하며 실행 앱은 그대로 둡니다. 공개 채널이 준비되지 않았다면 기존 등록을 유지합니다. 사용자 지정·비활성·관리자 지정 등록은 자동 변경하지 않습니다.
+2. 업데이트 확인을 요청하세요(`check-update`). Codex 시작 시 플러그인이 먼저 갱신될 수도 있습니다. 설치된 앱과 실제 실행 버전, 대상 릴리스, 라이선스와 ZIP 해시를 확인합니다. 별도 상주 프로그램은 필요 없습니다.
+3. 제시된 버전을 승인하면 앱을 전환합니다(`update`). 승인은 15분 동안 한 번만 유효합니다. 대상이 바뀌거나 시간이 지났다면 다시 확인하세요. 진행 중인 연구는 완료한 뒤 다시 요청합니다. 실행 중인 앱은 재시작하고, 중지 상태라면 다음에 열 때 확인합니다.
 
-```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.47
-codex plugin add docpin@docpin
-```
+| macOS | Windows PowerShell |
+| --- | --- |
+| `/bin/sh "<PLUGIN_ROOT>/docpin.sh" channel` | `& "<PLUGIN_ROOT>\docpin.ps1" -Action channel` |
+| `/bin/sh "<PLUGIN_ROOT>/docpin.sh" check-update` | `& "<PLUGIN_ROOT>\docpin.ps1" -Action check-update` |
+| `/bin/sh "<PLUGIN_ROOT>/docpin.sh" update --approve <approval>` | `& "<PLUGIN_ROOT>\docpin.ps1" -Action update -Approve <approval>` |
 
-태그는 후속 버전을 자동으로 추적하지 않습니다. 같은 버전의 공개 태그나 패키지 파일을 교체하지 마세요. 앱 업데이트 때 일시 중단될 수 있습니다. Pi의 앱 내 승인형 업데이트는 별도입니다.
+전환 중 끊겼다면 평소처럼 DocPin을 여세요. 새 앱과 답변 작업자의 기동을 확인하며, 실패하면 이전 호환 버전으로 복구합니다. `status`에서 `activation_pending`이 참이면 아직 전환 완료가 아닙니다. 연구 폴더를 덮어쓰거나, 답변을 강제 취소하거나, 다른 설치를 만들지 마세요. Pi 업데이트는 별도입니다. 이 방식은 공식 마켓 등록 없이 GitHub 공개 릴리스와 기존 Codex 등록을 사용합니다.
 
 ## 사용자 지정 경로
 

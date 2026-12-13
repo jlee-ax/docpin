@@ -52,10 +52,21 @@ def check_release_docs(root: Path, files: dict[str, bytes], version: str, digest
         for name in (readme, install, manage):
             text = documents[name]
             lines = [line.strip() for line in text.splitlines() if line.strip().startswith("codex plugin ")]
-            expect(name, lines == commands, f"registration commands for {tag}")
+            if name == manage and version != "0.1.47":
+                expect(name, not lines and "--ref " not in text, "no manual tag switch for updates")
+                for term in ("`stable`", "docpin.sh\" channel", "docpin.sh\" check-update",
+                             "update --approve <approval>", "-Action channel", "-Action check-update",
+                             "-Action update -Approve <approval>", "`activation_pending`"):
+                    expect(name, term in text, term)
+            else:
+                expect(name, lines == commands, f"registration commands for {tag}")
             # Scope checks to DocPin pins. Runtimes and historical measurements have their own versions.
             pins = re.findall(r"(?:\bv|docpin-)(\d+\.\d+\.\d+)", text)
-            expect(name, set(pins) == {version}, f"only {tag} installation pins")
+            expected_pins = set() if name == manage and version != "0.1.47" else {version}
+            expect(name, set(pins) == expected_pins, f"{tag} install pins only on first installation")
+        if version != "0.1.47":
+            expect(readme, f"]({manage})" in documents[readme], "link to stable enrollment")
+            expect(install, f"](MANAGEMENT{suffix})" in documents[install], "link to stable enrollment")
         for name in (readme, install):
             text = documents[name]
             expect(name, text.count(release) == 1, release)

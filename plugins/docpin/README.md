@@ -5,9 +5,9 @@ Windows x64 are supported. This desktop-only plugin uses setup/manage skills,
 not lifecycle hooks or a remote hosted service.
 
 [Overview](https://github.com/jlee-ax/docpin)
-· [Installation](https://github.com/jlee-ax/docpin/blob/v0.1.43/docs/INSTALL.md)
-· [한국어 설치](https://github.com/jlee-ax/docpin/blob/v0.1.43/docs/INSTALL.ko.md)
-· [Management](https://github.com/jlee-ax/docpin/blob/v0.1.43/docs/MANAGEMENT.md)
+· [Installation](https://github.com/jlee-ax/docpin/blob/v0.1.48/docs/INSTALL.md)
+· [한국어 설치](https://github.com/jlee-ax/docpin/blob/v0.1.48/docs/INSTALL.ko.md)
+· [Management](https://github.com/jlee-ax/docpin/blob/v0.1.48/docs/MANAGEMENT.md)
 
 ## Setup
 
@@ -30,9 +30,16 @@ Mac, Windows ARM and remote Docker are unsupported. Inference is not all-local.
 
 ## Management And Retention
 
-Use the manage skill for `status`, `doctor`, `start`, `stop`, `update`, `rollback`
+Use the manage skill for `status`, `doctor`, `start`, `stop`, `rollback`
 or `uninstall`. `install` prepares/installs without starting; `prepare` only
 prepares dependencies. Respect active work; cancellation is an explicit choice.
+
+To follow GitHub releases, opt in once with `channel` from this verified
+package. Codex CLI and Git are required. Use `check-update` to refresh the
+plugin and inspect the stable release. Only after approval, run `update` with
+`--approve <value>` or `-Approve <value>` from that check. Existing installations
+open their saved app until an approved switch. If the first start is interrupted,
+open again. A failed launch restores the last verified compatible app when idle.
 
 Default homes: `~/Library/Application Support/DocPin` (Mac),
 `%LOCALAPPDATA%\DocPin` (Windows). Explicit `--home` before the macOS action or

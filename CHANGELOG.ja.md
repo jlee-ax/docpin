@@ -2,6 +2,10 @@
 
 <p align="center"><a href="README.ja.md">DocPin</a> · <a href="CHANGELOG.md" lang="en">English</a> · <a href="CHANGELOG.ko.md" lang="ko">한국어</a> · <a href="CHANGELOG.zh-CN.md" lang="zh-CN">简体中文</a> · <strong>日本語</strong></p>
 
+## 0.1.48 - 未リリース
+
+GitHub 安定チャネルへの任意登録に対応しました。プラグイン更新とアプリごとの承認を分離し、中断時は次の起動で確認して、失敗時に以前の互換版へ戻します。
+
 ## 0.1.47 · 2026-12-14
 
 - Activity の更新時に過去の回答を描画し直さなくなりました。History のライブラリでは変更のあった行だけを更新し、フォーカスとスクロール位置を維持します。

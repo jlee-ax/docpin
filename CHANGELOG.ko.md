@@ -2,6 +2,10 @@
 
 <p align="center"><a href="README.ko.md">DocPin</a> · <a href="CHANGELOG.md" lang="en">English</a> · <strong>한국어</strong> · <a href="CHANGELOG.zh-CN.md" lang="zh-CN">简体中文</a> · <a href="CHANGELOG.ja.md" lang="ja">日本語</a></p>
 
+## 0.1.48 - 미출시
+
+GitHub 안정 채널을 선택할 수 있습니다. 플러그인 갱신과 특정 앱 버전의 전환 승인을 분리했습니다. 전환 중 종료되면 다음에 열 때 기동을 확인하고 실패 시 이전 호환 버전으로 복구합니다.
+
 ## 0.1.47 - 2026-12-14
 
 - Activity가 갱신될 때 이전 답변을 다시 그리지 않습니다. History 라이브러리는 변경된 행만 갱신해 포커스와 스크롤 위치를 유지합니다.

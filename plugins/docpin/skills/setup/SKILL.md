@@ -15,10 +15,13 @@ Use the native bootstrap, never a system Python or Node:
 The PowerShell execution-policy option is per process. Supported architectures
 are Apple Silicon and Windows x64 only.
 
-When the user requests installation and launch, use `setup`. It verifies the
-bundle, prepares checksum-pinned private Python/Node, the retained exact Pi
-selection, SDK/extension loading and pinned container images, installs or safely
-updates, then starts. For installation without launch use `install`. Plugin
+When the user requests installation and launch, use `setup`. A fresh installation
+verifies the bundle, prepares checksum-pinned private Python/Node, the retained
+Pi selection, SDK/extension loading and pinned container images, then starts.
+For an existing app it opens the installed release, completing or reverting an
+already approved pending launch. It never authorizes a new version. Use manage
+for stable enrollment, update checks and version-specific user approval.
+For installation without launch use `install`. Plugin
 installation alone grants neither app installation nor permission to start.
 Explain downloads and disk requirements before first setup.
 

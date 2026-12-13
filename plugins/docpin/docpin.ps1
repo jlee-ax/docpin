@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('setup','install','update','prepare','doctor','start','status','stop','uninstall','rollback')]
+    [ValidateSet('setup','install','channel','check-update','update','prepare','doctor','start','status','stop','uninstall','rollback')]
     [string]$Action = 'setup',
     [string]$DocPinHome = '',
     [int]$Port = 8765,
@@ -12,7 +12,9 @@ param(
     [ValidateSet('install','later','cancel','opened')]
     [string]$DockerDecision,
     [ValidatePattern('^[0-9a-f]{32}$')]
-    [string]$RequestId
+    [string]$RequestId,
+    [ValidatePattern('^[0-9a-f]{32}$')]
+    [string]$Approve
 )
 $ErrorActionPreference = 'Stop'
 if ($InteractiveSetup -or $SelectSetupSettings) {
@@ -170,6 +172,7 @@ try {
     if ($Cancel) { $arguments += '--cancel' }
     if ($DockerDecision) { $arguments += @('--docker-decision', $DockerDecision) }
     if ($RequestId) { $arguments += @('--request-id', $RequestId) }
+    if ($Approve) { $arguments += @('--approve', $Approve) }
     & (Join-Path $temporary 'python/python.exe') @arguments
     $exitCode = $LASTEXITCODE
 } finally {

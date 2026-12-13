@@ -54,7 +54,7 @@
 
 ## インストール
 
-DocPin は **Apple シリコン搭載の Mac と x64 版 Windows PC** で動作します。この手順では [v0.1.47](https://github.com/jlee-ax/docpin/releases/tag/v0.1.47) を使用します。バージョンごとの変更点は[変更履歴](CHANGELOG.ja.md)をご覧ください。
+DocPin は **Apple シリコン搭載の Mac と x64 版 Windows PC** で動作します。この手順では [v0.1.48](https://github.com/jlee-ax/docpin/releases/tag/v0.1.48) を使用します。バージョンごとの変更点は[変更履歴](CHANGELOG.ja.md)をご覧ください。
 
 **<img src="docs/images/badges/step-register.png" width="43" height="22" alt="手順 1"> プラグインを登録** → **<img src="docs/images/badges/step-launch.png" width="43" height="22" alt="手順 2"> DocPin をインストールして開く**
 
@@ -66,7 +66,7 @@ DocPin は **Apple シリコン搭載の Mac と x64 版 Windows PC** で動作�
 macOS ではターミナル、Windows では PowerShell で次のコマンドを実行します。
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.47
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.48
 codex plugin add docpin@docpin
 ```
 
@@ -111,7 +111,7 @@ Docker が入っていない Apple シリコン搭載 Mac と x64 版 Windows �
 
 端末の外部に送信される情報は[プライバシーポリシー](PRIVACY.ja.md)に、脆弱性の報告手順は[セキュリティポリシー](SECURITY.ja.md)に記載しています。
 
-プラグインを更新したら、インストール済みの DocPin アプリも更新してください。アプリを更新しても研究データと設定は引き継がれます。アンインストール後も研究データはディスクに残り、必要に応じて別途削除できます。
+[安定チャネル](docs/MANAGEMENT.ja.md)に一度登録すれば、毎回 ZIP を取得したりタグを指定したりする必要はありません。プラグインとは別に、アプリは承認した版にだけ切り替わります。アプリを削除しても研究データと設定は残ります。
 
 ## 主な機能
 
@@ -287,7 +287,7 @@ Evidence と History の記録には **1,031 件のリクエスト**があり、
 
 ## 利用条件
 
-[**DocPin Source-Available License 1.1**](docs/license.ja.md) は、個人利用、研究、社内業務を含む組織内での利用と非公開の改変を認めています。公式リリースをそのまま使う場合は、外部向けの無料 Web サービスを運営できます。改変版を無料でホスティングする場合や、複製物を組織外に別途配布する場合は、事前に書面で許諾を得てください。原版・改変版の販売と、外部利用者に料金を課すホスティングは禁止されています。詳しい条件は [v0.1.47 に同梱のライセンス](https://github.com/jlee-ax/docpin/blob/v0.1.47/LICENSE) をご覧ください。
+[**DocPin Source-Available License 1.1**](docs/license.ja.md) は、個人利用、研究、社内業務を含む組織内での利用と非公開の改変を認めています。公式リリースをそのまま使う場合は、外部向けの無料 Web サービスを運営できます。改変版を無料でホスティングする場合や、複製物を組織外に別途配布する場合は、事前に書面で許諾を得てください。原版・改変版の販売と、外部利用者に料金を課すホスティングは禁止されています。詳しい条件は [v0.1.48 に同梱のライセンス](https://github.com/jlee-ax/docpin/blob/v0.1.48/LICENSE) をご覧ください。
 
 不具合や改善案は [GitHub Issues](https://github.com/jlee-ax/docpin/issues) で、コードや文書の変更はフォークからのプルリクエスト（PR）で受け付けています。著作権は貢献者に帰属します。PR の提出時に、GitHub の公式リリースおよびプラグインマーケットでの配布に同意してください。`main` へのマージはメンテナーが判断します。
 
