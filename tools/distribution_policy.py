@@ -14,7 +14,7 @@ from verify_release import ROOT, VERSION, sha, tree, verify_archive, PLUGIN
 WORKFLOW = ".github/workflows/release-check.yml"
 RUNNERS = {"ubuntu-latest": ("Linux", "X64"), "macos-latest": ("macOS", "ARM64"),
            "windows-latest": ("Windows", "X64")}
-TESTS = {"Verify sources", "Release tests", "Installer tests", "Suggestion submission",
+TESTS = {"Verify sources", "Release tests", "Answer delivery", "Installer tests", "Suggestion submission",
          "Suggestion handoff", "Build distribution", "Review tests", "Verify archive",
          "History archive tests", "Policy tests", "Record verified package"}
 

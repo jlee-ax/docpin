@@ -116,6 +116,27 @@ async function fixture({pairs, papers}) {
     await poll();
     expect(chatMessages.lastElementChild.dataset.kind===kind && !activeStatusRequestId,'incorrect terminal state');
   }
+  if (pairs === 20) {
+    let viewerActions = 0;
+    finalizeQuickViewerExecution = async () => { viewerActions++; };
+    for (const mode of ['quick', 'evidence', 'history']) {
+      for (const message of [null, '', ' \t\n', '\u200b\ufeff', {invalid:true}]) {
+        Object.assign(chatTurns.at(-1), {kind:'pending', pollSignature:'', text:'Working'});
+        const damaged = {...state, chat_mode:mode, status:'complete', assistant_message:message,
+          evidence_trace:evidence, activity_events:[{kind:'completed',title:'Response complete',status:'complete'}]};
+        apiJson=async()=>damaged;
+        await poll();
+        const turn=chatTurns.at(-1);
+        expect(turn.kind==='error' && !activeStatusRequestId && !turn.evidenceTrace, 'empty answer accepted');
+        expect(!turn.activityEvents.some(e=>e.kind==='completed') && !archivedAnswerTurn(damaged,1), 'false approval');
+        expect(!conversationContextForRequest().some(t=>t.text===turn.text || t.text==='Completed'), 'phantom context');
+      }
+    }
+    expect(viewerActions===0,'a blank response initiated a document action');
+    for (const text of ['0','Completed','\u2205','  Yes.\n']) {
+      expect(chatViewForState({status:'complete', assistant_message:text}).text===text, 'valid response changed');
+    }
+  }
   historySurface.hidden=false;
   documentSurface.hidden=true;
   historyLibraryMenu.hidden=false;
@@ -133,6 +154,7 @@ async function fixture({pairs, papers}) {
   expect(rows().length===papers && lookup(3),'library population');
   expect(historyLibraryList.offsetHeight>0,'hidden library');
   const control=lookup(4);
+  expect(control.previousElementSibling.getAttribute('aria-label')==='Focus Title 4 in knowledge graph','focus label');
   control.focus({preventScroll:true});
   const histTimes=[[],[]], mutations=[0,0], discarded=[0,0];
   const delivered=[];
@@ -194,6 +216,7 @@ async function fixture({pairs, papers}) {
   renderHistoryLibrary();
   expect(rows()[0].querySelector('.history-paper-title').textContent===first.title
     && !rows()[0].querySelector('.history-paper-title span'),'ordering or unescaped title');
+  expect(rows()[0].firstElementChild.getAttribute('aria-label')==='Focus '+first.title+' in knowledge graph','renamed focus label');
   return {rerenders,jumps,repeated,stable,chatMs:median(times),discarded,mutations,held,
     idleMs:median(histTimes[0]),updateMs:median(histTimes[1])};
 }

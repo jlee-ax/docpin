@@ -16,6 +16,11 @@ _BAD_MATH = re.compile(r"\\(?:href|url|includegraphics|htmlClass|htmlId|htmlStyl
 _TRIM = "\t\n\v\f\r \xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
 
 
+def has_answer_body(value: object) -> bool:
+    """Check presence only. Never trim the bytes bound to a review or citation."""
+    return isinstance(value, str) and re.search(r"[^\s\ufeff\u200b]", value) is not None
+
+
 def _record(obj, *keys):
     return type(obj) is dict and len(obj) == len(keys) and all(key in obj for key in keys)
 

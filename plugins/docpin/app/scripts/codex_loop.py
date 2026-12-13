@@ -301,7 +301,8 @@ def prompt_for_claim(claim: dict[str, object], base_url: str) -> dict[str, objec
                 "request_id": request.get("request_id"),
                 "claim_id": claim.get("claim_id"),
                 "status": "processed | failed",
-                "message": "optional result note or null",
+                "message": ("nonempty answer text if processed; optional failure note otherwise"
+                            if payload.get("chat_mode") else "optional result note or null"),
             },
             "note": "Use the app token option when token mode is active. This helper does not inject into Codex chat or mark results automatically.",
         },

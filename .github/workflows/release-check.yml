@@ -66,6 +66,8 @@ jobs:
         run: python -B tools/verify_release.py
       - name: Release tests
         run: python -B tools/test_release.py
+      - name: Answer delivery
+        run: python -B tools/test_answer_delivery.py
       - name: Installer tests
         run: python -B -m unittest discover -s tools -p 'test_first_setup*.py'
       - name: Suggestion submission

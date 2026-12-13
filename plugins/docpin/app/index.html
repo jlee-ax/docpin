@@ -10787,8 +10787,13 @@
       if (latest && !latest.kind) void loadResearchSuggestions(latest.id);
     }
 
+    function hasAnswerBody(value) {
+      // Match the host's whitespace, BOM and zero-width space checks without changing citation offsets.
+      return typeof value === "string" && /[^\s\u001c-\u001f\u0085\u200b]/u.test(value);
+    }
+
     function archivedAnswerTurn(state, number) {
-      if (!state?.assistant_message) return null;
+      if (!hasAnswerBody(state?.assistant_message)) return null;
       return {
         id: `answer-version-${state.request_id}`, requestId: state.request_id,
         role: "assistant", kind: "", text: state.assistant_message, question: state.user_message,
@@ -19754,7 +19759,14 @@
         return { terminal: true, kind: "stopped", text: "Response stopped.", contextCards: state.context_cards || [], activityEvents: state.activity_events || [], evidenceTrace: null, status: "Response stopped.", statusKind: "" };
       }
       if (state.status === "complete") {
-        const text = state.assistant_message || "Completed";
+        const text = state.assistant_message;
+        if (!hasAnswerBody(text)) {
+          return {
+            terminal: true, kind: "error", text: "No answer text was received. Please retry.",
+            contextCards: state.context_cards || [], activityEvents: [], evidenceTrace: null,
+            status: "Response incomplete", statusKind: "warning"
+          };
+        }
         const activityEvents = Array.isArray(state.activity_events) ? [...state.activity_events] : [];
         const knowledgeFailureCode = typeof state.evidence_trace?.knowledge_failure_code === "string"
           ? state.evidence_trace.knowledge_failure_code
@@ -19898,7 +19910,7 @@
           turn.chatMode = state.chat_mode;
         }
         const view = chatViewForState(state);
-        if (view.terminal && state.chat_mode === "quick") {
+        if (view.terminal && !view.kind && state.chat_mode === "quick") {
           updateChatTurn(assistantTurnId, {
             text: view.text, kind: view.kind, waitingCompanionVisible: false,
             completedAt: state.completed_at || state.updated_at || "",
@@ -20034,12 +20046,13 @@
         createdAt: state.created_at || latest.created_at
       });
       const view = chatViewForState(state);
+      const priorAnswerCount = Math.max(0, (latest.answer_count || 0) - (view.terminal && !view.kind ? 1 : 0));
       const assistantTurnId = appendChatTurn("assistant", view.text, view.kind, {
         requestId: state.request_id,
         deliveryMode: state.delivery_mode,
         revision: state.revision,
-        previousAnswer: archivedAnswerTurn(latest.previous_answer, (latest.answer_count || 0) - (state.status === "complete" ? 1 : 0)),
-        priorAnswerCount: Math.max(0, (latest.answer_count || 0) - (state.status === "complete" ? 1 : 0)),
+        previousAnswer: archivedAnswerTurn(latest.previous_answer, priorAnswerCount),
+        priorAnswerCount,
         chatMode: state.chat_mode,
         activityEvents: view.activityEvents,
         evidenceTrace: view.evidenceTrace,
