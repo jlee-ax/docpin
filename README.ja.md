@@ -93,16 +93,9 @@ Install DocPin and open it.
 
 </details>
 
-[インストールガイド](docs/INSTALL.ja.md) · [トラブルシューティング](docs/TROUBLESHOOTING.ja.md)
+[インストールガイド](docs/INSTALL.ja.md) · [トラブルシューティング](docs/TROUBLESHOOTING.ja.md) · [インストールと復旧の検証記録](docs/evaluation/installation.ja.md)
 
 > <sub>**アップデート** · DocPin プラグインは Codex が自動で更新します。DocPin アプリはユーザーの承認後に更新されます。</sub><br><sub>v0.1.48 から正式に対応しています。以前のバージョンをお使いの場合は、[最新版に更新してください。](docs/MANAGEMENT.ja.md#github-安定チャネルで更新する)</sub>
-
-<details open>
-<summary>0.1.44 のインストール・更新テスト</summary>
-
-Docker が入っていない Apple シリコン搭載 Mac と x64 版 Windows 仮想マシンでインストールをテストしました。再起動が必要だった Windows のテストでは、管理者が仮想化機能の有効化を承認し、元のユーザーが再度サインインするとインストールが再開しました。更新テストでは、両環境ともポートの競合により 0.1.43 にロールバックしました。ポートを解放した後、テストに使用した PDF、注釈、回答を再び開けました。[テスト条件と結果](docs/evaluation/installation.ja.md)
-
-</details>
 
 ## データの取り扱い
 

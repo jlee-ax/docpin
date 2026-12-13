@@ -94,16 +94,9 @@ DocPin을 설치하고 열어 주세요.
 
 </details>
 
-[상세 설치 안내](docs/INSTALL.ko.md) · [문제 해결](docs/TROUBLESHOOTING.ko.md)
+[상세 설치 안내](docs/INSTALL.ko.md) · [문제 해결](docs/TROUBLESHOOTING.ko.md) · [설치 및 복구 검증 기록](docs/evaluation/installation.ko.md)
 
 > <sub>**업데이트** · DocPin 플러그인은 Codex에서 자동 갱신되며, DocPin 앱은 사용자 승인 후 업데이트됩니다.</sub><br><sub>v0.1.48부터 정식 지원됩니다. 이전 버전을 사용 중이시라면 [최신 버전으로 업데이트해 주세요.](docs/MANAGEMENT.ko.md#github-안정-채널로-업데이트)</sub>
-
-<details open>
-<summary>0.1.44 설치·업데이트 검증</summary>
-
-Docker가 없는 Apple Silicon Mac과 Windows x64 가상 머신에서 설치를 확인했습니다. Windows에서 가상화 기능을 켜기 위해 재부팅한 경우, 관리자 승인을 받은 설치 요청은 같은 사용자가 다시 로그인하자 자동으로 재개됐습니다. 두 운영체제 모두 업데이트 도중 포트 충돌로 새 버전을 시작할 수 없을 때 이전 버전으로 복구됐고, 기존 시험용 PDF·주석·답변을 다시 열 수 있었습니다. [시험 조건과 실행 기록](docs/evaluation/installation.ko.md)
-
-</details>
 
 ## 데이터 처리
 

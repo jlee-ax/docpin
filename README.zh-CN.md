@@ -93,16 +93,9 @@ Install DocPin and open it.
 
 </details>
 
-[安装指南](docs/INSTALL.zh-CN.md) · [故障排查](docs/TROUBLESHOOTING.zh-CN.md)
+[安装指南](docs/INSTALL.zh-CN.md) · [故障排查](docs/TROUBLESHOOTING.zh-CN.md) · [安装与恢复验证记录](docs/evaluation/installation.zh-CN.md)
 
 > <sub>**更新** · Codex 会自动更新 DocPin 插件。DocPin 应用会在您批准后更新。</sub><br><sub>此功能自 v0.1.48 起正式支持。如果您使用的是旧版本，请[更新至最新版本](docs/MANAGEMENT.zh-CN.md#通过-github-稳定通道更新)。</sub>
-
-<details open>
-<summary>0.1.44 安装与更新测试</summary>
-
-安装测试使用一台搭载 Apple 芯片的 Mac 和一台 x64 Windows 虚拟机，两者均未预装 Docker。在需要重启的 Windows 测试中，管理员批准启用虚拟化功能，原用户重新登录后安装自动继续。更新测试中，两个平台都因端口冲突回滚至 0.1.43。释放端口后，均可重新打开测试用的 PDF、批注和回答。[测试条件与结果](docs/evaluation/installation.zh-CN.md)
-
-</details>
 
 ## 数据处理
 

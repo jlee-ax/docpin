@@ -93,16 +93,9 @@ Install DocPin and open it.
 
 </details>
 
-[Installation guide](docs/INSTALL.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)
+[Installation guide](docs/INSTALL.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Installation and recovery test results](docs/evaluation/installation.md)
 
 > <sub>**Updates** · Codex updates the DocPin plugin automatically. The DocPin app updates only with your approval.</sub><br><sub>Available since v0.1.48. If you’re using an earlier version, [update to the latest version](docs/MANAGEMENT.md#stable-updates).</sub>
-
-<details open>
-<summary>Installation and update checks for 0.1.44</summary>
-
-The installation tests used a Mac with Apple silicon and an x64 Windows virtual machine. Neither had Docker installed. In the Windows test that required a restart, an administrator approved the change to enable virtualization. Setup resumed when the same user signed back in. On both platforms, a port conflict during the update triggered a rollback to 0.1.43. Once the port was free, the test PDFs, annotations and answers could be reopened. [Test conditions and results](docs/evaluation/installation.md)
-
-</details>
 
 ## Data handling
 
