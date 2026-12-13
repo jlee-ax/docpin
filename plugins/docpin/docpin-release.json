@@ -87,8 +87,8 @@
     "extensions/spine-execution-gate.js": "f672892930753c6eda24ed4a63a5c2de06b1177176e5d68668789d0ce2031032",
     "extensions/statement-content-retention.js": "f7b162fac85757812f34a69d285a86d38239becc15ea2f22262fabf61b212e5b",
     "extensions/visual-chart-calibration.js": "682333921138bf23699cd4ae2a48f0a6d9b54cf598857bc741c513453a2afb9b",
-    "index.html": "ec6a8774d2a9dfe51757ae7ea4a6da5b7d4ba31d7dd0bdc47472812790ba8797",
-    "package.json": "5227b11fdd05c53fc330813b0adbe34f81dd5bea221a76c1eaf9923bd9906038",
+    "index.html": "c595a188f1ffff766b58a67f860589f167a993e3f1157afa8c69249af710f5b9",
+    "package.json": "69a856978e54e9a5a78406c3072a608d276b60d3b46e1745f738e18a3822cc16",
     "paper_agent/__init__.py": "8e34e971ecb63d02e923a3b9696577021b86a404fb90fb86a78cc779c5d3598f",
     "paper_agent/annotations.py": "7305bf156ad5a33b1378c73ced121b5915535ef5351fe118f4367151a6ce9a8e",
     "paper_agent/chunking.py": "c0a20fcef6dcdb6845b9afddd0fd7d955b2b90bdb3faa7418aa3b8a46854730a",
@@ -118,7 +118,7 @@
     "paper_agent/history_relation_input_epoch.py": "57b30cdebbca345cba08ff2de64ac65f3204c471a94b61dbdf2115d01848a45d",
     "paper_agent/history_relation_store.py": "a5bcac85331b7cfa7273603b7b23f96bbd329b42856ada08c8b713b9dd346e70",
     "paper_agent/history_relation_streams.py": "d9d8e7c3d2f5b5fc6c4be82dc15cb4b39314f3cdc3af5fdb5440dd1e462e4d43",
-    "paper_agent/history_release.json": "fbff3adb551951ee5aa2f8664d5e65c11ead717873d29714c325016b8f00120d",
+    "paper_agent/history_release.json": "dbe5c296e34fd141755ed99d6206d67165b5f44d19149891cbd33878803dd80a",
     "paper_agent/history_retention.py": "be96285b1346c7dd127ede9bd0cadde9f94818281ed506f7262d10690df5a79f",
     "paper_agent/history_semantic_epoch.py": "ff2a9d2b4cc737220c9d44c23fc4f9d8da3bfae38437cb09e9e38b1905f23ffb",
     "paper_agent/history_sqlite.py": "ef2e416f668f257b2920654654bf56f3fbc8e6e8fed146bfc111ec4ef1df5c66",
@@ -258,9 +258,9 @@
     "vendor/pdfjs/pdf.worker.min.mjs": "1baa1844c89c80a5b2797c916e75ab29254be46d8e9cb53cb6364d7aad84be36",
     "vendor/thinking-orbs/LICENSE": "915a283980628a0ca9e7b423ebafc6f3a0fa1e630ff17d34e59034808d92011c"
   },
-  "payload_sha256": "0241ed8f5b822d7b9afb9765ab7aad6e7d6f288e4ea71d01c977937838e45eb7",
+  "payload_sha256": "88fa110f6725c8cac1b108a5b514c144f9a4960db72c03171d2bbe26baa7dea0",
   "pi_version": "0.87.1",
   "product": "docpin",
   "schema": 1,
-  "version": "0.1.46"
+  "version": "0.1.47"
 }

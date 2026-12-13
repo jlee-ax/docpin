@@ -77,9 +77,9 @@ jobs:
       - name: Review tests
         run: node --test tools/test_synopsis_review.mjs
       - name: Verify archive
-        run: python -B tools/verify_release.py --archive dist/docpin-0.1.46.zip
+        run: python -B tools/verify_release.py --archive dist/docpin-0.1.47.zip
       - name: History archive tests
-        run: python -B tools/check_foundation_archive.py dist/docpin-0.1.46.zip
+        run: python -B tools/check_foundation_archive.py dist/docpin-0.1.47.zip
       - name: Policy tests
         run: python -B tools/test_distribution_policy.py
       - name: Workspace browser tests
