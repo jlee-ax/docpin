@@ -9,7 +9,7 @@ import subprocess
 import sys
 import zipfile
 
-from verify_release import ROOT, VERSION, sha, tree, verify_archive, PLUGIN
+from verify_release import ROOT, VERSION, sha, tree, verify_distribution, PLUGIN
 
 WORKFLOW = ".github/workflows/release-check.yml"
 RUNNERS = {"ubuntu-latest": ("Linux", "X64"), "macos-latest": ("macOS", "ARM64"),
@@ -135,8 +135,8 @@ def main():
         return
 
     archive = ROOT / "dist" / f"docpin-{VERSION}.zip"
-    verify_archive(archive, tree(PLUGIN))
-    digest = sha(archive.read_bytes())
+    # A tag may reuse OS receipts only after its own documentation and ZIP agree.
+    digest = verify_distribution(tree(PLUGIN), archive)
     if opts.action == "record":
         if (tuple(sys.version_info[:2]) != (3, 12)
                 or subprocess.check_output(["node", "--version"], text=True).split(".")[0] != "v24"

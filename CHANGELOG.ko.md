@@ -2,6 +2,12 @@
 
 <p align="center"><a href="README.ko.md">DocPin</a> · <a href="CHANGELOG.md" lang="en">English</a> · <strong>한국어</strong> · <a href="CHANGELOG.zh-CN.md" lang="zh-CN">简体中文</a> · <a href="CHANGELOG.ja.md" lang="ja">日本語</a></p>
 
+## 0.1.47 - 2026-12-14
+
+- Activity가 갱신될 때 이전 답변을 다시 그리지 않습니다. History 라이브러리는 변경된 행만 갱신해 포커스와 스크롤 위치를 유지합니다.
+- Quick·Evidence·History에서 빈 답변을 완료로 표시하지 않습니다. 재시작 후 저장된 답변이 온전하면 모델을 다시 호출하지 않고 복원합니다. 본문이 없으면 미완료로 표시하고 재시도할 수 있습니다.
+- 이 버전에는 DocPin Source-Available License 1.1이 적용됩니다.
+
 ## 0.1.45 - 2026-12-11
 
 - 짧은 개념 설명을 명시적으로 요청했고 문서 근거가 충분하면, Evidence는

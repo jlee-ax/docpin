@@ -2,6 +2,16 @@
 
 <p align="center"><a href="README.zh-CN.md">DocPin</a> · <a href="CHANGELOG.md" lang="en">English</a> · <a href="CHANGELOG.ko.md" lang="ko">한국어</a> · <strong>简体中文</strong> · <a href="CHANGELOG.ja.md" lang="ja">日本語</a></p>
 
+## 0.1.47 · 2026-12-14
+
+- 更新 Activity 时不再重新绘制之前的回答。History 文献库只刷新有变化的行，保留焦点和滚动位置。
+- Quick、Evidence 和 History 不再将空回答标为已完成。重启后，若已保存的回答完整，DocPin 会直接恢复，无需再次调用模型。若正文缺失，回答将标为未完成，可重新尝试。
+- 本版本适用 DocPin Source-Available License 1.1。
+
+## 0.1.45 · 2026-12-11
+
+- 当用户明确要求简述概念且文档依据充分时，Evidence 会检查回答是否解释了所问的关系和原因，无需逐一判定准备阶段列出的补充细节。语义、数学及引文段落的复核仍会执行，已有请求的复核范围保持不变。
+
 ## 0.1.44 · 2026-12-09
 
 **DocPin Setup** 可在 Apple 芯片 Mac 与 Windows x64 上启动 DocPin。若缺少 Docker，先征得同意，再打开经过签名的 Docker Desktop 官方安装程序。Windows 如需重启以启用 WSL 2，同一用户重新登录后安装自动继续。已验证从 0.1.43 更新与回滚后仍可访问已有 PDF、批注、回答及 History 引用。

@@ -18,12 +18,14 @@
 
 ## 1. 注册插件并安装
 
-使用 Codex CLI 注册 0.1.45。若仓库限制访问，请先登录有读取权限的 GitHub 账户。
+使用 Codex CLI 注册 DocPin [v0.1.47](https://github.com/jlee-ax/docpin/releases/tag/v0.1.47)。
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.45
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.47
 codex plugin add docpin@docpin
 ```
+
+在 Windows 上，请使用默认安装目录或选择路径较短的文件夹。
 
 请 Codex 运行 DocPin 安装。在 Mac 上按对话提示继续；在 Windows 上用文件资源管理器打开 Codex 指定的文件夹，双击 **DocPin Setup.cmd**。已安装但未启动的 Docker Desktop 会自动启动；若未安装，DocPin 会先征得同意，再启动经过签名的官方安装程序。请按提示审阅 Docker 的协议并完成系统授权。Windows 若需重启以启用 WSL 2，请重新登录原账户，已批准的安装会自动继续。无需另装 Ubuntu 等 Linux 发行版。
 
@@ -65,16 +67,20 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<PLUGIN_ROOT>\docpin.ps
 
 ### 校验手动下载的 ZIP
 
-0.1.45 插件 ZIP 的 SHA-256 为 `e5bf769468c7dbbcaed980b47089ff264b4e8ba2b9d38a7fb320494a3f28aad6`。[文件清单](https://github.com/jlee-ax/docpin/blob/v0.1.45/release-inventory.json) · [官方版本](https://github.com/jlee-ax/docpin/releases/tag/v0.1.45)
+请从发行版的 **Assets** 下载 [docpin-0.1.47.zip](https://github.com/jlee-ax/docpin/releases/download/v0.1.47/docpin-0.1.47.zip)，而非源码压缩包。运行适用于当前系统的命令，将输出与以下 SHA-256 值对照：
+
+`0a223fa35f9d2de2ea200c34e5a6016367f1804445ed4fc9d3380e4e2f4bb575`
+
+[校验文件](https://github.com/jlee-ax/docpin/releases/download/v0.1.47/docpin-0.1.47.zip.sha256) · [文件清单](https://github.com/jlee-ax/docpin/blob/v0.1.47/release-inventory.json) · [DocPin Source-Available License 1.1](https://github.com/jlee-ax/docpin/blob/v0.1.47/LICENSE)
 
 ```sh
 # macOS
-shasum -a 256 docpin-0.1.45.zip
+shasum -a 256 docpin-0.1.47.zip
 ```
 
 ```powershell
 # Windows
-Get-FileHash .\docpin-0.1.45.zip -Algorithm SHA256
+Get-FileHash .\docpin-0.1.47.zip -Algorithm SHA256
 ```
 
-将结果与同一官方版本的 SHA256 文件对照。校验值验证文件完整性，不是发布者签名，不应使用无关镜像的哈希值。[更新、停止、卸载或重新安装](MANAGEMENT.zh-CN.md)；删除应用代码不会清除研究数据。
+若校验值不一致，请勿安装。校验值用于验证文件完整性，不代表发布者签名。[更新、停止、卸载或重新安装](MANAGEMENT.zh-CN.md)；删除应用代码不会清除研究数据。

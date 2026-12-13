@@ -17,10 +17,10 @@
 
 先检查更新日志和支持范围，需要时用 Research Vault 备份，导出文件应保密。用经核实的新标签更新 GitHub 插件来源并安装插件，确认 Codex 将用的版本。让新插件**更新现有应用**，保留目录、端口与数据。刷新插件本身不会更新运行中的应用。检查返回的版本与状态，不要为绕过目录缺失或忙碌错误再建一个安装。
 
-以下以 0.1.43 为例。安装时请使用目标版本[安装指南](INSTALL.zh-CN.md)中的标签。
+使用与[安装指南](INSTALL.zh-CN.md)相同的标签注册插件，然后请 Codex 更新现有应用。
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.43
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.47
 codex plugin add docpin@docpin
 ```
 

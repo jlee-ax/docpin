@@ -2,6 +2,8 @@
 
 <p align="center"><a href="README.ko.md">DocPin</a> · <a href="PRIVACY.md" lang="en">English</a> · <strong>한국어</strong> · <a href="PRIVACY.zh-CN.md" lang="zh-CN">简体中文</a> · <a href="PRIVACY.ja.md" lang="ja">日本語</a></p>
 
+> 현재 버전의 데이터 처리 범위는 [플러그인에 동봉된 안내문(영문)](plugins/docpin/PRIVACY.md)에서 확인하세요.
+
 0.1.21 기준 · 관리자 [jlee-ax](https://github.com/jlee-ax). DocPin은 사용자 컴퓨터에서 실행됩니다. 연구 데이터를 로컬에 저장하더라도 모델 추론에는 외부 서비스가 사용됩니다.
 
 ## 컴퓨터 밖으로 전송되는 정보

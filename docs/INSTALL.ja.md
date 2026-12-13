@@ -18,12 +18,14 @@ Codex にプラグインを登録し、セットアップを一度依頼しま�
 
 ## 1. プラグインの登録とセットアップ
 
-Codex CLI で 0.1.45 を登録します。リポジトリへのアクセスが制限されている場合は、読み取り権限のある GitHub アカウントでサインインしてください。
+Codex CLI で DocPin [v0.1.47](https://github.com/jlee-ax/docpin/releases/tag/v0.1.47) を登録します。
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.45
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.47
 codex plugin add docpin@docpin
 ```
+
+Windows では既定のインストール先か、パスの短いフォルダーを使用してください。
 
 Codex に DocPin のセットアップを依頼します。Mac ではチャット内で続け、Windows では案内されたフォルダーをエクスプローラーで開き、**DocPin Setup.cmd** をダブルクリックします。停止中の Docker Desktop は起動され、未導入の場合は許可を得てから署名済みの公式インストーラーが開きます。Docker の規約と OS の権限要求を確認してください。WSL 2 を有効にするための再起動後は、同じ Windows アカウントにサインインすれば承認済みのセットアップが再開します。Ubuntu などの別ディストリビューションは不要です。
 
@@ -65,16 +67,20 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<PLUGIN_ROOT>\docpin.ps
 
 ### 手動でダウンロードした ZIP の検証
 
-0.1.45 プラグイン ZIP の SHA-256 は `e5bf769468c7dbbcaed980b47089ff264b4e8ba2b9d38a7fb320494a3f28aad6` です。[ファイル一覧](https://github.com/jlee-ax/docpin/blob/v0.1.45/release-inventory.json) · [公式リリース](https://github.com/jlee-ax/docpin/releases/tag/v0.1.45)
+リリースの **Assets** から、ソースコードのアーカイブではなく [docpin-0.1.47.zip](https://github.com/jlee-ax/docpin/releases/download/v0.1.47/docpin-0.1.47.zip) をダウンロードします。お使いの OS に対応するコマンドの出力を、次の SHA-256 と照合してください。
+
+`0a223fa35f9d2de2ea200c34e5a6016367f1804445ed4fc9d3380e4e2f4bb575`
+
+[チェックサムファイル](https://github.com/jlee-ax/docpin/releases/download/v0.1.47/docpin-0.1.47.zip.sha256) · [ファイル一覧](https://github.com/jlee-ax/docpin/blob/v0.1.47/release-inventory.json) · [DocPin Source-Available License 1.1](https://github.com/jlee-ax/docpin/blob/v0.1.47/LICENSE)
 
 ```sh
 # macOS
-shasum -a 256 docpin-0.1.45.zip
+shasum -a 256 docpin-0.1.47.zip
 ```
 
 ```powershell
 # Windows
-Get-FileHash .\docpin-0.1.45.zip -Algorithm SHA256
+Get-FileHash .\docpin-0.1.47.zip -Algorithm SHA256
 ```
 
-同じ公式リリースの SHA256 ファイルと比較します。チェックサムは完全性の確認用で、発行者の署名ではありません。別のミラーが示す値は使わないでください。[更新・停止・削除・再インストール](MANAGEMENT.ja.md)。アプリを削除しても研究データは残ります。
+値が一致しない場合はインストールしないでください。チェックサムはファイルの完全性を確認するもので、配布者の署名ではありません。[更新・停止・削除・再インストール](MANAGEMENT.ja.md)。アプリを削除しても研究データは残ります。

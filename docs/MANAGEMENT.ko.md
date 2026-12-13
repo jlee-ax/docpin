@@ -17,10 +17,10 @@ Codex에 **DocPin manage**로 원하는 작업을 요청하고 기존 설치를 
 
 변경 이력과 지원 범위를 확인하고 필요하면 Research Vault에서 백업하세요. 내보낸 파일은 비공개 자료입니다. 검증한 새 태그로 GitHub 마켓플레이스 등록과 플러그인을 갱신한 뒤 Codex가 사용할 버전을 확인하세요. 새 플러그인에 **기존 앱을 업데이트**하도록 요청하면 홈·포트·데이터를 보존합니다. 플러그인 등록 갱신만으로 앱이 바뀌지는 않습니다. 반환된 버전과 상태를 확인하고, 경로 미확인·작업 중 오류를 피해 두 번째 설치를 만들지 마세요.
 
-다음은 0.1.43 태그를 지정한 예입니다. 설치할 버전의 태그는 해당 [설치 안내](INSTALL.ko.md)를 확인하세요.
+[설치 안내](INSTALL.ko.md)와 같은 태그로 플러그인을 등록한 뒤 Codex에 기존 앱 업데이트를 요청하세요.
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.43
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.47
 codex plugin add docpin@docpin
 ```
 

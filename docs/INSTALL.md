@@ -25,14 +25,14 @@ working with confidential documents.
 
 ## 1. Register the plugin and run setup
 
-Run these commands with the Codex CLI to register DocPin 0.1.45.
+Run these commands with the Codex CLI to register DocPin [v0.1.47](https://github.com/jlee-ax/docpin/releases/tag/v0.1.47).
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.45
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.47
 codex plugin add docpin@docpin
 ```
 
-If access to the repository is restricted, sign in to GitHub with an account that has read access.
+On Windows, use the default installation folder or another short path.
 
 Ask Codex to **run DocPin setup**. On Mac, continue in the Codex chat. On Windows, open the folder Codex shows you in File Explorer and run **DocPin Setup.cmd**.
 
@@ -143,22 +143,23 @@ override applies only to that process.
 <details>
 <summary>Check a manually downloaded release ZIP</summary>
 
-The SHA-256 for the DocPin 0.1.45 plugin ZIP is
-`e5bf769468c7dbbcaed980b47089ff264b4e8ba2b9d38a7fb320494a3f28aad6`.
-Compare it with the output of the command for your platform. [File inventory](https://github.com/jlee-ax/docpin/blob/v0.1.45/release-inventory.json) · [Release v0.1.45](https://github.com/jlee-ax/docpin/releases/tag/v0.1.45)
+Download [docpin-0.1.47.zip](https://github.com/jlee-ax/docpin/releases/download/v0.1.47/docpin-0.1.47.zip) from **Assets**, not a source code archive. Run the command for your platform and compare the result with this SHA-256:
+
+`0a223fa35f9d2de2ea200c34e5a6016367f1804445ed4fc9d3380e4e2f4bb575`
+
+[Checksum file](https://github.com/jlee-ax/docpin/releases/download/v0.1.47/docpin-0.1.47.zip.sha256) · [File inventory](https://github.com/jlee-ax/docpin/blob/v0.1.47/release-inventory.json) · [DocPin Source-Available License 1.1](https://github.com/jlee-ax/docpin/blob/v0.1.47/LICENSE)
 
 ```sh
 # macOS
-shasum -a 256 docpin-0.1.45.zip
+shasum -a 256 docpin-0.1.47.zip
 ```
 
 ```powershell
 # Windows
-Get-FileHash .\docpin-0.1.45.zip -Algorithm SHA256
+Get-FileHash .\docpin-0.1.47.zip -Algorithm SHA256
 ```
 
-Compare the output with the SHA256 file from the same official release. A checksum
-checks integrity; it is not a publisher signature. Do not use unrelated mirror hashes.
+If the values differ, do not install the ZIP. A checksum verifies file integrity, not the publisher’s identity.
 
 </details>
 

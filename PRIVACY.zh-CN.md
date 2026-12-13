@@ -2,6 +2,8 @@
 
 <p align="center"><a href="README.zh-CN.md">DocPin</a> · <a href="PRIVACY.md" lang="en">English</a> · <a href="PRIVACY.ko.md" lang="ko">한국어</a> · <strong>简体中文</strong> · <a href="PRIVACY.ja.md" lang="ja">日本語</a></p>
 
+> 当前版本的数据处理说明见[插件随附的隐私声明（英文）](plugins/docpin/PRIVACY.md)。
+
 适用版本为 0.1.21，维护者为 [jlee-ax](https://github.com/jlee-ax)。DocPin 在用户电脑上运行。即使研究数据保存在本地，模型推理仍会使用外部服务。
 
 ## 哪些信息会传出本机

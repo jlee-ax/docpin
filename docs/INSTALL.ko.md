@@ -23,14 +23,14 @@ Intel Mac, Windows ARM, 원격 Docker, 다중 사용자·공개 서버 호스팅
 
 ## 1. 플러그인 등록과 setup
 
-아래 명령을 Codex CLI에서 실행해 DocPin 0.1.45를 등록하세요.
+아래 명령을 Codex CLI에서 실행해 DocPin [v0.1.47](https://github.com/jlee-ax/docpin/releases/tag/v0.1.47)을 등록하세요.
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.45
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.47
 codex plugin add docpin@docpin
 ```
 
-저장소 접근이 제한된 경우에는 읽기 권한이 있는 GitHub 계정으로 로그인하세요.
+Windows에서는 기본 설치 폴더를 사용하거나 경로가 짧은 폴더를 선택하세요.
 
 Codex에 <strong>“DocPin의 setup을 실행해 주세요”</strong>라고 요청하세요. Mac에서는 Codex 대화에서 진행합니다. Windows에서는 Codex가 안내한 폴더를 탐색기에서 열고 **DocPin Setup.cmd**를 실행하세요.
 
@@ -133,22 +133,23 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<PLUGIN_ROOT>\docpin.ps
 <details>
 <summary>릴리스 ZIP을 직접 내려받았다면</summary>
 
-아래 명령으로 계산한 값이 DocPin 0.1.45 플러그인 ZIP의 SHA-256인
-`e5bf769468c7dbbcaed980b47089ff264b4e8ba2b9d38a7fb320494a3f28aad6`과 일치하는지 확인하세요.
-이 값은 플러그인 패키지에 해당합니다. [배포 파일 목록](https://github.com/jlee-ax/docpin/blob/v0.1.45/release-inventory.json) · [릴리스 v0.1.45](https://github.com/jlee-ax/docpin/releases/tag/v0.1.45)
+릴리스의 **Assets**에서 소스 코드 압축 파일이 아닌 [docpin-0.1.47.zip](https://github.com/jlee-ax/docpin/releases/download/v0.1.47/docpin-0.1.47.zip)을 내려받으세요. 사용 중인 운영체제에 맞는 명령을 실행하고 결과를 다음 SHA-256과 대조하세요.
+
+`0a223fa35f9d2de2ea200c34e5a6016367f1804445ed4fc9d3380e4e2f4bb575`
+
+[체크섬 파일](https://github.com/jlee-ax/docpin/releases/download/v0.1.47/docpin-0.1.47.zip.sha256) · [배포 파일 목록](https://github.com/jlee-ax/docpin/blob/v0.1.47/release-inventory.json) · [DocPin Source-Available License 1.1](https://github.com/jlee-ax/docpin/blob/v0.1.47/LICENSE)
 
 ```sh
 # macOS
-shasum -a 256 docpin-0.1.45.zip
+shasum -a 256 docpin-0.1.47.zip
 ```
 
 ```powershell
 # Windows
-Get-FileHash .\docpin-0.1.45.zip -Algorithm SHA256
+Get-FileHash .\docpin-0.1.47.zip -Algorithm SHA256
 ```
 
-같은 공식 릴리스의 SHA256 값과 대조하세요. 체크섬은 파일 무결성 검사이지 배포자 서명은
-아닙니다. 다른 미러 사이트의 값을 기준으로 삼지 마세요.
+값이 다르면 설치하지 마세요. 체크섬은 파일의 무결성을 확인하는 값으로, 배포자의 신원을 증명하지는 않습니다.
 
 </details>
 

@@ -2,6 +2,8 @@
 
 <p align="center"><a href="README.ja.md">DocPin</a> · <a href="PRIVACY.md" lang="en">English</a> · <a href="PRIVACY.ko.md" lang="ko">한국어</a> · <a href="PRIVACY.zh-CN.md" lang="zh-CN">简体中文</a> · <strong>日本語</strong></p>
 
+> 現行版のデータの取り扱いは、[プラグインに同梱の説明（英語）](plugins/docpin/PRIVACY.md)をご覧ください。
+
 対象バージョンは 0.1.21、メンテナーは [jlee-ax](https://github.com/jlee-ax) です。DocPin は手元のパソコンで動作します。研究データの保存先はローカルですが、モデルの推論には外部サービスを利用します。
 
 ## 外部に送信される情報
