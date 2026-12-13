@@ -104,11 +104,9 @@ Install DocPin and open it.
 | Research storage | The original PDFs, annotations, questions, answers and knowledge graph are stored in the local data directory. |
 | Model inference | During drafting, independent review or background analysis, DocPin may send questions, document passages, selected content and page images to your chosen OpenAI model through Pi. The policies for your linked account govern how the material is used and retained. |
 | External literature search | DocPin sends search terms to search providers and retrieves documents from selected sites. Uploaded PDFs, document body text and selected passages are excluded from search requests. |
-| Network access | DocPin is designed for one user on a local machine. Do not expose the app, parser or search service ports to the public internet. |
+| Data retention | Your research data and settings remain on your computer after you uninstall the app. |
 
 The [privacy policy](PRIVACY.md) describes which data DocPin sends to external services. To report a vulnerability, follow the [security policy](SECURITY.md).
-
-Removing the app leaves research and settings on disk.
 
 ## Features
 
