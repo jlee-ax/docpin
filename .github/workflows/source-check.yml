@@ -1,0 +1,82 @@
+name: Source browser checks
+run-name: 'Source browser / #${{ github.event.pull_request.number || inputs.pr_number }} @ ${{ github.event.pull_request.head.sha || inputs.head_sha }}'
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Open pull request to check
+        type: number
+        required: true
+      head_sha:
+        description: Expected full PR head SHA
+        type: string
+        required: true
+      citation_cards:
+        description: Also run the focused citation card suite and print its observations
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    outputs:
+      verified_sha: ${{ steps.pin.outputs.sha }}
+    env:
+      PLAYWRIGHT_BROWSER_CHANNEL: chrome
+      PLAYWRIGHT_MODULE: ${{ github.workspace }}/tools/browser/node_modules/playwright-core
+    steps:
+      # PR events normally check out a synthetic merge. Manual runs must match
+      # both the requested PR's head ref and the operator's expected commit.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || format('refs/pull/{0}/head', inputs.pr_number) }}
+          persist-credentials: false
+      - name: Verify submitted commit
+        id: pin
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || inputs.head_sha }}
+        run: |
+          actual=$(git rev-parse HEAD)
+          echo "Expected $EXPECTED_SHA; checked out $actual"
+          test "$actual" = "$EXPECTED_SHA"
+          echo "sha=$actual" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install locked browser test dependencies
+        run: npm ci --prefix tools/browser --no-audit --no-fund --ignore-scripts
+      - name: Numbered display equations, inline math and partial terms
+        if: inputs.citation_cards
+        run: node tools/test_workspace_browser.mjs --cards-only
+      - name: Workspace browser regression
+        run: node tools/test_workspace_browser.mjs
+
+  # Manual runs belong to the workflow revision. Link the actual test result
+  # to the tested PR commit without giving its code a write token.
+  report:
+    if: >-
+      !cancelled() && github.event_name == 'workflow_dispatch' &&
+      needs.browser.outputs.verified_sha != ''
+    needs: browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      statuses: write
+    steps:
+      - name: Link source-only result to verified head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED_SHA: ${{ needs.browser.outputs.verified_sha }}
+          RESULT: ${{ needs.browser.result }}
+        run: |
+          gh api --silent --method POST "repos/$GITHUB_REPOSITORY/statuses/$TESTED_SHA" \
+            -f context=source/browser -f state="$RESULT" \
+            -f description="Chrome source tests only; no distribution verification" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
