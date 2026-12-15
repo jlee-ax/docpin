@@ -41,14 +41,14 @@ def fixture():
     return job, spec
 
 
-def observations(job):
-    common = dict(role="semantic_reviewer", generation=2, answer_sha256=job["bodies"][1]["sha256"],
+def observations(job, index=1):
+    common = dict(role="semantic_reviewer", generation=index + 1, answer_sha256=job["bodies"][index]["sha256"],
                   input_sha256=runner._hash_body("review input"), review_context_sha256=runner._hash_body("context"))
     claim = dict(segment_id=0, verdict="contradicted")
     submission = runner._hash_body("semantic submission")
     raw = dict(**common, rejected=True, submission_sha256=submission, events=[], duration_ms=0,
                value=dict(claims=[claim]))
-    events = [dict(role=common["role"], generation=2, tool="docpin_submit_review", sequence=1,
+    events = [dict(role=common["role"], generation=common["generation"], tool="docpin_submit_review", sequence=1,
                    event="tool_execution_start")]
     events.append(dict(events[0], sequence=2, event="tool_execution_end", status="complete"))
     admitted = dict(**common, request_binding=runner._review_binding(job), admitted_submission_sha256=submission,
@@ -70,22 +70,25 @@ def transition(job, spec, components):
 
 
 def restore(job, spec):
-    # Substitute only storage. Check the real envelope, digest and job on restart.
+    # Leave the verifier's environment and subprocess I/O intact; fake only the checkpoint reader.
     raw = runner._encoded(runner._checkpoint_record(job, spec), canonical=False)
-    metadata = SimpleNamespace(st_mode=stat.S_IFREG | 0o600, st_nlink=1)
+    metadata = SimpleNamespace(st_mode=stat.S_IFREG | 0o600, st_nlink=1, st_uid=0)
     path = SimpleNamespace(lstat=lambda: metadata)
-    storage = SimpleNamespace(name="posix", O_RDONLY=0, open=lambda *_: 42,
-                              fdopen=mock_open(read_data=raw), fstat=lambda _: metadata)
+    storage = SimpleNamespace(**vars(runner.os))
+    storage.open = lambda *_: 42
+    storage.fdopen = mock_open(read_data=raw)
+    storage.fstat = lambda _: metadata
+    storage.getuid = lambda: metadata.st_uid
     with patch.object(runner, "os", storage):
         restored, _ = runner._load_checkpoint(path, spec, None)
     return restored
 
 
-def prepare_old_draft(job):
-    original = job["bodies"][0]
+def prepare_draft(job, index=0):
+    original = job["bodies"][index]
     job["bounded_recovery"]["status"] = job["fresh_recovery"]["status"] = "failed"
     job.update(quality="answer_unreviewed", complete=False, rendered_answer=original["text"],
-               retained_presentation_body_index=0,
+               retained_presentation_body_index=index,
                retained_public_body=dict(sha256=original["sha256"], origin="stored_draft"))
     trace = dict(mode="evidence", source_id=job["source_id"], artifact_generation=job["generation"],
                  sufficiency="processing_failed", answer_presentation_version=2, finalization_observed=True,
@@ -98,7 +101,47 @@ def prepare_old_draft(job):
                                    status="processed", message=original["text"], evidence_trace=trace)
 
 
+def next_draft(offset, total):
+    job, spec = fixture()
+    initial = body("The offset is zero. The calculation is 2 + 1 = 2.", "initial")
+    fresh = body(f"The unit is m.\n\nThe offset is {offset}. The calculation is 2 + 1 = {total}.", "fresh_recovery")
+    job["bodies"] = [initial, fresh]
+    job["bounded_recovery"].update(base_sha256=initial["sha256"], base_review_generation=1)
+    job["fresh_recovery"]["binding"]["base_sha256"] = initial["sha256"]
+    # Persist the two independent negative components before the aggregate audit.
+    raw, semantic = observations(job, index=0)
+    role = "math_fidelity_reviewer"
+    negative = dict(faithful=False, negative_basis="contradicted")
+    submission = runner._hash_body("arithmetic submission")
+    math_raw = dict(raw, role=role, submission_sha256=submission, value=dict(claims={"0:1": negative}))
+    math = dict(semantic, role=role, admitted_submission_sha256=submission, statement_ids=["0:0", "0:1"],
+                events=[dict(event, role=role, tool="docpin_submit_math_fidelity") for event in semantic["events"]],
+                value=dict(claims={"0:0": dict(faithful=True, negative_basis="none"), "0:1": negative},
+                           retention_context={"0": []}))
+    semantic["value"]["retention_context"] = {"0": []}
+    job["quality_components"] = [raw, semantic, math_raw, math]
+    prepare_draft(job, index=1)
+    return job, spec
+
+
 class AnswerRetention(unittest.TestCase):
+    def test_unreviewed_rewrite_cannot_replay_prior_contradictions(self):
+        for offset, total in (("zero", 2), ("zero", 3), ("one", 2)):
+            with self.subTest(offset=offset, total=total):
+                job, spec = next_draft(offset, total)
+                with self.assertRaises(runner.PiExecutionError) as error:
+                    restore(job, spec)
+                self.assertEqual(error.exception.code, "pi_evidence_binding_lost")
+
+    def test_corrected_rewrite_survives_restart_without_approval(self):
+        job, spec = next_draft("one", 3)
+        restored = restore(job, spec)
+        self.assertEqual(restored["quality"], "answer_unreviewed")
+        self.assertEqual(restored["prepared_payload"]["message"], job["bodies"][1]["text"])
+        trace = restored["prepared_payload"]["evidence_trace"]
+        self.assertFalse(trace["semantic_review"]["performed"])
+        self.assertEqual(trace["citation_ids"], [])
+
     def test_partition_can_advance_at_the_tail_but_not_reset_receipts(self):
         job, _ = fixture()
         raw, admitted = observations(job)
@@ -156,10 +199,10 @@ class AnswerRetention(unittest.TestCase):
     def test_unreviewed_checkpoint_cannot_replay_an_older_contradiction(self):
         job, spec = fixture()
         clean = deepcopy(job)
-        prepare_old_draft(clean)
+        prepare_draft(clean)
         self.assertEqual(restore(clean, spec)["prepared_payload"], clean["prepared_payload"])
         job["quality_components"] = list(observations(job))
-        prepare_old_draft(job)
+        prepare_draft(job)
         self.assertIn(job["bodies"][1]["text"], job["prepared_payload"]["message"])
         with self.assertRaises(runner.PiExecutionError):
             restore(job, spec)
@@ -169,7 +212,7 @@ class AnswerRetention(unittest.TestCase):
         raw, _ = observations(job)
         proof = dict(raw, role="math_fidelity_reviewer",
                      value=dict(derivations={"d1": {"valid_as_written": False}}))
-        prepare_old_draft(job)
+        prepare_draft(job)
         for record in (proof, dict(proof, answer_sha256=job["bodies"][0]["sha256"])):
             with self.assertRaises(runner.PiExecutionError):
                 restore(dict(job, quality_components=[record]), spec)
@@ -177,7 +220,7 @@ class AnswerRetention(unittest.TestCase):
     def test_source_extract_is_not_an_author_draft_or_a_way_to_relabel_one(self):
         job, spec = fixture()
         job["quality_components"] = list(observations(job))
-        prepare_old_draft(job)
+        prepare_draft(job)
         job.pop("retained_public_body")
         job.pop("retained_presentation_body_index")
         job.update(quality="source_boundary_unreviewed", source_boundary_sha256=runner._hash_json({}))

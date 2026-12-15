@@ -604,40 +604,24 @@ def _mathematical_negative_settled(job: dict, entry: dict, statement_id: str,
     return False
 
 
-def _later_draft_veto(job: dict, body_hash: str) -> bool:
-    """A whole, unreviewed draft has no certified independent subset."""
-    if job.get("bounded_answer_contract") != 1:
+def _unreviewed_draft_veto(job: dict, body_hash: str) -> bool:
+    """Replay the exact JS sentence/layout boundaries before accepting an uncited draft."""
+    if job.get("bounded_answer_contract") != 1 or not (job.get("audits") or job.get("quality_components")):
         return False
-    positions = {}
-    for index, body in enumerate(job.get("bodies", [])):
-        positions.setdefault(body["sha256"], index)
-    if body_hash not in positions and job.get("quality") == "source_boundary_unreviewed":
+    if job.get("quality") == "source_boundary_unreviewed" and all(
+            row["sha256"] != body_hash for row in job.get("bodies", [])):
         return False  # An original-source extract is not an authored draft.
-    index = positions.get(body_hash, -1)
-    for row in job.get("audits", []) + job.get("quality_components", []):
-        other = row.get("answer_sha256")
-        value = row.get("value")
-        value = value if isinstance(value, dict) else {}
-        math = value if row.get("role") == "math_fidelity_reviewer" else value.get("independent_math")
-        math = math if isinstance(math, dict) else {}
-        proofs = math.get("derivations")
-        invalid = isinstance(proofs, dict) and any(isinstance(p, dict) and p.get("valid_as_written") is False
-                                                  for p in proofs.values())
-        if other == body_hash:
-            if invalid:
-                return True
-            continue  # _known_negative checks same-body claim contradictions.
-        if other in positions and positions[other] < index:
-            continue
-        claims, findings = value.get("claims"), math.get("claims")
-        if (invalid or value.get("quality") in ("refusal", "unusable") or value.get("evidence_supported") is False
-                or row.get("role") in ("quality_fixed_local_negative", "quality_fixed_binding_negative")
-                or isinstance(claims, list) and any(isinstance(c, dict) and c.get("verdict") in ("contradicted", "unverified")
-                                                  for c in claims)
-                or isinstance(findings, dict) and any(isinstance(c, dict) and c.get("faithful") is False
-                                                     for c in findings.values())):
-            return True
-    return False
+    script = '''import fs from "node:fs";
+globalThis.fetch = () => {throw Error("draft_verifier_network_forbidden");};
+try {
+  const runtime = await import("./scripts/pi_evidence_answer.mjs");
+  const job = JSON.parse(fs.readFileSync(0, "utf8"));
+  if (!runtime.unreviewedDraftVeto(job, job.prepared_payload.message)) process.stdout.write("verified\\n");
+} catch {process.exitCode = 1;}'''
+    environment = {key: value for key, value in os.environ.items() if key not in {"NODE_OPTIONS", "NODE_PATH"}}
+    environment["UV_THREADPOOL_SIZE"] = "1"
+    result = _run_readonly_verifier(script, _encoded(job, canonical=False), environment)
+    return result.returncode != 0 or result.stdout != b"verified\n"
 
 
 def _known_negative(job: dict[str, object], body_hash: str, *, verified_math: dict | None = None,
@@ -5599,7 +5583,7 @@ def _validate_job(job: object, spec: dict[str, object], token: str | None) -> di
             _validate_reviewed_job(job, payload)
         else:
             body_hash = _hash_body(payload["message"])
-            if _known_negative(job, body_hash) or _later_draft_veto(job, body_hash):
+            if _known_negative(job, body_hash) or _unreviewed_draft_veto(job, body_hash):
                 raise _binding_error("Evidence retained body has a known negative independent review.")
     elif "reviewed_content_retention" in job:
         raise _error("Evidence reviewed content retention has no prepared public payload.")

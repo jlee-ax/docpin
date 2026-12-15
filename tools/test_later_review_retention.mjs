@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import test from "node:test";
-import {fallbackExclusions, requestIdentityBinding, segments} from "../plugins/docpin/app/scripts/pi_evidence_answer.mjs";
+import {fallbackExclusions, requestIdentityBinding, segments, unreviewedDraftVeto}
+  from "../plugins/docpin/app/scripts/pi_evidence_answer.mjs";
 import {retentionClosure} from "../plugins/docpin/app/extensions/review-retention.js";
 import "./test_review_observations.mjs";
 
@@ -99,4 +100,30 @@ test("one veto may span consecutive complete statements but not separate paragra
   const job = fixture("First. Second.");
   job.bodies[0] = body("First.\n\nSecond.\n\nIntro. First. Second. End.");
   assert.deepEqual([...fallbackExclusions(job, 0)], [2]);
+});
+
+test("a later invalid derivation survives an identical rewrite before audit merge", () => {
+  const job = fixture();
+  job.bodies[1] = body(job.bodies[0].text);
+  Object.assign(job.quality_components[0], {role: "math_fidelity_reviewer", generation: 2,
+    answer_sha256: job.bodies[1].sha256,
+    value: {claims: {"1:0": {faithful: true}}, derivations: {proof: {valid_as_written: false, segment_ids: [1]}}}});
+  assert.deepEqual(fallbackExclusions(job, 0), new Set([1]));
+  assert.equal(unreviewedDraftVeto(job, job.bodies[1].text), true);
+});
+
+test("a new draft cannot copy just a dependent conclusion; independent text can recur", () => {
+  const job = fixture();
+  const semantic = job.quality_components[0];
+  semantic.answer_sha256 = job.bodies[0].sha256;
+  semantic.value = {claims: [{segment_id: 1, verdict: "contradicted", rejected_statement_ids: ["1:0"]}],
+    retention_context: {2: [1]}};
+  job.quality_components.push({...semantic, role: "math_fidelity_reviewer",
+    value: {claims: {}, retention_context: {3: [2]}}});
+  for (const [text, blocked] of [
+    ["Adjusted total.", true], ["Conclusion.", true], ["More text.", false], ["Independent measurement.", false],
+  ]) {
+    job.bodies[1] = body(text);
+    assert.equal(unreviewedDraftVeto(job, text), blocked, text);
+  }
 });

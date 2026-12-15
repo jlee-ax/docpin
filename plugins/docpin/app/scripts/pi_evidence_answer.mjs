@@ -4423,6 +4423,39 @@ function reviewedStatementRanges(job, body) {
   };
 }
 
+// Merging a false math statement can turn a supported semantic paragraph into
+// a negative claim without statement IDs. Recover that scope only by replaying
+// the exact native pair. A separate semantic veto keeps its original scope.
+function rejectedSpans(job, body, entry, veto) {
+  const parts = segments(body.text), statements = statementTargets(parts, {body: body.text,
+    ...groundedReviewContext(job, body.text, body)});
+  const math = veto.falseMath.map(([id]) => statements.find(row => row.id === id));
+  const spans = [...math];
+  let pair;
+  for (const claim of veto.rejected) {
+    if (claim.rejected_statement_ids?.length) {
+      for (const id of claim.rejected_statement_ids)
+        spans.push(statements.find(row => row.id === id && row.segment_id === claim.segment_id));
+      continue;
+    }
+    if (job.grounded_authoring_contract === 1 && job.audits.includes(entry)
+      && math.some(row => row?.segment_id === claim.segment_id)) {
+      try {
+        pair ??= reviewedSourcePair(job, job.ledger, body, entry, mathematicalReviewSource(job, body.text, entry));
+      } catch {return null;}
+      if (!pair) return null;
+      const semantic = pair.semantic.value.claims.find(row => row.segment_id === claim.segment_id);
+      if (["supported", "conditional"].includes(semantic?.verdict) && !semantic.rejected_statement_ids?.length) continue;
+    }
+    spans.push(parts.find(row => row.id === claim.segment_id));
+  }
+  for (const [, proof] of veto.invalid) {
+    if (!Array.isArray(proof.segment_ids) || !proof.segment_ids.length) return null;
+    for (const id of proof.segment_ids) spans.push(parts.find(row => row.id === id));
+  }
+  return spans.every(span => span?.text.trim()) ? spans : null;
+}
+
 // A later review can veto text in an older answer, never supply its approval.
 // Unknown scope is not evidence that the two answers are independent.
 export function fallbackExclusions(job, bodyIndex, wholePair = false) {
@@ -4433,43 +4466,30 @@ export function fallbackExclusions(job, bodyIndex, wholePair = false) {
   for (const entry of [...job.audits, ...job.quality_components]) {
     const veto = reviewVeto(entry);
     if (!veto) continue;
-    const {rejected, falseMath, invalid, unscoped} = veto;
-    const laterIndex = job.bodies.findIndex(row => row.sha256 === entry.answer_sha256);
+    const laterIndex = job.bodies.findLastIndex(row => row.sha256 === entry.answer_sha256);
     assert.ok(laterIndex >= 0, "reviewed_pair_fallback_negative_origin_unknown");
     const later = job.bodies[laterIndex];
     assert.equal(later.sha256, hash(later.text), "stored_body_binding_mismatch");
     if (entry.request_binding !== undefined)
       assert.deepEqual(entry.request_binding, programBinding(job), "source_result_binding_invalid");
-    // The terminal projection already excludes every same-body negative and its dependencies.
-    if (!wholePair && later.sha256 === body.sha256) continue;
-    assert.ok(later.sha256 !== body.sha256, "reviewed_pair_fallback_inherited_negative");
+    // Same-text statement vetoes are already in the projection. A later
+    // pre-merge derivation finding can exist even when every statement passed.
+    if (later.sha256 === body.sha256) {
+      assert.ok(!wholePair, "reviewed_pair_fallback_inherited_negative");
+      if (laterIndex <= bodyIndex || !veto.invalid.length) continue;
+    }
     if (laterIndex < bodyIndex) continue;
     if (job.bounded_answer_contract === 1) {
-      if (unscoped) return null;
+      if (veto.unscoped) return null;
       if (!entry.request_binding) {
         if (!admittedVeto(job, entry, veto)) return null;
         continue; // The bound entry itself is processed in this same history.
       }
     }
-    const parts = segments(later.text), statements = statementTargets(parts, {body: later.text,
-      ...groundedReviewContext(job, later.text, later)}), spans = [];
-    for (const claim of rejected) {
-      if (claim.rejected_statement_ids?.length) {
-        for (const id of claim.rejected_statement_ids) {
-          spans.push(statements.find(row => row.id === id && row.segment_id === claim.segment_id));
-        }
-      } else {
-        spans.push(parts.find(row => row.id === claim.segment_id));
-      }
-    }
-    for (const [id] of falseMath) spans.push(statements.find(row => row.id === id));
-    for (const [, proof] of invalid) {
-      if (!Array.isArray(proof.segment_ids) || !proof.segment_ids.length) return null;
-      for (const id of proof.segment_ids) spans.push(parts.find(row => row.id === id));
-    }
+    const spans = rejectedSpans(job, later, entry, veto);
+    if (!spans) return null;
     for (const span of spans) {
-      const literal = span?.text.trim();
-      if (!literal) return null;
+      const literal = span.text.trim();
       matchStatements ??= reviewedStatementRanges(job, body);
       const matches = matchStatements(literal);
       if (!matches.length && job.bounded_answer_contract === 1) return null;
@@ -4913,17 +4933,51 @@ async function sourceBoundary(job, ledger, api, warning = "semantic_reviewer_fai
   return payload;
 }
 
-function laterDraftVeto(job, candidate) {
+// A replacement draft need not repeat the entire rejected paragraph. Check its
+// exact statements, including conclusions explicitly dependent on a veto.
+function carriesRejectedText(job, prior, entry, veto, matches) {
+  if (!entry.request_binding && admittedVeto(job, entry, veto)) return false;
+  const spans = rejectedSpans(job, prior, entry, veto);
+  if (!spans) return true;
+  if (spans.some(span => matches(span.text.trim()).length)) return true;
+  const affected = new Set(spans.map(span => span.segment_id ?? span.id));
+  const whole = new Set(spans.filter(span => span.segment_id === undefined).map(span => span.id));
+  const tables = job.quality_components.filter(row => row.answer_sha256 === prior.sha256
+    && ["semantic_reviewer", "math_fidelity_reviewer"].includes(row.role))
+    .map(row => row.value?.retention_context).filter(Boolean);
+  let count;
+  do {
+    count = affected.size;
+    for (const table of tables) for (const [id, needs] of Object.entries(table)) {
+      if (Array.isArray(needs) && needs.some(parent => affected.has(parent))) {
+        affected.add(Number(id));
+        whole.add(Number(id));
+      }
+    }
+  } while (affected.size !== count);
+  if (!whole.size && !veto.unscoped) return false;
+  return statementTargets(segments(prior.text), {body: prior.text, ...groundedReviewContext(job, prior.text, prior)})
+    .some(row => (veto.unscoped || whole.has(row.segment_id)) && matches(row.text.trim()).length);
+}
+
+export function unreviewedDraftVeto(job, text) {
   if (job.bounded_answer_contract !== 1) return false;
-  const index = job.bodies.findIndex(row => row.sha256 === candidate.sha256);
+  const digest = hash(text);
+  const index = job.bodies.findIndex(row => row.sha256 === digest && row.text === text);
+  let matches;
   return [...(job.audits || []), ...(job.quality_components || [])].some(entry => {
     const veto = reviewVeto(entry);
     if (!veto) return false;
-    // recoverPublicAnswer already checks direct semantic and statement contradictions.
-    // The draft has no certified dependency closure, so it cannot bypass a later veto.
-    if (entry.answer_sha256 === candidate.sha256) return veto.invalid.length > 0;
-    const other = job.bodies.findIndex(row => row.sha256 === entry.answer_sha256);
-    return other < 0 || other > index;
+    // Direct contradictions have already been checked by the draft selector.
+    if (entry.answer_sha256 === digest) return veto.invalid.length > 0;
+    const other = job.bodies.findLastIndex(row => row.sha256 === entry.answer_sha256);
+    if (other < 0 || other > index) return true;
+    const prior = job.bodies[other];
+    if (prior.sha256 !== hash(prior.text)) return true;
+    try {
+      matches ??= reviewedStatementRanges(job, job.bodies[index]);
+      return carriesRejectedText(job, prior, entry, veto, matches);
+    } catch {return true;}
   });
 }
 
@@ -4948,7 +5002,7 @@ export function retainedPublicAnswer(job) {
       && (!candidate || order[body.phase] > (order[candidate.phase] ?? 2)))
       candidate = {text: body.text, sha256: body.sha256, phase: body.phase, origin: "stored_draft"};
   }
-  if (!candidate || laterDraftVeto(job, candidate)) return null;
+  if (!candidate || unreviewedDraftVeto(job, candidate.text)) return null;
   const payload = unreviewedDelivery(job, candidate);
   if (job.answer_presentation_version === 2) {
     const record = job.bodies?.findLast(row => row.sha256 === candidate.sha256 && row.text === payload.message
