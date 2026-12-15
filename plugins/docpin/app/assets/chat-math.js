@@ -1353,11 +1353,11 @@ export function createChatMathRenderer({ document, loadKatex, loadPdfPassages })
     return !depth && left && right;
   }
 
-  function appendCardFormula(parent, tex, original, options) {
-    const node = document.createElement("span");
-    node.className = "arxiv-math-inline";
+  function appendCardFormula(parent, tex, original, options, display) {
+    const node = document.createElement(display ? "div" : "span");
+    node.className = display ? "arxiv-math-block" : "arxiv-math-inline";
     parent.append(node);
-    renderMathToken(loadKatex, node, tex, false, original, undefined, options.onRendered, true);
+    renderMathToken(loadKatex, node, tex, display, original, undefined, options.onRendered, true);
   }
 
   function appendOmittedCell(cell) {
@@ -1391,7 +1391,9 @@ export function createChatMathRenderer({ document, loadKatex, loadPdfPassages })
         const s = layout.spans[si];
         if (++count > 64 || s?.type !== span.type || formula(s, p, p + text.length) !== tex) return literal();
       }
-      return appendCardFormula(parent, tex, text, options);
+      // A tag requires display mode. Quoting just one term does not make it a block.
+      const display = span.type === "display_math" && tex === body.slice(span.inner_start, span.inner_end);
+      return appendCardFormula(parent, tex, text, options, display);
     }
     function appendRange(target, lo, hi) {
       let cursor = lo, ei = 0;
@@ -1413,7 +1415,7 @@ export function createChatMathRenderer({ document, loadKatex, loadPdfPassages })
           const code = document.createElement("code");
           code.textContent = content;
           target.append(code);
-        } else appendCardFormula(target, content, body.slice(s.start,s.end), options);
+        } else appendCardFormula(target, content, body.slice(s.start,s.end), options, s.type === "display_math");
         cursor = s.end;
       }
       plain(hi);

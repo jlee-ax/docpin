@@ -6,11 +6,16 @@ import {createRequire} from 'node:module';
 import {dirname, extname, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
+import {serializeMappedAnswerParts} from '../plugins/docpin/app/extensions/answer-presentation.js';
+import {sealLayout} from '../plugins/docpin/app/extensions/answer-layout.js';
 
 const {values} = parseArgs({options: {
-  app: {type: 'string'}, output: {type: 'string'},
+  app: {type: 'string'}, output: {type: 'string'}, 'cards-only': {type:'boolean'},
   measure: {type: 'boolean'}, compare: {type: 'string'},
 }});
+if (values['cards-only'] && (values.measure || values.compare)) {
+  throw Error('--cards-only cannot measure or compare workspace performance');
+}
 const app = resolve(values.app || resolve(dirname(fileURLToPath(import.meta.url)), '../plugins/docpin/app'));
 const html = readFileSync(resolve(app, 'index.html'), 'utf8');
 const bootstrap = '    window.setInterval(refreshWaitingCompanions,';
@@ -22,8 +27,58 @@ const mime = {'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css'
 const browser = await chromium.launch({channel: process.env.PLAYWRIGHT_BROWSER_CHANNEL || undefined,
   args: ['--disable-background-networking', '--no-proxy-server', '--disable-sync']});
 const report = {browser:browser.version(), sha256:createHash('sha256').update(html).digest('hex'),
-  mode:values.measure ? 'observations' : 'regression', runs:[]};
+  mode:values.measure ? 'observations' : values['cards-only'] ? 'citation-cards' : 'regression', runs:[]};
 const errors = [];
+
+function citationCase() {
+  const id = 'eq-0001-abcdef12';
+  const {text: body, layout} = serializeMappedAnswerParts([
+    {type:'display_math', text:'z=\\frac{1}{3}\\tag{3}'},
+    {type:'inline_math', text:'x_i'},
+    {type:'display_math', text:'u=v+w'},
+  ]);
+  const text = body + ' [' + id + ']';
+  const mapped = sealLayout(text, layout);
+  const assertions = layout.spans.slice(0,2).map(s => text.slice(s.start,s.end));
+  assertions.push('v+w'); // A term within a block should remain inline.
+  return {role:'assistant', id:'citation-math', chatMode:'evidence', text,
+    evidenceTrace:{mode:'evidence', source_id:'qa-source', artifact_generation:'qa-g1',
+      finalization_observed:true, delivery_status:'reviewed_limited', sufficiency:'insufficient',
+      semantic_review:{performed:true, evidence_supported:true}, citation_ids:[id],
+      citation_anchors:{body_sha256:mapped.body_sha256,
+        occurrences:[{start:body.length+1, evidence_id:id}]},
+      citation_details_body_sha256:mapped.body_sha256,
+      citation_details:[{occurrence:0, evidence_id:id,
+        uses:assertions.map(assertion => ({kind:'direct_fact',quote:'Test passage.',assertion}))}],
+      answer_presentation_version:2, answer_presentation:mapped}};
+}
+
+async function checkCard(turn) {
+  const renderer = createChatMathRenderer({document, loadKatex});
+  const node = renderer.renderTurn(turn);
+  node.style.cssText = 'position:fixed;top:0;left:0;width:240px';
+  document.body.append(node);
+  const waitFor = async ready => {
+    for (let i = 0; i < 150 && !ready(); i++) await new Promise(requestAnimationFrame);
+    if (!ready()) throw Error('Missing rendered answer or citation detail');
+  };
+  await waitFor(() => node.dataset.presentationStatus === 'verified');
+  const marker = node.querySelector('.chat-citation-id');
+  marker.focus();
+  const card = () => document.getElementById(marker.getAttribute('aria-describedby'));
+  await waitFor(() => card()?.querySelector('.chat-citation-assertion')
+    && !card().querySelector('[data-math-status=loading]'));
+  const tex = selector => [...card().querySelectorAll('.chat-citation-assertion ' + selector + ' annotation')]
+    .map(n => n.textContent);
+  const result = {body:[...node.querySelectorAll('annotation')].map(n => n.textContent),
+    display:tex('.katex-display'), inline:tex('.arxiv-math-inline'),
+    tags:card().querySelectorAll('.katex-display .tag').length,
+    errors:card().querySelectorAll('[data-math-status=failed],.katex-error').length};
+  marker.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  renderer.prune([]);
+  node.remove();
+  return result;
+}
 
 // Inject the tests in module scope instead of exporting test-only product APIs.
 async function fixture({pairs, papers}) {
@@ -222,20 +277,34 @@ async function fixture({pairs, papers}) {
 }
 
 try {
-  for(const width of [1300,390]) for(const [pairs,papers] of [[20,50],[50,250],[100,500]]){
+  const sizes = values['cards-only'] ? [[20,50]] : [[20,50],[50,250],[100,500]];
+  for(const width of [1300,390]) for(const [pairs,papers] of sizes){
     const page=await browser.newPage({viewport:{width,height:840},serviceWorkers:'block'});
     page.on('pageerror',e=>errors.push(e.stack || e.message));
     await page.route('**/*',async route=>{
       const u=new URL(route.request().url());
       if (u.origin!==origin) {errors.push('nonlocal request');return route.abort();}
       if(u.pathname==='/')return route.fulfill({contentType:'text/html',body:html.slice(0,html.indexOf(bootstrap))
-        +'window.exercise='+fixture.toString()+';</script></body></html>'});
+        +'window.checkCard='+checkCard.toString()+';window.exercise='+fixture.toString()+';</script></body></html>'});
       if(u.pathname.startsWith('/api/'))return route.fulfill({contentType:'application/json',body:'{}'});
       const file=resolve(app,'.'+u.pathname);
       if(!file.startsWith(app+sep) || !mime[extname(file)])return route.abort();
       return route.fulfill({path:file,contentType:mime[extname(file)]});
     });
     await page.goto(origin+'/');
+    if (!values.measure && pairs === 20) {
+      const card = await page.evaluate(turn => window.checkCard(turn),citationCase());
+      assert.deepEqual(card.body,['z=\\frac{1}{3}\\tag{3}','x_i','u=v+w']);
+      assert.deepEqual(card.display,[card.body[0]]);
+      assert.deepEqual(card.inline,[card.body[1],'v+w']);
+      assert.equal(card.tags,1);
+      assert.equal(card.errors,0);
+      if (values['cards-only']) {
+        report.runs.push({width,...card});
+        await page.close();
+        continue;
+      }
+    }
     const session=await page.context().newCDPSession(page);
     const result=await page.evaluate(args=>window.exercise(args),{pairs,papers});
     await session.send('HeapProfiler.collectGarbage');
@@ -246,7 +315,7 @@ try {
   assert.deepEqual(errors,[]);
   console.log(JSON.stringify(report));
   if(values.output) writeFileSync(values.output,JSON.stringify(report,null,2)+'\n');
-  if(!values.measure) for(const run of report.runs){
+  if(!values.measure && !values['cards-only']) for(const run of report.runs){
     assert.equal(run.rerenders+run.jumps+run.repeated,0);
     assert.ok(run.stable && run.held);
     assert.deepEqual(run.discarded,[0,0]);
