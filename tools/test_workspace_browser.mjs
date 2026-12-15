@@ -8,6 +8,8 @@ import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
 import {serializeMappedAnswerParts} from '../plugins/docpin/app/extensions/answer-presentation.js';
 import {sealLayout} from '../plugins/docpin/app/extensions/answer-layout.js';
+import {combineLayouts} from '../plugins/docpin/app/assets/answer-layout.js';
+import {citationDetailsTrace} from '../plugins/docpin/app/extensions/citation-presentation.js';
 
 const {values} = parseArgs({options: {
   app: {type: 'string'}, output: {type: 'string'}, 'cards-only': {type:'boolean'},
@@ -30,26 +32,29 @@ const report = {browser:browser.version(), sha256:createHash('sha256').update(ht
   mode:values.measure ? 'observations' : values['cards-only'] ? 'citation-cards' : 'regression', runs:[]};
 const errors = [];
 
-function citationCase() {
+function citationCase(blocks, cited, assertions) {
   const id = 'eq-0001-abcdef12';
-  const {text: body, layout} = serializeMappedAnswerParts([
-    {type:'display_math', text:'z=\\frac{1}{3}\\tag{3}'},
-    {type:'inline_math', text:'x_i'},
-    {type:'display_math', text:'u=v+w'},
-  ]);
-  const text = body + ' [' + id + ']';
-  const mapped = sealLayout(text, layout);
-  const assertions = layout.spans.slice(0,2).map(s => text.slice(s.start,s.end));
-  assertions.push('v+w'); // A term within a block should remain inline.
+  const placements = [];
+  let start = 0;
+  const parts = blocks.map((block, i) => {
+    const mapped = serializeMappedAnswerParts(block);
+    placements.push({start,...mapped});
+    const text = mapped.text + (i === cited ? ' [' + id + ']' : '');
+    start += text.length + 2;
+    return {id:i, text};
+  });
+  const text = parts.map(p => p.text).join('\n\n');
+  const mapped = sealLayout(text, combineLayouts(text, placements));
+  const details = citationDetailsTrace(text, parts, assertions.map(assertion => ({
+    segment_id:cited, evidence_id:id, use:'direct_fact', quote:'Test passage.', assertion,
+  })), {[id]:{page:1}});
   return {role:'assistant', id:'citation-math', chatMode:'evidence', text,
     evidenceTrace:{mode:'evidence', source_id:'qa-source', artifact_generation:'qa-g1',
       finalization_observed:true, delivery_status:'reviewed_limited', sufficiency:'insufficient',
       semantic_review:{performed:true, evidence_supported:true}, citation_ids:[id],
       citation_anchors:{body_sha256:mapped.body_sha256,
-        occurrences:[{start:body.length+1, evidence_id:id}]},
-      citation_details_body_sha256:mapped.body_sha256,
-      citation_details:[{occurrence:0, evidence_id:id,
-        uses:assertions.map(assertion => ({kind:'direct_fact',quote:'Test passage.',assertion}))}],
+        occurrences:[{start:text.indexOf('['+id+']'), evidence_id:id}]},
+      ...details,
       answer_presentation_version:2, answer_presentation:mapped}};
 }
 
@@ -68,16 +73,77 @@ async function checkCard(turn) {
   const card = () => document.getElementById(marker.getAttribute('aria-describedby'));
   await waitFor(() => card()?.querySelector('.chat-citation-assertion')
     && !card().querySelector('[data-math-status=loading]'));
+  await document.fonts.ready;
+  await new Promise(requestAnimationFrame);
   const tex = selector => [...card().querySelectorAll('.chat-citation-assertion ' + selector + ' annotation')]
     .map(n => n.textContent);
+  const labels = [...card().querySelectorAll('.chat-citation-assertion .katex-display .tag')].map(tag => {
+    const block = tag.closest('.arxiv-math-block');
+    const terms = [...tag.parentElement.querySelectorAll(':scope > .base')];
+    const gap = tag.getBoundingClientRect().left - Math.max(...terms.map(n => n.getBoundingClientRect().right));
+    block.scrollLeft = block.scrollWidth;
+    const label = tag.getBoundingClientRect(), clip = block.getBoundingClientRect();
+    return {gap, scrollable:block.scrollWidth > block.clientWidth,
+      reachable:label.width > 0 && label.right <= clip.right + 1 && label.left >= clip.left - 1};
+  });
   const result = {body:[...node.querySelectorAll('annotation')].map(n => n.textContent),
     display:tex('.katex-display'), inline:tex('.arxiv-math-inline'),
+    labels,
     tags:card().querySelectorAll('.katex-display .tag').length,
     errors:card().querySelectorAll('[data-math-status=failed],.katex-error').length};
   marker.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
   renderer.prune([]);
   node.remove();
   return result;
+}
+
+async function checkCitations(page) {
+  const run = (...args) => page.evaluate(turn => window.checkCard(turn),citationCase(...args));
+  const display = text => ({type:'display_math',text});
+  const numbered = 'z=\\frac{1}{3}\\tag{3}';
+  const card = await run([[display(numbered),{type:'inline_math',text:'x_i'},display('u=v+w')]],0,
+    ['\\['+numbered+'\\]', '\\(x_i\\)', 'v+w']);
+  assert.deepEqual(card.body,[numbered,'x_i','u=v+w']);
+  assert.deepEqual(card.display,[numbered]);
+  assert.deepEqual(card.inline,['x_i','v+w']);
+  assert.equal(card.tags,1);
+  assert.equal(card.errors,0);
+
+  const fraction = '\\frac{8}{20}', whole = display(fraction), part = display('p='+fraction);
+  const repeated = [];
+  for (const order of [[whole,part],[part,whole]]) for (const cited of [0,1]) {
+    const result = await run(order.map(item => [item]),cited,[fraction]);
+    const full = order[cited] === whole;
+    assert.deepEqual(result.display,full ? [fraction] : []);
+    assert.deepEqual(result.inline,full ? [] : [fraction]);
+    assert.equal(result.errors,0);
+    repeated.push(full ? 'block' : 'inline');
+  }
+  const ambiguous = await run([[whole,part]],0,[fraction]);
+  assert.deepEqual(ambiguous.inline,[fraction]);
+  assert.deepEqual(ambiguous.display,[]);
+  // The compact wire format can point at a different, earlier copy of the same TeX.
+  const packed = citationCase([[part],[whole]],1,[fraction]);
+  const use = packed.evidenceTrace.citation_details[0].uses[0];
+  use.assertion_range = [packed.text.indexOf(fraction),fraction.length];
+  delete use.assertion;
+  const restored = await page.evaluate(turn => window.checkCard(turn),packed);
+  assert.deepEqual(restored.display,[fraction]);
+  assert.equal(restored.errors,0);
+  const code = await run([[whole],[{type:'inline_code',text:fraction}]],0,[fraction]);
+  assert.deepEqual([...code.display,...code.inline],[]);
+  const cut = await run([[whole]],0,['8']);
+  assert.deepEqual([...cut.display,...cut.inline],[]);
+  const long = 'y='+'x_1+'.repeat(32)+'x_2\\tag{123}';
+  const wide = await run([[display(long)]],0,[long]);
+  assert.deepEqual(wide.display,[long]);
+  assert.equal(wide.errors,0);
+  assert.equal(wide.tags,1);
+  assert.ok(wide.labels[0].scrollable);
+  for (const label of [...card.labels,...wide.labels]) {
+    assert.ok(Number.isFinite(label.gap) && label.gap > 0 && label.reachable,JSON.stringify(label));
+  }
+  return {...card,repeated,longTag:wide.labels[0]};
 }
 
 // Inject the tests in module scope instead of exporting test-only product APIs.
@@ -293,12 +359,7 @@ try {
     });
     await page.goto(origin+'/');
     if (!values.measure && pairs === 20) {
-      const card = await page.evaluate(turn => window.checkCard(turn),citationCase());
-      assert.deepEqual(card.body,['z=\\frac{1}{3}\\tag{3}','x_i','u=v+w']);
-      assert.deepEqual(card.display,[card.body[0]]);
-      assert.deepEqual(card.inline,[card.body[1],'v+w']);
-      assert.equal(card.tags,1);
-      assert.equal(card.errors,0);
+      const card = await checkCitations(page);
       if (values['cards-only']) {
         report.runs.push({width,...card});
         await page.close();
