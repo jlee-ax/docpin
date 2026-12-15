@@ -49,7 +49,6 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
-          package-manager-cache: false
       - name: Install locked browser test dependencies
         run: npm ci --prefix tools/browser --no-audit --no-fund --ignore-scripts
       - name: Numbered display equations, inline math and partial terms
