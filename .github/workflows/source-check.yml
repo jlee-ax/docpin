@@ -13,20 +13,57 @@ on:
         description: Expected full PR head SHA
         type: string
         required: true
-      citation_cards:
-        description: Also run the focused citation card suite and print its observations
-        type: boolean
-        default: false
+      focus:
+        description: Additional suite (must be implemented by the target commit)
+        type: choice
+        options: [none, citation-cards, review-retention]
+        default: none
 
 permissions:
   contents: read
 
+# A manual rerun of one suite must not race an older report for the same SHA.
+concurrency:
+  group: source-check-${{ inputs.head_sha || github.run_id }}
+  queue: max
+
 jobs:
+  # Both status writers run only on dispatch and never check out PR code.
+  target:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      pull-requests: read
+      statuses: write
+    steps:
+      - name: Validate open PR and mark requested suites pending
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr_number }}
+          SHA: ${{ inputs.head_sha }}
+          FOCUS: ${{ inputs.focus }}
+        run: |
+          [[ "$PR" =~ ^[1-9][0-9]*$ && "$SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          [[ "$FOCUS" =~ ^(none|citation-cards|review-retention)$ ]] || exit 1
+          actual=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq 'select(.state == "open") | .head.sha')
+          test "$actual" = "$SHA"
+          for suite in browser "$FOCUS"; do
+            if [ "$suite" = none ]; then continue; fi
+            gh api --silent --method POST "repos/$GITHUB_REPOSITORY/statuses/$SHA" \
+              -f context="source/$suite" -f state=pending \
+              -f description="Checking $suite on the submitted commit" \
+              -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          done
+
   browser:
+    needs: target
+    if: "!cancelled() && (github.event_name == 'pull_request' || needs.target.result == 'success')"
     runs-on: ubuntu-latest
     timeout-minutes: 8
     outputs:
-      verified_sha: ${{ steps.pin.outputs.sha }}
+      workspace: ${{ steps.workspace.outcome }}
+      focused: ${{ steps.focused.outcome }}
     env:
       PLAYWRIGHT_BROWSER_CHANNEL: chrome
       PLAYWRIGHT_MODULE: ${{ github.workspace }}/tools/browser/node_modules/playwright-core
@@ -38,44 +75,73 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || format('refs/pull/{0}/head', inputs.pr_number) }}
           persist-credentials: false
       - name: Verify submitted commit
-        id: pin
         env:
           EXPECTED_SHA: ${{ github.event.pull_request.head.sha || inputs.head_sha }}
         run: |
           actual=$(git rev-parse HEAD)
           echo "Expected $EXPECTED_SHA; checked out $actual"
           test "$actual" = "$EXPECTED_SHA"
-          echo "sha=$actual" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
       - name: Install locked browser test dependencies
+        id: ready
         run: npm ci --prefix tools/browser --no-audit --no-fund --ignore-scripts
-      - name: Numbered display equations, inline math and partial terms
-        if: inputs.citation_cards
-        run: node tools/test_workspace_browser.mjs --cards-only
       - name: Workspace browser regression
+        id: workspace
         run: node tools/test_workspace_browser.mjs
+      - name: Focused source regression (${{ inputs.focus }})
+        id: focused
+        if: >-
+          !cancelled() && steps.ready.outcome == 'success' &&
+          github.event_name == 'workflow_dispatch' && inputs.focus != 'none'
+        env:
+          FOCUS: ${{ inputs.focus }}
+        run: |
+          case "$FOCUS" in
+            citation-cards)
+              if ! grep -q 'cards-only' tools/test_workspace_browser.mjs; then
+                echo '::error::This commit does not provide the focused citation card suite.'
+                exit 1
+              fi
+              node tools/test_workspace_browser.mjs --cards-only
+              ;;
+            review-retention)
+              test -f tools/test_later_review_retention.mjs || {
+                echo '::error::This commit does not provide the review retention suite.'
+                exit 1
+              }
+              node --test tools/test_later_review_retention.mjs
+              python3 -B -m unittest discover -s tools -p 'test_answer_*.py'
+              ;;
+            *) exit 1 ;;
+          esac
 
-  # Manual runs belong to the workflow revision. Link the actual test result
-  # to the tested PR commit without giving its code a write token.
+  # Use the validated dispatch SHA, never a destination supplied by tested code.
   report:
-    if: >-
-      !cancelled() && github.event_name == 'workflow_dispatch' &&
-      needs.browser.outputs.verified_sha != ''
-    needs: browser
+    if: always() && needs.target.result == 'success'
+    needs: [target, browser]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions:
       statuses: write
     steps:
-      - name: Link source-only result to verified head
+      - name: Report each suite on the validated head
         env:
           GH_TOKEN: ${{ github.token }}
-          TESTED_SHA: ${{ needs.browser.outputs.verified_sha }}
-          RESULT: ${{ needs.browser.result }}
+          SHA: ${{ inputs.head_sha }}
+          FOCUS: ${{ inputs.focus }}
+          WORKSPACE: ${{ needs.browser.outputs.workspace }}
+          FOCUSED: ${{ needs.browser.outputs.focused }}
+          JOB: ${{ needs.browser.result }}
         run: |
-          gh api --silent --method POST "repos/$GITHUB_REPOSITORY/statuses/$TESTED_SHA" \
-            -f context=source/browser -f state="$RESULT" \
-            -f description="Chrome source tests only; no distribution verification" \
-            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          for suite in browser "$FOCUS"; do
+            if [ "$suite" = none ]; then continue; fi
+            result="$WORKSPACE"
+            if [ "$suite" != browser ]; then result="$FOCUSED"; fi
+            if [[ "$JOB" == cancelled || ! "$result" =~ ^(success|failure)$ ]]; then result=error; fi
+            gh api --silent --method POST "repos/$GITHUB_REPOSITORY/statuses/$SHA" \
+              -f context="source/$suite" -f state="$result" \
+              -f description="$suite source tests only; no distribution verification" \
+              -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          done
