@@ -3,6 +3,7 @@ import {createHash} from "node:crypto";
 import test from "node:test";
 import {fallbackExclusions, requestIdentityBinding, segments} from "../plugins/docpin/app/scripts/pi_evidence_answer.mjs";
 import {retentionClosure} from "../plugins/docpin/app/extensions/review-retention.js";
+import "./test_review_observations.mjs";
 
 function body(text) {
   return {text, sha256: createHash("sha256").update(text).digest("hex")};
@@ -84,4 +85,18 @@ test("a stale source generation, a changed draft or a missing binding cannot aut
   assert.throws(() => fallbackExclusions(job, 0), /stored_body_binding_mismatch/);
   job.source_integrity_lost = true;
   assert.throws(() => fallbackExclusions(job, 0), /source_result_binding_invalid/);
+});
+
+test("match whole statements, not suffixes of a measurement or a different qualification", () => {
+  const job = fixture("5 mg.");
+  job.bodies[0] = body("15 mg.\n\n5 mg.\n\nAt most 5 mg.\n\n5 mg. Next.");
+  assert.deepEqual([...fallbackExclusions(job, 0)], [1, 3]);
+  job.bodies[0] = body("15 mg.\n\nAt most 5 mg.");
+  assert.equal(fallbackExclusions(job, 0), null);
+});
+
+test("one veto may span consecutive complete statements but not separate paragraphs", () => {
+  const job = fixture("First. Second.");
+  job.bodies[0] = body("First.\n\nSecond.\n\nIntro. First. Second. End.");
+  assert.deepEqual([...fallbackExclusions(job, 0)], [2]);
 });

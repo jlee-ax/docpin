@@ -604,6 +604,42 @@ def _mathematical_negative_settled(job: dict, entry: dict, statement_id: str,
     return False
 
 
+def _later_draft_veto(job: dict, body_hash: str) -> bool:
+    """A whole, unreviewed draft has no certified independent subset."""
+    if job.get("bounded_answer_contract") != 1:
+        return False
+    positions = {}
+    for index, body in enumerate(job.get("bodies", [])):
+        positions.setdefault(body["sha256"], index)
+    if body_hash not in positions and job.get("quality") == "source_boundary_unreviewed":
+        return False  # An original-source extract is not an authored draft.
+    index = positions.get(body_hash, -1)
+    for row in job.get("audits", []) + job.get("quality_components", []):
+        other = row.get("answer_sha256")
+        value = row.get("value")
+        value = value if isinstance(value, dict) else {}
+        math = value if row.get("role") == "math_fidelity_reviewer" else value.get("independent_math")
+        math = math if isinstance(math, dict) else {}
+        proofs = math.get("derivations")
+        invalid = isinstance(proofs, dict) and any(isinstance(p, dict) and p.get("valid_as_written") is False
+                                                  for p in proofs.values())
+        if other == body_hash:
+            if invalid:
+                return True
+            continue  # _known_negative checks same-body claim contradictions.
+        if other in positions and positions[other] < index:
+            continue
+        claims, findings = value.get("claims"), math.get("claims")
+        if (invalid or value.get("quality") in ("refusal", "unusable") or value.get("evidence_supported") is False
+                or row.get("role") in ("quality_fixed_local_negative", "quality_fixed_binding_negative")
+                or isinstance(claims, list) and any(isinstance(c, dict) and c.get("verdict") in ("contradicted", "unverified")
+                                                  for c in claims)
+                or isinstance(findings, dict) and any(isinstance(c, dict) and c.get("faithful") is False
+                                                     for c in findings.values())):
+            return True
+    return False
+
+
 def _known_negative(job: dict[str, object], body_hash: str, *, verified_math: dict | None = None,
                     verified_review: _VerifiedSourceReview | None = None) -> bool:
     literal_bindings = None
@@ -1761,6 +1797,18 @@ def _post_correction_citation(job: dict, stage: dict) -> dict | None:
     return relink
 
 
+def _validate_partition_advance(before: dict, after: dict) -> None:
+    arrays = ("dispatches", "accepted", "repairs", "failures") if before["version"] >= 2 else ("dispatches", "accepted")
+    if (before["version"] != after["version"] or before["frame"] != after["frame"]
+            or before["frame_sha256"] != after["frame_sha256"]
+            or any(_encoded(after.get(key, [])[:len(before.get(key, []))]) != _encoded(before.get(key, [])) for key in arrays)
+            or before["version"] == 1 and any(before.get(key) is not None and before[key] != after.get(key)
+                for key in ("correction", "assembly_failure"))
+            or before["status"] == "assembly_failed" and after["status"] == "pending"
+            or before["status"] == "committed" and before != after):
+        raise _binding_error("Evidence review reset its bounded partition.")
+
+
 def _validate_post_correction_citation_transition(previous: dict, job: dict, stage: dict, relink: dict) -> None:
     prior = previous.get("citation_relink")
     if prior is None:
@@ -1794,15 +1842,7 @@ def _validate_post_correction_citation_transition(previous: dict, job: dict, sta
         matches = [row for row in tail if row.get("role") == "quality_math_partition_state"]
         if len(matches) != 1:
             raise _binding_error("Evidence post-correction citation removed its pending partition.")
-        before, after = old["math_partition"], matches[0]["math_partition"]
-        arrays = ("dispatches", "accepted", "repairs", "failures") if before["version"] >= 2 else ("dispatches", "accepted")
-        if (before["frame"] != after["frame"] or before["frame_sha256"] != after["frame_sha256"]
-                or any(after.get(key, [])[:len(before.get(key, []))] != before.get(key, []) for key in arrays)
-                or before["version"] == 1 and any(before.get(key) is not None and before[key] != after.get(key)
-                    for key in ("correction", "assembly_failure"))
-                or before["status"] == "assembly_failed" and after["status"] == "pending"
-                or before["status"] == "committed" and before != after):
-            raise _binding_error("Evidence post-correction citation reset its bounded partition.")
+        _validate_partition_advance(old["math_partition"], matches[0]["math_partition"])
     old_calls, calls = previous.get("calls", []), job.get("calls", [])
     if (not isinstance(calls, list) or not isinstance(old_calls, list)
             or calls[:len(old_calls)] != old_calls or any(not isinstance(row, dict)
@@ -5210,14 +5250,46 @@ def _validate_bounded_answer(job: dict, spec: dict) -> None:
                 raise _binding_error("Evidence bounded citation recovery lost its original native review pair.")
 
 
+def _validate_component_history(previous: dict, job: dict) -> None:
+    # The JS journal moves a live partition to the tail as its receipts arrive.
+    # Observations and admitted components, including provisional vetoes, only append.
+    def split(snapshot):
+        fixed, partitions = [], {}
+        for row in snapshot.get("quality_components", []):
+            if not isinstance(row, dict):
+                raise _binding_error("Evidence review component checkpoint is invalid.")
+            if row.get("role") != "quality_math_partition_state":
+                fixed.append(row)
+                continue
+            state = row.get("math_partition")
+            frame = state.get("frame_sha256") if isinstance(state, dict) else None
+            if not isinstance(frame, str) or frame in partitions:
+                raise _binding_error("Evidence review partition identity is missing or duplicated.")
+            partitions[frame] = state
+        return fixed, partitions
+
+    old, pending = split(previous)
+    new, current = split(job)
+    if _encoded(new[:len(old)], canonical=False) != _encoded(old, canonical=False):
+        raise _binding_error("Evidence bounded answer rewrote its native review history.")
+    for frame, before in pending.items():
+        if frame not in current:
+            raise _binding_error("Evidence bounded answer removed a review partition.")
+        _validate_partition_advance(before, current[frame])
+
+
 def _validate_bounded_answer_transition(previous: dict | None, job: dict) -> None:
     if previous is None and job.get("grounded_authoring_contract") == 1 and job.get("answer_presentation_version") != 2:
         raise _binding_error("Evidence new grounded jobs require the current author presentation contract.")
-    if not _bounded_answer_binding(job)[0] or previous is None:
+    contract = _bounded_answer_binding(job)
+    if previous is None:
         return
     before, after = previous.get("bounded_recovery"), job.get("bounded_recovery")
-    if _bounded_answer_binding(previous) != _bounded_answer_binding(job):
+    if _bounded_answer_binding(previous) != contract:
         raise _binding_error("Evidence bounded answer changed its frozen contract.")
+    if not contract[0]:
+        return
+    _validate_component_history(previous, job)
     if previous.get("answer_presentation_version") != job.get("answer_presentation_version"):
         raise _binding_error("Evidence answer presentation changed across a checkpoint.")
     for field in ("bodies", "audits", "calls", "review_issues"):
@@ -5525,8 +5597,10 @@ def _validate_job(job: object, spec: dict[str, object], token: str | None) -> di
                     or any(trace.get(key) is True for key in ("claim_evidence_verified", "request_fulfillment_verified", "scope_audit_verified"))
                     or isinstance(trace.get("semantic_review"), dict) and trace["semantic_review"].get("performed") is True)):
             _validate_reviewed_job(job, payload)
-        elif _known_negative(job, _hash_body(payload["message"])):
-            raise _binding_error("Evidence retained body has a known negative independent review.")
+        else:
+            body_hash = _hash_body(payload["message"])
+            if _known_negative(job, body_hash) or _later_draft_veto(job, body_hash):
+                raise _binding_error("Evidence retained body has a known negative independent review.")
     elif "reviewed_content_retention" in job:
         raise _error("Evidence reviewed content retention has no prepared public payload.")
     elif "terminal_projection" in job:

@@ -893,6 +893,13 @@ export function assemble(answer, patches) {
   }
   return output;
 }
+function sameReviewInput(component, accepted) {
+  return component.answer_sha256 === accepted.answer_sha256 && component.input_sha256 === accepted.input_sha256
+    && Number.isInteger(component.generation) && component.generation === accepted.generation
+    && /^[a-f0-9]{64}$/.test(component.review_context_sha256 || "")
+    && component.review_context_sha256 === accepted.review_context_sha256;
+}
+
 function provisionalSemanticVeto(component, accepted, segmentId) {
   if (component?.role !== "semantic_reviewer" || !component.rejected
     || !Array.isArray(component.value?.claims)
@@ -900,10 +907,7 @@ function provisionalSemanticVeto(component, accepted, segmentId) {
   // Only the identical admitted submission can refine its provisional whole-segment veto.
   return !(/^[a-f0-9]{64}$/.test(component.submission_sha256 || "")
     && component.submission_sha256 === accepted?.admitted_submission_sha256
-    && component.answer_sha256 === accepted.answer_sha256 && component.input_sha256 === accepted.input_sha256
-    && Number.isInteger(component.generation) && component.generation === accepted.generation
-    && /^[a-f0-9]{64}$/.test(component.review_context_sha256 || "")
-    && component.review_context_sha256 === accepted.review_context_sha256);
+    && sameReviewInput(component, accepted));
 }
 
 function verifiedCitationRejections(answer, audit, receipt, components, reviewContext, statements) {
@@ -4367,21 +4371,69 @@ export function sourceReviewedDelivery(job, ledger) {
   return delivery;
 }
 
+function reviewVeto(entry) {
+  const value = entry.value, claims = Array.isArray(value?.claims) ? value.claims : [];
+  const rejected = claims.filter(row => ["contradicted", "unverified"].includes(row.verdict));
+  const math = entry.role === "math_fidelity_reviewer" ? value : value?.independent_math;
+  const falseMath = Object.entries(math?.claims || {}).filter(([, row]) => row.faithful === false);
+  const invalid = Object.entries(math?.derivations || {}).filter(([, row]) => row.valid_as_written === false);
+  const scoped = rejected.length || falseMath.length || invalid.length;
+  const unscoped = ["refusal", "unusable"].includes(value?.quality)
+    || ["quality_fixed_local_negative", "quality_fixed_binding_negative"].includes(entry.role)
+    || value?.evidence_supported === false && !scoped;
+  return scoped || unscoped ? {rejected, falseMath, invalid, unscoped} : null;
+}
+
+// The observer records a veto *before* admission, without a request binding.
+// Only its exact, bound submission can provide the finer statement/proof scope.
+function admittedVeto(job, raw, veto) {
+  if (raw.rejected !== true || !/^[a-f0-9]{64}$/.test(raw.submission_sha256 || "")
+    || !/^[a-f0-9]{64}$/.test(raw.input_sha256 || "")) return false;
+  return job.quality_components.some(row => {
+    if (row.rejected || row.role !== raw.role || !sameReviewInput(raw, row)
+      || !isDeepStrictEqual(row.request_binding, programBinding(job))) return false;
+    const matches = row.admitted_submission_sha256 === raw.submission_sha256;
+    if (raw.role === "semantic_reviewer") return matches && veto.rejected.length > 0
+      && veto.rejected.every(claim => row.value?.claims?.some(approved =>
+        approved.segment_id === claim.segment_id && approved.verdict === claim.verdict));
+    if (raw.role !== "math_fidelity_reviewer") return false;
+    if (row.math_partition) {
+      if (!verifyMathPartition(row.math_partition, row)
+        || !row.math_partition.accepted.some(part => part.native_submission_sha256 === raw.submission_sha256
+          && veto.falseMath.every(([id]) => part.phase.claim_keys.includes(id))
+          && veto.invalid.every(([id]) => Object.hasOwn(part.raw_value.derivations || {}, id)))) return false;
+    } else if (!matches) return false;
+    return veto.falseMath.every(([id, claim]) => row.value?.claims?.[id]?.faithful === false
+      && row.value.claims[id].negative_basis === claim.negative_basis)
+      && veto.invalid.every(([id]) => row.value?.derivations?.[id]?.valid_as_written === false);
+  });
+}
+
+function reviewedStatementRanges(job, body) {
+  const rows = statementTargets(segments(body.text), {body: body.text, ...groundedReviewContext(job, body.text, body)});
+  const ends = new Map(rows.map(row => [row.end - (row.text.length - row.text.trimEnd().length), row.segment_id]));
+  return literal => {
+    const matches = [];
+    for (const row of rows) {
+      const start = row.start + row.text.length - row.text.trimStart().length;
+      if (ends.get(start + literal.length) === row.segment_id && body.text.startsWith(literal, start))
+        matches.push(row.segment_id);
+    }
+    return matches;
+  };
+}
+
 // A later review can veto text in an older answer, never supply its approval.
 // Unknown scope is not evidence that the two answers are independent.
 export function fallbackExclusions(job, bodyIndex, wholePair = false) {
   const body = job.bodies[bodyIndex];
-  const original = segments(body.text), excluded = new Set();
+  const excluded = new Set();
+  let matchStatements;
   assert.ok(!job.source_integrity_lost, "source_result_binding_invalid");
   for (const entry of [...job.audits, ...job.quality_components]) {
-    const value = entry.value, claims = Array.isArray(value?.claims) ? value.claims : [];
-    const rejected = claims.filter(row => ["contradicted", "unverified"].includes(row.verdict));
-    const math = entry.role === "math_fidelity_reviewer" ? value?.claims : value?.independent_math?.claims;
-    const falseMath = Object.entries(math && !Array.isArray(math) ? math : {}).filter(([, row]) => row.faithful === false);
-    const unscoped = ["refusal", "unusable"].includes(value?.quality)
-      || ["quality_fixed_local_negative", "quality_fixed_binding_negative"].includes(entry.role)
-      || value?.evidence_supported === false && !rejected.length && !falseMath.length;
-    if (!unscoped && !rejected.length && !falseMath.length) continue;
+    const veto = reviewVeto(entry);
+    if (!veto) continue;
+    const {rejected, falseMath, invalid, unscoped} = veto;
     const laterIndex = job.bodies.findIndex(row => row.sha256 === entry.answer_sha256);
     assert.ok(laterIndex >= 0, "reviewed_pair_fallback_negative_origin_unknown");
     const later = job.bodies[laterIndex];
@@ -4392,7 +4444,13 @@ export function fallbackExclusions(job, bodyIndex, wholePair = false) {
     if (!wholePair && later.sha256 === body.sha256) continue;
     assert.ok(later.sha256 !== body.sha256, "reviewed_pair_fallback_inherited_negative");
     if (laterIndex < bodyIndex) continue;
-    if (job.bounded_answer_contract === 1 && (unscoped || !entry.request_binding)) return null;
+    if (job.bounded_answer_contract === 1) {
+      if (unscoped) return null;
+      if (!entry.request_binding) {
+        if (!admittedVeto(job, entry, veto)) return null;
+        continue; // The bound entry itself is processed in this same history.
+      }
+    }
     const parts = segments(later.text), statements = statementTargets(parts, {body: later.text,
       ...groundedReviewContext(job, later.text, later)}), spans = [];
     for (const claim of rejected) {
@@ -4405,12 +4463,17 @@ export function fallbackExclusions(job, bodyIndex, wholePair = false) {
       }
     }
     for (const [id] of falseMath) spans.push(statements.find(row => row.id === id));
+    for (const [, proof] of invalid) {
+      if (!Array.isArray(proof.segment_ids) || !proof.segment_ids.length) return null;
+      for (const id of proof.segment_ids) spans.push(parts.find(row => row.id === id));
+    }
     for (const span of spans) {
       const literal = span?.text.trim();
       if (!literal) return null;
-      const matches = original.filter(part => part.text.includes(literal));
+      matchStatements ??= reviewedStatementRanges(job, body);
+      const matches = matchStatements(literal);
       if (!matches.length && job.bounded_answer_contract === 1) return null;
-      for (const part of matches) excluded.add(part.id);
+      for (const id of matches) excluded.add(id);
     }
   }
   return excluded;
@@ -4850,6 +4913,20 @@ async function sourceBoundary(job, ledger, api, warning = "semantic_reviewer_fai
   return payload;
 }
 
+function laterDraftVeto(job, candidate) {
+  if (job.bounded_answer_contract !== 1) return false;
+  const index = job.bodies.findIndex(row => row.sha256 === candidate.sha256);
+  return [...(job.audits || []), ...(job.quality_components || [])].some(entry => {
+    const veto = reviewVeto(entry);
+    if (!veto) return false;
+    // recoverPublicAnswer already checks direct semantic and statement contradictions.
+    // The draft has no certified dependency closure, so it cannot bypass a later veto.
+    if (entry.answer_sha256 === candidate.sha256) return veto.invalid.length > 0;
+    const other = job.bodies.findIndex(row => row.sha256 === entry.answer_sha256);
+    return other < 0 || other > index;
+  });
+}
+
 export function retainedPublicAnswer(job) {
   assert.ok(!job.source_integrity_lost, "source_result_binding_invalid");
   let state;
@@ -4871,7 +4948,7 @@ export function retainedPublicAnswer(job) {
       && (!candidate || order[body.phase] > (order[candidate.phase] ?? 2)))
       candidate = {text: body.text, sha256: body.sha256, phase: body.phase, origin: "stored_draft"};
   }
-  if (!candidate) return null;
+  if (!candidate || laterDraftVeto(job, candidate)) return null;
   const payload = unreviewedDelivery(job, candidate);
   if (job.answer_presentation_version === 2) {
     const record = job.bodies?.findLast(row => row.sha256 === candidate.sha256 && row.text === payload.message
