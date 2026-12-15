@@ -174,6 +174,20 @@ class AnswerRetention(unittest.TestCase):
             with self.assertRaises(runner.PiExecutionError):
                 restore(dict(job, quality_components=[record]), spec)
 
+    def test_source_extract_is_not_an_author_draft_or_a_way_to_relabel_one(self):
+        job, spec = fixture()
+        job["quality_components"] = list(observations(job))
+        prepare_old_draft(job)
+        job.pop("retained_public_body")
+        job.pop("retained_presentation_body_index")
+        job.update(quality="source_boundary_unreviewed", source_boundary_sha256=runner._hash_json({}))
+        with self.assertRaises(runner.PiExecutionError):
+            restore(job, spec)
+        job["rendered_answer"] = job["prepared_payload"]["message"] = "Unreviewed original-source extract."
+        result = restore(job, spec)["prepared_payload"]["evidence_trace"]
+        self.assertEqual(result["citation_ids"], [])
+        self.assertFalse(result["semantic_review"]["performed"])
+
 
 if __name__ == "__main__":
     unittest.main()

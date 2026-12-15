@@ -7791,7 +7791,9 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
         // The retained record index must reach the same checkpoint as its draft.
         const retained = retainedPublicAnswer(job);
         if (retained) return await finish(retained);
-        return await finish(await sourceBoundary({...job, visuals}, ledger, api));
+        // Keep the source-extract marker on the same job that finish checkpoints.
+        job.visuals = visuals;
+        return await finish(await sourceBoundary(job, ledger, api));
       }
       catch (boundaryError) {
         job.boundary_system_error = boundaryError.name || "boundary_system_error";
