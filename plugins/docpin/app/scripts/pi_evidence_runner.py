@@ -3434,6 +3434,10 @@ try {
   if (job.bounded_answer_contract === 1 && job.terminal_projection
     && job.terminal_projection.parent_body_index < job.bodies.length - 1)
     answerRuntime.validateTerminalProjection(job);
+  // An older complete payload cannot bypass later vetoes by omitting the projection.
+  if (job.bounded_answer_contract === 1 && job.prepared_payload && !job.terminal_projection
+    && !job.reviewed_content_retention && job.delivery_body_index < job.bodies.length - 1)
+    assert.equal(answerRuntime.fallbackExclusions(job, job.delivery_body_index)?.size, 0);
   const result = {verified: true, citable_ids: input.citableIds, retain_content_eligible: retainContentEligible,
     ...(source.literalSourceReview ? {declared_working_dependencies: input.base.declared_working_dependencies ?? null,
       literal_source_bindings: literalSourceBindings(input)} : {}),
@@ -4389,6 +4393,8 @@ def _validate_terminal_projection(job: dict[str, object], payload: dict[str, obj
         fields.add("derivation_admission_sha256")
     if isinstance(projection, dict) and "retention_mode" in projection:
         fields.add("retention_mode")
+    if isinstance(projection, dict) and "later_rejected_segment_ids" in projection:
+        fields.add("later_rejected_segment_ids")
     if _source_literal_binding(job)[0] and isinstance(projection, dict) and "working_dependency_sha256" in projection:
         fields.add("working_dependency_sha256")
     if (not isinstance(projection, dict) or set(projection) != fields
@@ -4462,6 +4468,17 @@ def _validate_terminal_projection(job: dict[str, object], payload: dict[str, obj
         raise _error("Evidence projection mathematical statement identities are incomplete.")
     blocked = _projection_negatives(job, body["sha256"], len(parts), set(statements),
                                     verified_review=getattr(components, "source_review", None))
+    if "later_rejected_segment_ids" in projection:
+        # The source bridge above replays the later verdicts against the exact
+        # drafts. Apply these vetoes before computing the host's own closure.
+        later = projection["later_rejected_segment_ids"]
+        if (verified is None or job.get("source_review_contract") != 2
+                or job.get("bounded_answer_contract") != 1 or job.get("grounded_authoring_contract") != 1
+                or body_index >= len(job["bodies"]) - 1 or not isinstance(later, list) or not later
+                or any(type(item) is not int or not 0 <= item < len(parts) for item in later)
+                or later != sorted(set(later))):
+            raise _binding_error("Evidence projection has invalid later negative scope.")
+        blocked.update(later)
     source_whole_positive = (source_citable is not None and not blocked
         and all(claim.get("verdict") in ("supported", "conditional")
                 and raw[index].get("verdict") in ("supported", "conditional")
