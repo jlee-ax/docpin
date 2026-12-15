@@ -1,7 +1,7 @@
 # DocPin Data Flows
 
 Publisher: [jlee-ax](https://github.com/jlee-ax).
-[Full disclosure](https://github.com/jlee-ax/docpin/blob/v0.1.48/PRIVACY.md).
+[Full disclosure](https://github.com/jlee-ax/docpin/blob/v0.1.49/PRIVACY.md).
 
 Stable enrollment and update checks contact GitHub via Git, Codex CLI and the
 public releases API. Verification uses public version tags, commit IDs and

@@ -20,10 +20,10 @@ Codex にプラグインを登録し、セットアップを一度依頼しま�
 
 **すでにインストール済みの場合**は新しいタグを重ねて登録せず、[安定チャネルへの移行手順](MANAGEMENT.ja.md)に従ってください。以下は初回登録用です。
 
-Codex CLI で DocPin [v0.1.48](https://github.com/jlee-ax/docpin/releases/tag/v0.1.48) を登録します。
+Codex CLI で DocPin [v0.1.49](https://github.com/jlee-ax/docpin/releases/tag/v0.1.49) を登録します。
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.48
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.49
 codex plugin add docpin@docpin
 ```
 
@@ -69,20 +69,20 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<PLUGIN_ROOT>\docpin.ps
 
 ### 手動でダウンロードした ZIP の検証
 
-リリースの **Assets** から、ソースコードのアーカイブではなく [docpin-0.1.48.zip](https://github.com/jlee-ax/docpin/releases/download/v0.1.48/docpin-0.1.48.zip) をダウンロードします。お使いの OS に対応するコマンドの出力を、次の SHA-256 と照合してください。
+リリースの **Assets** から、ソースコードのアーカイブではなく [docpin-0.1.49.zip](https://github.com/jlee-ax/docpin/releases/download/v0.1.49/docpin-0.1.49.zip) をダウンロードします。お使いの OS に対応するコマンドの出力を、次の SHA-256 と照合してください。
 
-`ba1d91a659c448c996885ebfd4e5c1365bf84a4912853dba1ae45125cd9f84a6`
+`b7c73d64ca141e1d2b19f819f1e34d1e1890f3f224122948955a462273e81496`
 
-[チェックサムファイル](https://github.com/jlee-ax/docpin/releases/download/v0.1.48/docpin-0.1.48.zip.sha256) · [ファイル一覧](https://github.com/jlee-ax/docpin/blob/v0.1.48/release-inventory.json) · [DocPin Source-Available License 1.1](https://github.com/jlee-ax/docpin/blob/v0.1.48/LICENSE)
+[チェックサムファイル](https://github.com/jlee-ax/docpin/releases/download/v0.1.49/docpin-0.1.49.zip.sha256) · [ファイル一覧](https://github.com/jlee-ax/docpin/blob/v0.1.49/release-inventory.json) · [DocPin Source-Available License 1.1](https://github.com/jlee-ax/docpin/blob/v0.1.49/LICENSE)
 
 ```sh
 # macOS
-shasum -a 256 docpin-0.1.48.zip
+shasum -a 256 docpin-0.1.49.zip
 ```
 
 ```powershell
 # Windows
-Get-FileHash .\docpin-0.1.48.zip -Algorithm SHA256
+Get-FileHash .\docpin-0.1.49.zip -Algorithm SHA256
 ```
 
 値が一致しない場合はインストールしないでください。チェックサムはファイルの完全性を確認するもので、配布者の署名ではありません。[更新・停止・削除・再インストール](MANAGEMENT.ja.md)。アプリを削除しても研究データは残ります。

@@ -846,7 +846,8 @@ export function createChatMathRenderer({ document, loadKatex, loadPdfPassages })
                 origin.textContent = "Elsewhere in this answer";
                 binding.append(origin);
               }
-              detailText(assertion, text, {literalCode: true, onRendered: positionMath}, value.answerText);
+              detailText(assertion, text, {literalCode: true, onRendered: positionMath,
+                related: role.elsewhere?.includes(text)}, value.answerText);
               binding.append(assertion);
               for (const item of (role.explanations || []).filter(e => e.assertion === text)) {
                 const reason = document.createElement('div');
@@ -1353,11 +1354,11 @@ export function createChatMathRenderer({ document, loadKatex, loadPdfPassages })
     return !depth && left && right;
   }
 
-  function appendCardFormula(parent, tex, original, options) {
-    const node = document.createElement("span");
-    node.className = "arxiv-math-inline";
+  function appendCardFormula(parent, tex, original, options, display) {
+    const node = document.createElement(display ? "div" : "span");
+    node.className = display ? "arxiv-math-block" : "arxiv-math-inline";
     parent.append(node);
-    renderMathToken(loadKatex, node, tex, false, original, undefined, options.onRendered, true);
+    renderMathToken(loadKatex, node, tex, display, original, undefined, options.onRendered, true);
   }
 
   function appendOmittedCell(cell) {
@@ -1367,7 +1368,7 @@ export function createChatMathRenderer({ document, loadKatex, loadPdfPassages })
     cell.title = "Outside the cited passage";
   }
 
-  function appendMappedAssertion(parent, text, options, body, layout) {
+  function appendMappedAssertion(parent, text, options, body, {layout, markerStart}) {
     const literal = () => parent.append(document.createTextNode(text));
     const at = body.indexOf(text), end = at + text.length;
     if (at < 0 || !text) return literal();
@@ -1385,13 +1386,29 @@ export function createChatMathRenderer({ document, loadKatex, loadPdfPassages })
     const span = layout.spans[si], tex = formula(span, at, end);
     if (tex !== null) {
       // Include overlapping hits; an equal-looking plain/code occurrence is not math authority.
-      let count = 1;
+      const matches = [{at, span}];
       for (let p = another; p >= 0; p = body.indexOf(text, p + 1)) {
         while (layout.spans[si]?.end <= p) si++;
         const s = layout.spans[si];
-        if (++count > 64 || s?.type !== span.type || formula(s, p, p + text.length) !== tex) return literal();
+        if (matches.length >= 64 || s?.type !== span.type || formula(s, p, p + text.length) !== tex) return literal();
+        matches.push({at:p, span:s});
       }
-      return appendCardFormula(parent, tex, text, options);
+      // The host binds the detail to a citation occurrence in one paragraph.
+      // A packed assertion_range may instead point at the first copy in the answer.
+      let candidates = matches;
+      if (matches.length > 1 && !options.related) {
+        let lo = 0, hi = body.length;
+        for (const gap of body.matchAll(/\n\s*\n/g)) {
+          if (gap.index > markerStart) { hi = gap.index; break; }
+          lo = gap.index + gap[0].length;
+        }
+        const local = matches.filter(hit => hit.at >= lo && hit.at + text.length <= hi);
+        if (local.length) candidates = local;
+      }
+      // A term and a full equation can have identical TeX. Never promote an ambiguous term.
+      const display = span.type === "display_math" && candidates.every(({span:s}) =>
+        tex === body.slice(s.inner_start, s.inner_end));
+      return appendCardFormula(parent, tex, text, options, display);
     }
     function appendRange(target, lo, hi) {
       let cursor = lo, ei = 0;
@@ -1413,7 +1430,7 @@ export function createChatMathRenderer({ document, loadKatex, loadPdfPassages })
           const code = document.createElement("code");
           code.textContent = content;
           target.append(code);
-        } else appendCardFormula(target, content, body.slice(s.start,s.end), options);
+        } else appendCardFormula(target, content, body.slice(s.start,s.end), options, s.type === "display_math");
         cursor = s.end;
       }
       plain(hi);
@@ -1465,7 +1482,7 @@ export function createChatMathRenderer({ document, loadKatex, loadPdfPassages })
 
   function appendCardText(parent, text, options, body = "", verified = null) {
     if (verified?.body === body && !text.includes("\n")) {
-      appendMappedAssertion(parent,text,options,body,verified.layout);
+      appendMappedAssertion(parent,text,options,body,verified);
       return;
     }
     const lines = text.split("\n");
@@ -1748,7 +1765,7 @@ export function createChatMathRenderer({ document, loadKatex, loadPdfPassages })
           button.dataset.citationOccurrence = String(occurrence);
           if (detail?.evidence_id === id) {
             attachEvidenceDetail(button, detail, permissions);
-            detailButtons.push(button);
+            detailButtons.push({button, markerStart:match.index});
           }
           if (navigable) navigation.set(occurrence, id);
           return button;
@@ -1831,8 +1848,7 @@ export function createChatMathRenderer({ document, loadKatex, loadPdfPassages })
     appendRange(content, cursor, text.length);
     if (!(await Promise.all(pendingMath)).every(Boolean)) invalid();
     if (!active()) return;
-    const verifiedCardLayout = {body:text, layout};
-    for (const button of detailButtons) assertionLayouts.set(button, verifiedCardLayout);
+    for (const {button, markerStart} of detailButtons) assertionLayouts.set(button, {body:text, layout, markerStart});
     node.replaceChildren(content);
     mappedNavigation.set(node, navigation);
     node.dataset.presentationStatus = "verified";

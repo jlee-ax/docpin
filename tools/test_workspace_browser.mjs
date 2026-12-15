@@ -6,11 +6,18 @@ import {createRequire} from 'node:module';
 import {dirname, extname, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
+import {serializeMappedAnswerParts} from '../plugins/docpin/app/extensions/answer-presentation.js';
+import {sealLayout} from '../plugins/docpin/app/extensions/answer-layout.js';
+import {combineLayouts} from '../plugins/docpin/app/assets/answer-layout.js';
+import {citationDetailsTrace} from '../plugins/docpin/app/extensions/citation-presentation.js';
 
 const {values} = parseArgs({options: {
-  app: {type: 'string'}, output: {type: 'string'},
+  app: {type: 'string'}, output: {type: 'string'}, 'cards-only': {type:'boolean'},
   measure: {type: 'boolean'}, compare: {type: 'string'},
 }});
+if (values['cards-only'] && (values.measure || values.compare)) {
+  throw Error('--cards-only cannot measure or compare workspace performance');
+}
 const app = resolve(values.app || resolve(dirname(fileURLToPath(import.meta.url)), '../plugins/docpin/app'));
 const html = readFileSync(resolve(app, 'index.html'), 'utf8');
 const bootstrap = '    window.setInterval(refreshWaitingCompanions,';
@@ -22,8 +29,122 @@ const mime = {'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css'
 const browser = await chromium.launch({channel: process.env.PLAYWRIGHT_BROWSER_CHANNEL || undefined,
   args: ['--disable-background-networking', '--no-proxy-server', '--disable-sync']});
 const report = {browser:browser.version(), sha256:createHash('sha256').update(html).digest('hex'),
-  mode:values.measure ? 'observations' : 'regression', runs:[]};
+  mode:values.measure ? 'observations' : values['cards-only'] ? 'citation-cards' : 'regression', runs:[]};
 const errors = [];
+
+function citationCase(blocks, cited, assertions) {
+  const id = 'eq-0001-abcdef12';
+  const placements = [];
+  let start = 0;
+  const parts = blocks.map((block, i) => {
+    const mapped = serializeMappedAnswerParts(block);
+    placements.push({start,...mapped});
+    const text = mapped.text + (i === cited ? ' [' + id + ']' : '');
+    start += text.length + 2;
+    return {id:i, text};
+  });
+  const text = parts.map(p => p.text).join('\n\n');
+  const mapped = sealLayout(text, combineLayouts(text, placements));
+  const details = citationDetailsTrace(text, parts, assertions.map(assertion => ({
+    segment_id:cited, evidence_id:id, use:'direct_fact', quote:'Test passage.', assertion,
+  })), {[id]:{page:1}});
+  return {role:'assistant', id:'citation-math', chatMode:'evidence', text,
+    evidenceTrace:{mode:'evidence', source_id:'qa-source', artifact_generation:'qa-g1',
+      finalization_observed:true, delivery_status:'reviewed_limited', sufficiency:'insufficient',
+      semantic_review:{performed:true, evidence_supported:true}, citation_ids:[id],
+      citation_anchors:{body_sha256:mapped.body_sha256,
+        occurrences:[{start:text.indexOf('['+id+']'), evidence_id:id}]},
+      ...details,
+      answer_presentation_version:2, answer_presentation:mapped}};
+}
+
+async function checkCard(turn) {
+  const renderer = createChatMathRenderer({document, loadKatex});
+  const node = renderer.renderTurn(turn);
+  node.style.cssText = 'position:fixed;top:0;left:0;width:240px';
+  document.body.append(node);
+  const waitFor = async ready => {
+    for (let i = 0; i < 150 && !ready(); i++) await new Promise(requestAnimationFrame);
+    if (!ready()) throw Error('Missing rendered answer or citation detail');
+  };
+  await waitFor(() => node.dataset.presentationStatus === 'verified');
+  const marker = node.querySelector('.chat-citation-id');
+  marker.focus();
+  const card = () => document.getElementById(marker.getAttribute('aria-describedby'));
+  await waitFor(() => card()?.querySelector('.chat-citation-assertion')
+    && !card().querySelector('[data-math-status=loading]'));
+  await document.fonts.ready;
+  await new Promise(requestAnimationFrame);
+  const tex = selector => [...card().querySelectorAll('.chat-citation-assertion ' + selector + ' annotation')]
+    .map(n => n.textContent);
+  const labels = [...card().querySelectorAll('.chat-citation-assertion .katex-display .tag')].map(tag => {
+    const block = tag.closest('.arxiv-math-block');
+    const terms = [...tag.parentElement.querySelectorAll(':scope > .base')];
+    const gap = tag.getBoundingClientRect().left - Math.max(...terms.map(n => n.getBoundingClientRect().right));
+    block.scrollLeft = block.scrollWidth;
+    const label = tag.getBoundingClientRect(), clip = block.getBoundingClientRect();
+    return {gap, scrollable:block.scrollWidth > block.clientWidth,
+      reachable:label.width > 0 && label.right <= clip.right + 1 && label.left >= clip.left - 1};
+  });
+  const result = {body:[...node.querySelectorAll('annotation')].map(n => n.textContent),
+    display:tex('.katex-display'), inline:tex('.arxiv-math-inline'),
+    labels,
+    tags:card().querySelectorAll('.katex-display .tag').length,
+    errors:card().querySelectorAll('[data-math-status=failed],.katex-error').length};
+  marker.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  renderer.prune([]);
+  node.remove();
+  return result;
+}
+
+async function checkCitations(page) {
+  const run = (...args) => page.evaluate(turn => window.checkCard(turn),citationCase(...args));
+  const display = text => ({type:'display_math',text});
+  const numbered = 'z=\\frac{1}{3}\\tag{3}';
+  const card = await run([[display(numbered),{type:'inline_math',text:'x_i'},display('u=v+w')]],0,
+    ['\\['+numbered+'\\]', '\\(x_i\\)', 'v+w']);
+  assert.deepEqual(card.body,[numbered,'x_i','u=v+w']);
+  assert.deepEqual(card.display,[numbered]);
+  assert.deepEqual(card.inline,['x_i','v+w']);
+  assert.equal(card.tags,1);
+  assert.equal(card.errors,0);
+
+  const fraction = '\\frac{8}{20}', whole = display(fraction), part = display('p='+fraction);
+  const repeated = [];
+  for (const order of [[whole,part],[part,whole]]) for (const cited of [0,1]) {
+    const result = await run(order.map(item => [item]),cited,[fraction]);
+    const full = order[cited] === whole;
+    assert.deepEqual(result.display,full ? [fraction] : []);
+    assert.deepEqual(result.inline,full ? [] : [fraction]);
+    assert.equal(result.errors,0);
+    repeated.push(full ? 'block' : 'inline');
+  }
+  const ambiguous = await run([[whole,part]],0,[fraction]);
+  assert.deepEqual(ambiguous.inline,[fraction]);
+  assert.deepEqual(ambiguous.display,[]);
+  // The compact wire format can point at a different, earlier copy of the same TeX.
+  const packed = citationCase([[part],[whole]],1,[fraction]);
+  const use = packed.evidenceTrace.citation_details[0].uses[0];
+  use.assertion_range = [packed.text.indexOf(fraction),fraction.length];
+  delete use.assertion;
+  const restored = await page.evaluate(turn => window.checkCard(turn),packed);
+  assert.deepEqual(restored.display,[fraction]);
+  assert.equal(restored.errors,0);
+  const code = await run([[whole],[{type:'inline_code',text:fraction}]],0,[fraction]);
+  assert.deepEqual([...code.display,...code.inline],[]);
+  const cut = await run([[whole]],0,['8']);
+  assert.deepEqual([...cut.display,...cut.inline],[]);
+  const long = 'y='+'x_1+'.repeat(32)+'x_2\\tag{123}';
+  const wide = await run([[display(long)]],0,[long]);
+  assert.deepEqual(wide.display,[long]);
+  assert.equal(wide.errors,0);
+  assert.equal(wide.tags,1);
+  assert.ok(wide.labels[0].scrollable);
+  for (const label of [...card.labels,...wide.labels]) {
+    assert.ok(Number.isFinite(label.gap) && label.gap > 0 && label.reachable,JSON.stringify(label));
+  }
+  return {...card,repeated,longTag:wide.labels[0]};
+}
 
 // Inject the tests in module scope instead of exporting test-only product APIs.
 async function fixture({pairs, papers}) {
@@ -222,20 +343,29 @@ async function fixture({pairs, papers}) {
 }
 
 try {
-  for(const width of [1300,390]) for(const [pairs,papers] of [[20,50],[50,250],[100,500]]){
+  const sizes = values['cards-only'] ? [[20,50]] : [[20,50],[50,250],[100,500]];
+  for(const width of [1300,390]) for(const [pairs,papers] of sizes){
     const page=await browser.newPage({viewport:{width,height:840},serviceWorkers:'block'});
     page.on('pageerror',e=>errors.push(e.stack || e.message));
     await page.route('**/*',async route=>{
       const u=new URL(route.request().url());
       if (u.origin!==origin) {errors.push('nonlocal request');return route.abort();}
       if(u.pathname==='/')return route.fulfill({contentType:'text/html',body:html.slice(0,html.indexOf(bootstrap))
-        +'window.exercise='+fixture.toString()+';</script></body></html>'});
+        +'window.checkCard='+checkCard.toString()+';window.exercise='+fixture.toString()+';</script></body></html>'});
       if(u.pathname.startsWith('/api/'))return route.fulfill({contentType:'application/json',body:'{}'});
       const file=resolve(app,'.'+u.pathname);
       if(!file.startsWith(app+sep) || !mime[extname(file)])return route.abort();
       return route.fulfill({path:file,contentType:mime[extname(file)]});
     });
     await page.goto(origin+'/');
+    if (!values.measure && pairs === 20) {
+      const card = await checkCitations(page);
+      if (values['cards-only']) {
+        report.runs.push({width,...card});
+        await page.close();
+        continue;
+      }
+    }
     const session=await page.context().newCDPSession(page);
     const result=await page.evaluate(args=>window.exercise(args),{pairs,papers});
     await session.send('HeapProfiler.collectGarbage');
@@ -246,7 +376,7 @@ try {
   assert.deepEqual(errors,[]);
   console.log(JSON.stringify(report));
   if(values.output) writeFileSync(values.output,JSON.stringify(report,null,2)+'\n');
-  if(!values.measure) for(const run of report.runs){
+  if(!values.measure && !values['cards-only']) for(const run of report.runs){
     assert.equal(run.rerenders+run.jumps+run.repeated,0);
     assert.ok(run.stable && run.held);
     assert.deepEqual(run.discarded,[0,0]);

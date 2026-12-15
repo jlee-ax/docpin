@@ -2,6 +2,11 @@
 
 <p align="center"><a href="README.ja.md">DocPin</a> · <a href="CHANGELOG.md" lang="en">English</a> · <a href="CHANGELOG.ko.md" lang="ko">한국어</a> · <a href="CHANGELOG.zh-CN.md" lang="zh-CN">简体中文</a> · <strong>日本語</strong></p>
 
+## 0.1.49 - リリース候補
+
+- 引用カードで数式番号とインライン数式の表示形式を維持します。
+- 再審査で却下された箇所とそれに依存する結論を除外し、独立して承認された段落とその引用を保持します。
+
 ## 0.1.48 - 未リリース
 
 GitHub 安定チャネルへの任意登録に対応しました。プラグイン更新とアプリごとの承認を分離し、中断時は次の起動で確認して、失敗時に以前の互換版へ戻します。
