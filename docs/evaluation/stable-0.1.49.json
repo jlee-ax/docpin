@@ -1,0 +1,604 @@
+{
+  "Darwin": {
+    "report": {
+      "arch": "arm64",
+      "codex": "codex-cli 0.177.1",
+      "data": "synthetic Quick over HTTP",
+      "docker": "5.3.0",
+      "finished": "2026-12-16T00:33:09.455222+00:00",
+      "git": "git version 2.50.1 (Apple Git-155)",
+      "model_calls": false,
+      "observations": [
+        {
+          "at": "2026-12-16T00:26:17.362735+00:00",
+          "commit": "35d088281a054d9bb3f4eb5dde6c9022c5986daf",
+          "phase": "mirror_0.1.44"
+        },
+        {
+          "at": "2026-12-16T00:26:58.871401+00:00",
+          "installed": "0.1.44",
+          "phase": "tag_install",
+          "plugin_version": "0.1.44",
+          "zip_sha256": "d508794ef444b9c40214ac1c91fb1b5ed3a51ebe789321c98fed4d4c44273521"
+        },
+        {
+          "at": "2026-12-16T00:27:32.678295+00:00",
+          "instance": "f1ad55878a4cc4e3441557adac60a620",
+          "phase": "enrolled",
+          "plugin_version": "0.1.44",
+          "running_version": "0.1.44"
+        },
+        {
+          "at": "2026-12-16T00:27:32.707228+00:00",
+          "commit": "68ad7ad2f02dd78d4bf92289f3350a555ab48978",
+          "phase": "mirror_0.1.45"
+        },
+        {
+          "at": "2026-12-16T00:27:43.146404+00:00",
+          "installed": "0.1.44",
+          "phase": "offer",
+          "plugin_version": "0.1.45",
+          "running_version": "0.1.44",
+          "zip_sha256": "e5bf769468c7dbbcaed980b47089ff264b4e8ba2b9d38a7fb320494a3f28aad6"
+        },
+        {
+          "at": "2026-12-16T00:27:49.064912+00:00",
+          "phase": "without_approval",
+          "running_version": "0.1.44",
+          "wrong_token_rejected": true
+        },
+        {
+          "at": "2026-12-16T00:28:07.588858+00:00",
+          "data": {
+            "answer_sha256": "57e1fdcb956fde626509ce68d1aef3e41c1c0ac04b864a17255fa7861f2e80f9",
+            "archive_sha256": "5c1ebeaffb706ea8d8d0e93605e70c437b889d516396e871ecc344c6bca5862c",
+            "pdf_sha256": "d4838ff4d9e1be7bbf7ead704dffd5b20c39e5745bb3ef734f9aedf9709af1ed",
+            "pi_pin_sha256": "1ca447c904267ac99220e8f5209c2313d049a07777bae573b349dbc473b9b9a6",
+            "reclaimable": false,
+            "request_id": "20261216T002749Z-2914231f50b6",
+            "research_scope": "432f597efbe843d0b7671e38b1eddce2",
+            "settings_sha256": "14e79131a6f1cbd41e3a039d8dd7659ee8967734f4a43343ffb3633575685f5a",
+            "shared_pdf": true,
+            "source": "20261216T002749Z-55d9250d9e85"
+          },
+          "followup": null,
+          "installed": "0.1.44",
+          "instance": "f1ad55878a4cc4e3441557adac60a620",
+          "phase": "busy_guard",
+          "plugin_version": "0.1.45",
+          "running_version": "0.1.44"
+        },
+        {
+          "at": "2026-12-16T00:28:10.775842+00:00",
+          "installed": "0.1.44",
+          "phase": "offer",
+          "plugin_version": "0.1.45",
+          "running_version": "0.1.44",
+          "zip_sha256": "e5bf769468c7dbbcaed980b47089ff264b4e8ba2b9d38a7fb320494a3f28aad6"
+        },
+        {
+          "at": "2026-12-16T00:28:51.676867+00:00",
+          "data": {
+            "answer_sha256": "57e1fdcb956fde626509ce68d1aef3e41c1c0ac04b864a17255fa7861f2e80f9",
+            "archive_sha256": "5c1ebeaffb706ea8d8d0e93605e70c437b889d516396e871ecc344c6bca5862c",
+            "pdf_sha256": "d4838ff4d9e1be7bbf7ead704dffd5b20c39e5745bb3ef734f9aedf9709af1ed",
+            "pi_pin_sha256": "1ca447c904267ac99220e8f5209c2313d049a07777bae573b349dbc473b9b9a6",
+            "reclaimable": false,
+            "request_id": "20261216T002749Z-2914231f50b6",
+            "research_scope": "432f597efbe843d0b7671e38b1eddce2",
+            "settings_sha256": "14e79131a6f1cbd41e3a039d8dd7659ee8967734f4a43343ffb3633575685f5a",
+            "shared_pdf": true,
+            "source": "20261216T002749Z-55d9250d9e85"
+          },
+          "followup": null,
+          "installed": "0.1.45",
+          "instance": "f702693848487e3c69303d15c422f26a",
+          "phase": "normal",
+          "plugin_version": "0.1.45",
+          "running_version": "0.1.45"
+        },
+        {
+          "at": "2026-12-16T00:28:51.726788+00:00",
+          "commit": "d5b565058df5610ee2c9c2fa9f126fb3a896c7a4",
+          "phase": "mirror_0.1.47"
+        },
+        {
+          "at": "2026-12-16T00:29:05.636037+00:00",
+          "installed": "0.1.45",
+          "phase": "offer",
+          "plugin_version": "0.1.47",
+          "running_version": "0.1.45",
+          "zip_sha256": "0a223fa35f9d2de2ea200c34e5a6016367f1804445ed4fc9d3380e4e2f4bb575"
+        },
+        {
+          "at": "2026-12-16T00:29:21.648615+00:00",
+          "installed": "0.1.47",
+          "journal": "prepared",
+          "pending": true,
+          "phase": "interrupted",
+          "running_version": null,
+          "update_exit": 73
+        },
+        {
+          "at": "2026-12-16T00:29:49.840456+00:00",
+          "data": {
+            "answer_sha256": "57e1fdcb956fde626509ce68d1aef3e41c1c0ac04b864a17255fa7861f2e80f9",
+            "archive_sha256": "5c1ebeaffb706ea8d8d0e93605e70c437b889d516396e871ecc344c6bca5862c",
+            "pdf_sha256": "d4838ff4d9e1be7bbf7ead704dffd5b20c39e5745bb3ef734f9aedf9709af1ed",
+            "pi_pin_sha256": "1ca447c904267ac99220e8f5209c2313d049a07777bae573b349dbc473b9b9a6",
+            "reclaimable": false,
+            "request_id": "20261216T002749Z-2914231f50b6",
+            "research_scope": "432f597efbe843d0b7671e38b1eddce2",
+            "settings_sha256": "14e79131a6f1cbd41e3a039d8dd7659ee8967734f4a43343ffb3633575685f5a",
+            "shared_pdf": true,
+            "source": "20261216T002749Z-55d9250d9e85"
+          },
+          "followup": null,
+          "installed": "0.1.47",
+          "instance": "e4b3b200b7590cdd9d28ae3e89f6c289",
+          "phase": "reopened",
+          "plugin_version": "0.1.47",
+          "running_version": "0.1.47"
+        },
+        {
+          "at": "2026-12-16T00:30:23.009207+00:00",
+          "data": {
+            "answer_sha256": "57e1fdcb956fde626509ce68d1aef3e41c1c0ac04b864a17255fa7861f2e80f9",
+            "archive_sha256": "5c1ebeaffb706ea8d8d0e93605e70c437b889d516396e871ecc344c6bca5862c",
+            "pdf_sha256": "d4838ff4d9e1be7bbf7ead704dffd5b20c39e5745bb3ef734f9aedf9709af1ed",
+            "pi_pin_sha256": "1ca447c904267ac99220e8f5209c2313d049a07777bae573b349dbc473b9b9a6",
+            "reclaimable": false,
+            "request_id": "20261216T002749Z-2914231f50b6",
+            "research_scope": "432f597efbe843d0b7671e38b1eddce2",
+            "settings_sha256": "14e79131a6f1cbd41e3a039d8dd7659ee8967734f4a43343ffb3633575685f5a",
+            "shared_pdf": true,
+            "source": "20261216T002749Z-55d9250d9e85"
+          },
+          "followup": null,
+          "installed": "0.1.45",
+          "instance": "9ac684eaad405afa7222064405b3a30c",
+          "phase": "reset",
+          "plugin_version": "0.1.47",
+          "running_version": "0.1.45"
+        },
+        {
+          "at": "2026-12-16T00:30:28.825815+00:00",
+          "installed": "0.1.45",
+          "phase": "offer",
+          "plugin_version": "0.1.47",
+          "running_version": "0.1.45",
+          "zip_sha256": "0a223fa35f9d2de2ea200c34e5a6016367f1804445ed4fc9d3380e4e2f4bb575"
+        },
+        {
+          "at": "2026-12-16T00:30:45.265214+00:00",
+          "installed": "0.1.47",
+          "journal": "prepared",
+          "pending": true,
+          "phase": "interrupted",
+          "running_version": null,
+          "update_exit": 73
+        },
+        {
+          "at": "2026-12-16T00:31:16.828539+00:00",
+          "data": {
+            "answer_sha256": "57e1fdcb956fde626509ce68d1aef3e41c1c0ac04b864a17255fa7861f2e80f9",
+            "archive_sha256": "5c1ebeaffb706ea8d8d0e93605e70c437b889d516396e871ecc344c6bca5862c",
+            "pdf_sha256": "d4838ff4d9e1be7bbf7ead704dffd5b20c39e5745bb3ef734f9aedf9709af1ed",
+            "pi_pin_sha256": "1ca447c904267ac99220e8f5209c2313d049a07777bae573b349dbc473b9b9a6",
+            "reclaimable": false,
+            "request_id": "20261216T002749Z-2914231f50b6",
+            "research_scope": "432f597efbe843d0b7671e38b1eddce2",
+            "settings_sha256": "14e79131a6f1cbd41e3a039d8dd7659ee8967734f4a43343ffb3633575685f5a",
+            "shared_pdf": true,
+            "source": "20261216T002749Z-55d9250d9e85"
+          },
+          "followup": null,
+          "installed": "0.1.45",
+          "instance": "73b67cd7d1a56d482a7849e0453ec1f7",
+          "phase": "restored",
+          "plugin_version": "0.1.47",
+          "running_version": "0.1.45"
+        },
+        {
+          "at": "2026-12-16T00:31:24.473617+00:00",
+          "installed": "0.1.45",
+          "phase": "offer",
+          "plugin_version": "0.1.47",
+          "running_version": null,
+          "zip_sha256": "0a223fa35f9d2de2ea200c34e5a6016367f1804445ed4fc9d3380e4e2f4bb575"
+        },
+        {
+          "at": "2026-12-16T00:31:37.781624+00:00",
+          "installed": "0.1.45",
+          "outbox_unchanged": true,
+          "phase": "offline_guard",
+          "pointer_unchanged": true,
+          "running_version": null
+        },
+        {
+          "at": "2026-12-16T00:31:41.062943+00:00",
+          "installed": "0.1.45",
+          "phase": "offer",
+          "plugin_version": "0.1.47",
+          "running_version": null,
+          "zip_sha256": "0a223fa35f9d2de2ea200c34e5a6016367f1804445ed4fc9d3380e4e2f4bb575"
+        },
+        {
+          "at": "2026-12-16T00:31:52.700598+00:00",
+          "installed": "0.1.47",
+          "phase": "awaiting_start",
+          "running_version": null
+        },
+        {
+          "at": "2026-12-16T00:32:19.720562+00:00",
+          "data": {
+            "answer_sha256": "57e1fdcb956fde626509ce68d1aef3e41c1c0ac04b864a17255fa7861f2e80f9",
+            "archive_sha256": "5c1ebeaffb706ea8d8d0e93605e70c437b889d516396e871ecc344c6bca5862c",
+            "pdf_sha256": "d4838ff4d9e1be7bbf7ead704dffd5b20c39e5745bb3ef734f9aedf9709af1ed",
+            "pi_pin_sha256": "1ca447c904267ac99220e8f5209c2313d049a07777bae573b349dbc473b9b9a6",
+            "reclaimable": false,
+            "request_id": "20261216T002749Z-2914231f50b6",
+            "research_scope": "432f597efbe843d0b7671e38b1eddce2",
+            "settings_sha256": "14e79131a6f1cbd41e3a039d8dd7659ee8967734f4a43343ffb3633575685f5a",
+            "shared_pdf": true,
+            "source": "20261216T002749Z-55d9250d9e85"
+          },
+          "followup": null,
+          "installed": "0.1.47",
+          "instance": "26e1052f8d4a2896ade37ed0592b3bab",
+          "phase": "confirmed",
+          "plugin_version": "0.1.47",
+          "running_version": "0.1.47"
+        },
+        {
+          "at": "2026-12-16T00:32:53.295981+00:00",
+          "data": {
+            "answer_sha256": "57e1fdcb956fde626509ce68d1aef3e41c1c0ac04b864a17255fa7861f2e80f9",
+            "archive_sha256": "5c1ebeaffb706ea8d8d0e93605e70c437b889d516396e871ecc344c6bca5862c",
+            "pdf_sha256": "d4838ff4d9e1be7bbf7ead704dffd5b20c39e5745bb3ef734f9aedf9709af1ed",
+            "pi_pin_sha256": "1ca447c904267ac99220e8f5209c2313d049a07777bae573b349dbc473b9b9a6",
+            "reclaimable": false,
+            "request_id": "20261216T002749Z-2914231f50b6",
+            "research_scope": "432f597efbe843d0b7671e38b1eddce2",
+            "settings_sha256": "14e79131a6f1cbd41e3a039d8dd7659ee8967734f4a43343ffb3633575685f5a",
+            "shared_pdf": true,
+            "source": "20261216T002749Z-55d9250d9e85"
+          },
+          "followup": "20261216T003219Z-413331405236",
+          "installed": "0.1.47",
+          "instance": "cb8cc16b6d0eb67893f7df9bb3ecf156",
+          "phase": "restart",
+          "plugin_version": "0.1.47",
+          "running_version": "0.1.47"
+        },
+        {
+          "at": "2026-12-16T00:33:07.867343+00:00",
+          "installed": "0.1.47",
+          "phase": "zip_enrolled",
+          "plugin_version": "0.1.47",
+          "running_version": null
+        },
+        {
+          "at": "2026-12-16T00:33:09.454788+00:00",
+          "phase": "cleanup",
+          "stopped": true
+        }
+      ],
+      "os": "Darwin",
+      "os_release": "25.3.0",
+      "release_ref": "local mirror",
+      "schema": 1,
+      "script_sha256": {
+        "stable_break.py": "aeac6e8c6350bc072eeb4fd5ee0f6d3d7eb321124aa52d8d6fa5dde04d0fb66f",
+        "stable_research.py": "448e3b2885e976b9282717fb4dcf3a6f492a198033b82b8b4415e0cef987a38e",
+        "stable_upgrade_qa.py": "ff033e7e44bc39205f9e443c8a85d1f4c8bc7c11bf91450c2182e6c7be75db75",
+        "verify_release.py": "96d602025ae0c67eebfdd3b1394a4c3ba1e28df7868256a4e9b686a6fa30813b"
+      },
+      "started": "2026-12-16T00:26:11.699397+00:00",
+      "version": "0.1.49",
+      "zip_sha256": "b7c73d64ca141e1d2b19f819f1e34d1e1890f3f224122948955a462273e81496"
+    },
+    "sha256": "148141a9b2a16d34bbf147c73c303109a093d987ef32056c1561387ea79857dc"
+  },
+  "Windows": {
+    "report": {
+      "arch": "amd64",
+      "codex": "codex-cli 0.177.1",
+      "data": "synthetic Quick over HTTP",
+      "docker": "5.6.1",
+      "finished": "2026-12-16T01:07:48.890259+00:00",
+      "git": "git version 2.56.0.windows.4",
+      "model_calls": false,
+      "observations": [
+        {
+          "at": "2026-12-16T00:50:29.457589+00:00",
+          "commit": "35d088281a054d9bb3f4eb5dde6c9022c5986daf",
+          "phase": "mirror_0.1.44"
+        },
+        {
+          "at": "2026-12-16T00:54:23.002223+00:00",
+          "installed": "0.1.44",
+          "phase": "tag_install",
+          "plugin_version": "0.1.44",
+          "zip_sha256": "d508794ef444b9c40214ac1c91fb1b5ed3a51ebe789321c98fed4d4c44273521"
+        },
+        {
+          "at": "2026-12-16T00:56:25.597676+00:00",
+          "instance": "de0af9b41aa9420e797416a2e413ac82",
+          "phase": "enrolled",
+          "plugin_version": "0.1.44",
+          "running_version": "0.1.44"
+        },
+        {
+          "at": "2026-12-16T00:56:25.660893+00:00",
+          "commit": "68ad7ad2f02dd78d4bf92289f3350a555ab48978",
+          "phase": "mirror_0.1.45"
+        },
+        {
+          "at": "2026-12-16T00:56:59.887668+00:00",
+          "installed": "0.1.44",
+          "phase": "offer",
+          "plugin_version": "0.1.45",
+          "running_version": "0.1.44",
+          "zip_sha256": "e5bf769468c7dbbcaed980b47089ff264b4e8ba2b9d38a7fb320494a3f28aad6"
+        },
+        {
+          "at": "2026-12-16T00:57:18.476197+00:00",
+          "phase": "without_approval",
+          "running_version": "0.1.44",
+          "wrong_token_rejected": true
+        },
+        {
+          "at": "2026-12-16T00:58:02.591984+00:00",
+          "data": {
+            "answer_sha256": "57e1fdcb956fde626509ce68d1aef3e41c1c0ac04b864a17255fa7861f2e80f9",
+            "archive_sha256": "8e2db5ed41d98382782b67d1ac8a28c758119c9fedb9c313d5c9044c862730d4",
+            "pdf_sha256": "d4838ff4d9e1be7bbf7ead704dffd5b20c39e5745bb3ef734f9aedf9709af1ed",
+            "pi_pin_sha256": "1ca447c904267ac99220e8f5209c2313d049a07777bae573b349dbc473b9b9a6",
+            "reclaimable": false,
+            "request_id": "20261216T005719Z-fd6839730c92",
+            "research_scope": "1afd46f0acd24082987ed76323d10650",
+            "settings_sha256": "14e79131a6f1cbd41e3a039d8dd7659ee8967734f4a43343ffb3633575685f5a",
+            "shared_pdf": true,
+            "source": "20261216T005718Z-7384e3104a4b"
+          },
+          "followup": null,
+          "installed": "0.1.44",
+          "instance": "de0af9b41aa9420e797416a2e413ac82",
+          "phase": "busy_guard",
+          "plugin_version": "0.1.45",
+          "running_version": "0.1.44"
+        },
+        {
+          "at": "2026-12-16T00:58:12.824869+00:00",
+          "installed": "0.1.44",
+          "phase": "offer",
+          "plugin_version": "0.1.45",
+          "running_version": "0.1.44",
+          "zip_sha256": "e5bf769468c7dbbcaed980b47089ff264b4e8ba2b9d38a7fb320494a3f28aad6"
+        },
+        {
+          "at": "2026-12-16T00:59:22.665730+00:00",
+          "data": {
+            "answer_sha256": "57e1fdcb956fde626509ce68d1aef3e41c1c0ac04b864a17255fa7861f2e80f9",
+            "archive_sha256": "8e2db5ed41d98382782b67d1ac8a28c758119c9fedb9c313d5c9044c862730d4",
+            "pdf_sha256": "d4838ff4d9e1be7bbf7ead704dffd5b20c39e5745bb3ef734f9aedf9709af1ed",
+            "pi_pin_sha256": "1ca447c904267ac99220e8f5209c2313d049a07777bae573b349dbc473b9b9a6",
+            "reclaimable": false,
+            "request_id": "20261216T005719Z-fd6839730c92",
+            "research_scope": "1afd46f0acd24082987ed76323d10650",
+            "settings_sha256": "14e79131a6f1cbd41e3a039d8dd7659ee8967734f4a43343ffb3633575685f5a",
+            "shared_pdf": true,
+            "source": "20261216T005718Z-7384e3104a4b"
+          },
+          "followup": null,
+          "installed": "0.1.45",
+          "instance": "375487fc5511c2951293fafa6d48e130",
+          "phase": "normal",
+          "plugin_version": "0.1.45",
+          "running_version": "0.1.45"
+        },
+        {
+          "at": "2026-12-16T00:59:22.730129+00:00",
+          "commit": "d5b565058df5610ee2c9c2fa9f126fb3a896c7a4",
+          "phase": "mirror_0.1.47"
+        },
+        {
+          "at": "2026-12-16T01:00:24.810391+00:00",
+          "installed": "0.1.45",
+          "phase": "offer",
+          "plugin_version": "0.1.47",
+          "running_version": "0.1.45",
+          "zip_sha256": "0a223fa35f9d2de2ea200c34e5a6016367f1804445ed4fc9d3380e4e2f4bb575"
+        },
+        {
+          "at": "2026-12-16T01:01:01.517979+00:00",
+          "installed": "0.1.47",
+          "journal": "prepared",
+          "pending": true,
+          "phase": "interrupted",
+          "running_version": null,
+          "update_exit": 73
+        },
+        {
+          "at": "2026-12-16T01:01:43.590655+00:00",
+          "data": {
+            "answer_sha256": "57e1fdcb956fde626509ce68d1aef3e41c1c0ac04b864a17255fa7861f2e80f9",
+            "archive_sha256": "8e2db5ed41d98382782b67d1ac8a28c758119c9fedb9c313d5c9044c862730d4",
+            "pdf_sha256": "d4838ff4d9e1be7bbf7ead704dffd5b20c39e5745bb3ef734f9aedf9709af1ed",
+            "pi_pin_sha256": "1ca447c904267ac99220e8f5209c2313d049a07777bae573b349dbc473b9b9a6",
+            "reclaimable": false,
+            "request_id": "20261216T005719Z-fd6839730c92",
+            "research_scope": "1afd46f0acd24082987ed76323d10650",
+            "settings_sha256": "14e79131a6f1cbd41e3a039d8dd7659ee8967734f4a43343ffb3633575685f5a",
+            "shared_pdf": true,
+            "source": "20261216T005718Z-7384e3104a4b"
+          },
+          "followup": null,
+          "installed": "0.1.47",
+          "instance": "e7746445ef76ed3ae383f2c386e06131",
+          "phase": "reopened",
+          "plugin_version": "0.1.47",
+          "running_version": "0.1.47"
+        },
+        {
+          "at": "2026-12-16T01:02:19.534163+00:00",
+          "data": {
+            "answer_sha256": "57e1fdcb956fde626509ce68d1aef3e41c1c0ac04b864a17255fa7861f2e80f9",
+            "archive_sha256": "8e2db5ed41d98382782b67d1ac8a28c758119c9fedb9c313d5c9044c862730d4",
+            "pdf_sha256": "d4838ff4d9e1be7bbf7ead704dffd5b20c39e5745bb3ef734f9aedf9709af1ed",
+            "pi_pin_sha256": "1ca447c904267ac99220e8f5209c2313d049a07777bae573b349dbc473b9b9a6",
+            "reclaimable": false,
+            "request_id": "20261216T005719Z-fd6839730c92",
+            "research_scope": "1afd46f0acd24082987ed76323d10650",
+            "settings_sha256": "14e79131a6f1cbd41e3a039d8dd7659ee8967734f4a43343ffb3633575685f5a",
+            "shared_pdf": true,
+            "source": "20261216T005718Z-7384e3104a4b"
+          },
+          "followup": null,
+          "installed": "0.1.45",
+          "instance": "6a1ff3206ccc4dd184a5bfd727f4e557",
+          "phase": "reset",
+          "plugin_version": "0.1.47",
+          "running_version": "0.1.45"
+        },
+        {
+          "at": "2026-12-16T01:02:31.900407+00:00",
+          "installed": "0.1.45",
+          "phase": "offer",
+          "plugin_version": "0.1.47",
+          "running_version": "0.1.45",
+          "zip_sha256": "0a223fa35f9d2de2ea200c34e5a6016367f1804445ed4fc9d3380e4e2f4bb575"
+        },
+        {
+          "at": "2026-12-16T01:03:05.989990+00:00",
+          "installed": "0.1.47",
+          "journal": "prepared",
+          "pending": true,
+          "phase": "interrupted",
+          "running_version": null,
+          "update_exit": 73
+        },
+        {
+          "at": "2026-12-16T01:03:47.267846+00:00",
+          "data": {
+            "answer_sha256": "57e1fdcb956fde626509ce68d1aef3e41c1c0ac04b864a17255fa7861f2e80f9",
+            "archive_sha256": "8e2db5ed41d98382782b67d1ac8a28c758119c9fedb9c313d5c9044c862730d4",
+            "pdf_sha256": "d4838ff4d9e1be7bbf7ead704dffd5b20c39e5745bb3ef734f9aedf9709af1ed",
+            "pi_pin_sha256": "1ca447c904267ac99220e8f5209c2313d049a07777bae573b349dbc473b9b9a6",
+            "reclaimable": false,
+            "request_id": "20261216T005719Z-fd6839730c92",
+            "research_scope": "1afd46f0acd24082987ed76323d10650",
+            "settings_sha256": "14e79131a6f1cbd41e3a039d8dd7659ee8967734f4a43343ffb3633575685f5a",
+            "shared_pdf": true,
+            "source": "20261216T005718Z-7384e3104a4b"
+          },
+          "followup": null,
+          "installed": "0.1.45",
+          "instance": "5dead78838440438095822b057427aab",
+          "phase": "restored",
+          "plugin_version": "0.1.47",
+          "running_version": "0.1.45"
+        },
+        {
+          "at": "2026-12-16T01:04:08.953643+00:00",
+          "installed": "0.1.45",
+          "phase": "offer",
+          "plugin_version": "0.1.47",
+          "running_version": null,
+          "zip_sha256": "0a223fa35f9d2de2ea200c34e5a6016367f1804445ed4fc9d3380e4e2f4bb575"
+        },
+        {
+          "at": "2026-12-16T01:04:40.814934+00:00",
+          "installed": "0.1.45",
+          "outbox_unchanged": true,
+          "phase": "offline_guard",
+          "pointer_unchanged": true,
+          "running_version": null
+        },
+        {
+          "at": "2026-12-16T01:04:52.666090+00:00",
+          "installed": "0.1.45",
+          "phase": "offer",
+          "plugin_version": "0.1.47",
+          "running_version": null,
+          "zip_sha256": "0a223fa35f9d2de2ea200c34e5a6016367f1804445ed4fc9d3380e4e2f4bb575"
+        },
+        {
+          "at": "2026-12-16T01:05:23.679431+00:00",
+          "installed": "0.1.47",
+          "phase": "awaiting_start",
+          "running_version": null
+        },
+        {
+          "at": "2026-12-16T01:05:59.768722+00:00",
+          "data": {
+            "answer_sha256": "57e1fdcb956fde626509ce68d1aef3e41c1c0ac04b864a17255fa7861f2e80f9",
+            "archive_sha256": "8e2db5ed41d98382782b67d1ac8a28c758119c9fedb9c313d5c9044c862730d4",
+            "pdf_sha256": "d4838ff4d9e1be7bbf7ead704dffd5b20c39e5745bb3ef734f9aedf9709af1ed",
+            "pi_pin_sha256": "1ca447c904267ac99220e8f5209c2313d049a07777bae573b349dbc473b9b9a6",
+            "reclaimable": false,
+            "request_id": "20261216T005719Z-fd6839730c92",
+            "research_scope": "1afd46f0acd24082987ed76323d10650",
+            "settings_sha256": "14e79131a6f1cbd41e3a039d8dd7659ee8967734f4a43343ffb3633575685f5a",
+            "shared_pdf": true,
+            "source": "20261216T005718Z-7384e3104a4b"
+          },
+          "followup": null,
+          "installed": "0.1.47",
+          "instance": "ff859004afa3fedfc0c1775987a4eff8",
+          "phase": "confirmed",
+          "plugin_version": "0.1.47",
+          "running_version": "0.1.47"
+        },
+        {
+          "at": "2026-12-16T01:06:50.655797+00:00",
+          "data": {
+            "answer_sha256": "57e1fdcb956fde626509ce68d1aef3e41c1c0ac04b864a17255fa7861f2e80f9",
+            "archive_sha256": "8e2db5ed41d98382782b67d1ac8a28c758119c9fedb9c313d5c9044c862730d4",
+            "pdf_sha256": "d4838ff4d9e1be7bbf7ead704dffd5b20c39e5745bb3ef734f9aedf9709af1ed",
+            "pi_pin_sha256": "1ca447c904267ac99220e8f5209c2313d049a07777bae573b349dbc473b9b9a6",
+            "reclaimable": false,
+            "request_id": "20261216T005719Z-fd6839730c92",
+            "research_scope": "1afd46f0acd24082987ed76323d10650",
+            "settings_sha256": "14e79131a6f1cbd41e3a039d8dd7659ee8967734f4a43343ffb3633575685f5a",
+            "shared_pdf": true,
+            "source": "20261216T005718Z-7384e3104a4b"
+          },
+          "followup": "20261216T010559Z-584219bda989",
+          "installed": "0.1.47",
+          "instance": "8c6b361a3f565f783d482b094de57dd9",
+          "phase": "restart",
+          "plugin_version": "0.1.47",
+          "running_version": "0.1.47"
+        },
+        {
+          "at": "2026-12-16T01:07:42.532839+00:00",
+          "installed": "0.1.47",
+          "phase": "zip_enrolled",
+          "plugin_version": "0.1.47",
+          "running_version": null
+        },
+        {
+          "at": "2026-12-16T01:07:48.889538+00:00",
+          "phase": "cleanup",
+          "stopped": true
+        }
+      ],
+      "os": "Windows",
+      "os_release": "11",
+      "release_ref": "local mirror",
+      "schema": 1,
+      "script_sha256": {
+        "stable_break.py": "aeac6e8c6350bc072eeb4fd5ee0f6d3d7eb321124aa52d8d6fa5dde04d0fb66f",
+        "stable_research.py": "448e3b2885e976b9282717fb4dcf3a6f492a198033b82b8b4415e0cef987a38e",
+        "stable_upgrade_qa.py": "ff033e7e44bc39205f9e443c8a85d1f4c8bc7c11bf91450c2182e6c7be75db75",
+        "verify_release.py": "96d602025ae0c67eebfdd3b1394a4c3ba1e28df7868256a4e9b686a6fa30813b"
+      },
+      "started": "2026-12-16T00:50:20.815793+00:00",
+      "version": "0.1.49",
+      "zip_sha256": "b7c73d64ca141e1d2b19f819f1e34d1e1890f3f224122948955a462273e81496"
+    },
+    "sha256": "b90aab035adca6b2bfe05c537ffdb65d72aa1380569ba1b6efa4f18ac4d20b7d"
+  }
+}
