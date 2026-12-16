@@ -6392,6 +6392,11 @@
     .chat-citation-detail .arxiv-math-inline { display: inline-block; vertical-align: middle; }
     .chat-citation-detail .katex-display { margin: 6px 0; text-align: left; }
     .chat-citation-detail .katex-display > .katex { text-align: left; }
+    /* Let the equation number scroll with the formula instead of overlaying its terms. */
+    .chat-citation-assertion .katex-display > .katex > .katex-html > .tag {
+      position: static;
+      margin-inline-start: 1em;
+    }
     @media (forced-colors: active) {
       .chat-citation-role-title .docpin-evidence-glyph,
       .chat-citation-pages { color: CanvasText; }

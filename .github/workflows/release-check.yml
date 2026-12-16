@@ -25,7 +25,7 @@ jobs:
           persist-credentials: false
       - run: python3 -B tools/build_release.py
       - name: Require native update and interrupted-launch evidence
-        run: python3 -B tools/stable_gate.py verify --archive dist/docpin-0.1.48.zip
+        run: python3 -B tools/stable_gate.py verify --archive dist/docpin-0.1.49.zip
       - id: check
         run: python3 -B tools/distribution_policy.py resolve
         env:
@@ -84,9 +84,9 @@ jobs:
       - name: Review tests
         run: node --test tools/test_synopsis_review.mjs
       - name: Verify archive
-        run: python -B tools/verify_release.py --archive dist/docpin-0.1.48.zip
+        run: python -B tools/verify_release.py --archive dist/docpin-0.1.49.zip
       - name: History archive tests
-        run: python -B tools/check_foundation_archive.py dist/docpin-0.1.48.zip
+        run: python -B tools/check_foundation_archive.py dist/docpin-0.1.49.zip
       - name: Policy tests
         run: python -B tools/test_distribution_policy.py
       - name: Workspace browser tests

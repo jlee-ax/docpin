@@ -2,6 +2,11 @@
 
 <p align="center"><a href="README.ko.md">DocPin</a> · <a href="CHANGELOG.md" lang="en">English</a> · <strong>한국어</strong> · <a href="CHANGELOG.zh-CN.md" lang="zh-CN">简体中文</a> · <a href="CHANGELOG.ja.md" lang="ja">日本語</a></p>
 
+## 0.1.49 - 릴리스 후보
+
+- 인용 카드에서 수식 번호와 본문 내 수식의 표시 형식을 유지합니다.
+- 후속 검토에서 거부된 구절과 이에 의존하는 결론을 제외하고, 독립적으로 승인된 문단과 해당 인용은 보존합니다.
+
 ## 0.1.48 - 미출시
 
 GitHub 안정 채널을 선택할 수 있습니다. 플러그인 갱신과 특정 앱 버전의 전환 승인을 분리했습니다. 전환 중 종료되면 다음에 열 때 기동을 확인하고 실패 시 이전 호환 버전으로 복구합니다.

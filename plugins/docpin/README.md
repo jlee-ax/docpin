@@ -5,9 +5,9 @@ Windows x64 are supported. This desktop-only plugin uses setup/manage skills,
 not lifecycle hooks or a remote hosted service.
 
 [Overview](https://github.com/jlee-ax/docpin)
-· [Installation](https://github.com/jlee-ax/docpin/blob/v0.1.48/docs/INSTALL.md)
-· [한국어 설치](https://github.com/jlee-ax/docpin/blob/v0.1.48/docs/INSTALL.ko.md)
-· [Management](https://github.com/jlee-ax/docpin/blob/v0.1.48/docs/MANAGEMENT.md)
+· [Installation](https://github.com/jlee-ax/docpin/blob/v0.1.49/docs/INSTALL.md)
+· [한국어 설치](https://github.com/jlee-ax/docpin/blob/v0.1.49/docs/INSTALL.ko.md)
+· [Management](https://github.com/jlee-ax/docpin/blob/v0.1.49/docs/MANAGEMENT.md)
 
 ## Setup
 

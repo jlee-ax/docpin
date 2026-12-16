@@ -54,7 +54,7 @@
 
 ## Installation
 
-DocPin runs on **Macs with Apple silicon and x64 Windows PCs**. These instructions use [v0.1.48](https://github.com/jlee-ax/docpin/releases/tag/v0.1.48). See the [changelog](CHANGELOG.md) for changes between versions.
+DocPin runs on **Macs with Apple silicon and x64 Windows PCs**. These instructions use [v0.1.49](https://github.com/jlee-ax/docpin/releases/tag/v0.1.49). See the [changelog](CHANGELOG.md) for changes between versions.
 
 **<img src="docs/images/badges/step-register.png" width="43" height="22" alt="Step 1"> Register the plugin** → **<img src="docs/images/badges/step-launch.png" width="43" height="22" alt="Step 2"> Install and open DocPin**
 
@@ -66,7 +66,7 @@ DocPin runs on **Macs with Apple silicon and x64 Windows PCs**. These instructio
 Run these commands in Terminal on macOS or PowerShell on Windows.
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.48
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.49
 codex plugin add docpin@docpin
 ```
 
@@ -95,7 +95,7 @@ Install DocPin and open it.
 
 [Installation guide](docs/INSTALL.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Installation and recovery test results](docs/evaluation/installation.md)
 
-> <sub>**Updates** · Codex updates the DocPin plugin automatically. The DocPin app updates only with your approval.</sub><br><sub>Available since v0.1.48. If you’re using an earlier version, [update to the latest version](docs/MANAGEMENT.md#stable-updates).</sub>
+> <sub>**Updates** · Codex updates the DocPin plugin automatically. The DocPin app updates only with your approval.</sub><br><sub>Available since 0.1.48. If you’re using an earlier version, [update to the latest version](docs/MANAGEMENT.md#stable-updates).</sub>
 
 ## Data handling
 
@@ -282,7 +282,7 @@ The two examples below show how DocPin’s answers were assessed. In the first, 
 
 ## Terms of use
 
-The [**DocPin Source-Available License 1.1**](docs/license.md) permits personal use, research and internal business use, including private modifications. You may offer the unmodified official release as a free web service. Hosting a modified version for free or distributing separate copies outside your organization requires prior written permission. Selling copies or charging for access to a hosted version is prohibited. See the [license included in v0.1.48](https://github.com/jlee-ax/docpin/blob/v0.1.48/LICENSE) for the full terms.
+The [**DocPin Source-Available License 1.1**](docs/license.md) permits personal use, research and internal business use, including private modifications. You may offer the unmodified official release as a free web service. Hosting a modified version for free or distributing separate copies outside your organization requires prior written permission. Selling copies or charging for access to a hosted version is prohibited. See the [license included in v0.1.49](https://github.com/jlee-ax/docpin/blob/v0.1.49/LICENSE) for the full terms.
 
 Report bugs in [GitHub Issues](https://github.com/jlee-ax/docpin/issues) or propose code and documentation changes in a pull request from your fork. You retain copyright in your work. The PR form asks for your consent to include the contribution in official GitHub and plugin marketplace releases. The maintainer decides what goes into `main`.
 
