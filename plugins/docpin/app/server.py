@@ -12955,8 +12955,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
         if path == "/api/state":
             state = read_state(self.config)
             payload = {"ok": True, "source": api_source(state)}
-            if getattr(self.server, "app_updates", None):
-                payload["submission_scope"] = research_scope_id(state)
+            if updates := getattr(self.server, "app_updates", None):
+                payload.update(submission_scope=research_scope_id(state), submission_installation=updates.owner)
             self.send_json(payload, private=True)
             return
         if path == "/api/paper":
@@ -13062,6 +13062,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 saved = submission_record(self.config, head, operation, scope)
                 receipt = {"scope": scope, "head": head.get("request_id", ""),
                            "request_id": saved["request_id"] if saved else ""}
+                if updates := getattr(self.server, "app_updates", None):
+                    receipt["installation"] = updates.owner
             self.send_json(receipt, private=True)
             return
         if path == "/api/chat-latest":
@@ -13275,6 +13277,9 @@ class ViewerHandler(BaseHTTPRequestHandler):
             return
         if path in {"/api/request", "/api/request-retry", "/api/request-revise"}:
             updates = getattr(self.server, "app_updates", None)
+            owner = self.headers.get("X-DocPin-Installation")
+            if owner is not None and (not updates or owner != updates.owner):
+                raise AppError(HTTPStatus.CONFLICT, "The DocPin installation changed. Please reopen the document.")
             if updates and not updates.accepting_requests():
                 raise AppError(HTTPStatus.CONFLICT, "Wait for DocPin to finish restarting and send again.")
         if path == "/api/request":
@@ -13496,7 +13501,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
             raise AppError(HTTPStatus.BAD_REQUEST, "invalid app update action") from error
         except (app_updates.manager.ManageError, OSError) as error:
             raise AppError(HTTPStatus.SERVICE_UNAVAILABLE, "app update settings unavailable") from error
-        self.send_json(result, private=True)
+        self.send_json({**result, "installation": updates.owner}, private=True)
 
     def watch_socket_draft(self, updates) -> None:
         # A passive, same-origin socket keeps a suspended editor alive without
@@ -13631,16 +13636,26 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 if manager.operation and manager.operation.get("state") in {"queued", "running", "waiting"}:
                     raise AppError(HTTPStatus.CONFLICT, "finish the account or runtime operation before stopping")
                 if ticket is not None:
+                    # The checkpoint now owns the boundary. A failed commit
+                    # must not keep reserving subsequent research claims.
+                    updates.request_drain(ticket, available=False)
                     try:
                         app_updates.manager.ensure_delivery_idle(updates.home)
+                    except app_updates.manager.ManageError as error:
+                        raise AppError(HTTPStatus.CONFLICT, "finish active delivery before updating") from error
+                    try:
                         # A Pi change can complete during staging, after the
                         # monitor's last probe. Its writer is now excluded.
                         pin = app_updates.manager.read_json(updates.home / "data/.pi-agent-runtime.json")
+                        if not isinstance(pin.get("version"), str) or not pin["version"]:
+                            raise ValueError("missing Pi version")
                         if not prepared_pi or prepared_pi != pin.get("version"):
                             raise AppError(HTTPStatus.CONFLICT, "Pi selection changed during preparation")
                         updates.begin(ticket)
-                    except (app_updates.manager.ManageError, OSError, ValueError) as error:
+                    except app_updates.Changed as error:
                         raise AppError(HTTPStatus.CONFLICT, "automatic restart deferred") from error
+                    except (app_updates.manager.ManageError, OSError, ValueError) as error:
+                        raise AppError(HTTPStatus.SERVICE_UNAVAILABLE, "could not commit automatic restart") from error
                 self.server.local_runtime_stopping = True
             try:
                 self.send_json({"ok": True, "instance_id": instance, "stopping": True}, private=True)
@@ -13918,8 +13933,9 @@ class ViewerHandler(BaseHTTPRequestHandler):
             payload = projected_history_transport_payload(self.config, cursor)
         else:
             payload = history_page_payload(public_history_payload(self.config), cursor)
-        if consumer == "ui" and getattr(self.server, "app_updates", None):
-            payload = {**payload, "submission_scope": research_scope_id(read_state(self.config))}
+        if consumer == "ui" and (updates := getattr(self.server, "app_updates", None)):
+            payload = {**payload, "submission_scope": research_scope_id(read_state(self.config)),
+                       "submission_installation": updates.owner}
         self.send_json(payload, private=True)
 
     def send_history_priorities(self) -> None:

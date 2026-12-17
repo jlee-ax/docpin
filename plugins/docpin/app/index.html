@@ -8639,6 +8639,7 @@
 
     let appConfig = null;
     let submissionScope = "";
+    let submissionInstallation = "";
     let privateApiAvailable = true;
     let currentSource = null;
     let currentDocument = { pages: [], text: "", text_truncated: false };
@@ -15344,7 +15345,7 @@
       const seen = new Set();
       for (let page = 0; page < 256; page += 1) {
         const result = await apiJson(cursor ? `/api/history?cursor=${encodeURIComponent(cursor)}` : "/api/history");
-        bindSubmissionScope(result.submission_scope);
+        bindSubmissionScope(result.submission_scope, result.submission_installation);
         const graph = result?.graph && typeof result.graph === "object" ? result.graph : {};
         const pageRevision = Number.isInteger(graph.revision) ? graph.revision : null;
         if (pageRevision === null || (revision !== null && pageRevision !== revision)) {
@@ -16349,6 +16350,11 @@
     }
 
     async function apiFetch(path, options = {}) {
+      if (submissionInstallation && ["/api/request", "/api/request-revise", "/api/request-retry"].includes(path)) {
+        const headers = new Headers(options.headers);
+        headers.set("X-DocPin-Installation", submissionInstallation);
+        options = { ...options, headers };
+      }
       if (options.method === "POST" && ["/api/paper", "/api/source-url-commit", "/api/arxiv/promote", "/api/history/open", "/api/research-reset", "/api/research-vault/new", "/api/research-vault/open", "/api/research-vault/export"].includes(path.split("?")[0])) {
         await pdfAnnotations?.beforeTransition();
       }
@@ -19499,7 +19505,7 @@
 
     async function loadState() {
       const state = await apiJson("/api/state");
-      bindSubmissionScope(state.submission_scope);
+      bindSubmissionScope(state.submission_scope, state.submission_installation);
       currentSource = state.source;
       resetPdfZoom();
       setSourceMeta();
@@ -19514,8 +19520,10 @@
       }
       isOpeningSource = true;
       // The graph may already own a conversation when the initial PDF arrives.
-      if (chatMode === "history" && !chatSourceId) chatSourceId = currentSource.source_id || "";
-      else resetChatForSource(currentSource.source_id || "");
+      if (!chatSourceId && (chatMode === "history" || uncertainSubmission?.draft.kind === "history"
+        || chatTurns.some(turn => turn.chatMode === "history"))) {
+        chatSourceId = currentSource.source_id || "";
+      } else resetChatForSource(currentSource.source_id || "");
       syncChatComposerState();
       await restoreLatestChatTurn();
       try {
@@ -20100,16 +20108,18 @@
       return chatTurns.findLast(turn => turn.role === "user" && turn.requestId)?.requestId || "";
     }
 
-    function restorableChatState(state) {
+    function restorableChatState(state, confirmedHistoryId = "") {
       return validRequestId(state?.request_id) && (state.chat_mode === "history"
-        ? chatMode === "history" : Boolean(state.source_id && state.source_id === currentSource?.source_id));
+        ? chatMode === "history" || state.request_id === confirmedHistoryId
+          || chatTurns.some(turn => turn.chatMode === "history" && turn.requestId === state.request_id)
+        : Boolean(state.source_id && state.source_id === currentSource?.source_id));
     }
 
     // Only the head can be revised. Follow reciprocal links, not question
     // text or timestamps, even when other independent turns followed the edit.
-    async function currentChatRevision(requestId, read) {
+    async function currentChatRevision(requestId, read, confirmedHistoryId) {
       let turn = await read(requestId);
-      if (!restorableChatState(turn)) return;
+      if (!restorableChatState(turn, confirmedHistoryId)) return;
       const root = turn.revision?.root_id || requestId;
       const retired = new Set();
       while (turn.replaced_by) {
@@ -20127,6 +20137,9 @@
     async function restoreLatestChatTurn(expectedId = "", expectedHead = "", parent = "") {
       const visible = lastChatRequestId();
       const mode = chatModeTransition, source = submissionSource();
+      // A receipt for our own History submission remains valid when the
+      // reader has switched modes. It cannot import a different PDF turn.
+      const confirmedHistoryId = uncertainSubmission?.draft.kind === "history" ? expectedId : "";
       const revisions = [];
       let latest;
       try {
@@ -20134,7 +20147,7 @@
         const state = latest.chat;
         if (latest.ok !== true || !validRequestId(state?.request_id) || state.replaced_by
           || (expectedHead && expectedHead !== state.request_id)) return;
-        if (!restorableChatState(state)) {
+        if (!restorableChatState(state, confirmedHistoryId)) {
           // A fresh PDF may legitimately have an empty rail and a different
           // document's global head. Never import its text into this document.
           if (!visible && !expectedId && (state.source_id || state.chat_mode === "history")) {
@@ -20151,16 +20164,16 @@
         };
         for (const anchor of new Set([visible, expectedId])) {
           if (!anchor || anchor === state.request_id || anchor === parent) continue;
-          const prior = await currentChatRevision(anchor, read);
+          const prior = await currentChatRevision(anchor, read, confirmedHistoryId);
           if (!prior) return;
-          revisions.push(prior);
+          revisions.push({ ...prior, anchor });
         }
       } catch (_error) {
         return;
       }
       const state = latest.chat;
       const current = lastChatRequestId();
-      if (source !== submissionSource() || mode !== chatModeTransition || !restorableChatState(state)
+      if (source !== submissionSource() || mode !== chatModeTransition || !restorableChatState(state, confirmedHistoryId)
         || (current !== visible && current !== state.request_id)
         || chatRevisionDraft || revisionSubmitting || replacedChatRequests.has(state.request_id)) return;
       if (revisions.some(prior => replacedChatRequests.has(prior.turn.request_id))) return;
@@ -20168,6 +20181,13 @@
       for (const prior of revisions) {
         for (const id of prior.retired) retireReplacedChatTurn(id);
         if (prior.turn !== state) {
+          // A delayed POST was committed immediately after its ticket parent.
+          // Several peer turns can already be visible by the time it returns.
+          if (prior.anchor === expectedId) {
+            const parentIndex = parent ? chatTurns.findLastIndex(t => t.requestId === parent) : -1;
+            const next = chatTurns.find((t, i) => i > parentIndex && t.role === "user" && t.requestId);
+            if (next) before = next.requestId;
+          }
           mountRestoredChatTurn({ chat: prior.turn }, before);
           before = prior.turn.request_id;
         }
@@ -20261,10 +20281,18 @@
     // submit; connection recovery is a read of the existing receipt.
     let uncertainSubmission = null;
     function submissionSource(kind = chatMode) {
-      return kind === "history" ? "history" : chatSourceId;
+      // Opening a Library document can preserve the previous conversation.
+      // The active PDF, not the rail's identity, owns a document submission.
+      return kind === "history" ? "history" : currentSource?.source_id || "";
     }
 
-    function bindSubmissionScope(scope) {
+    function bindSubmissionScope(scope, installation) {
+      if (installation !== undefined || submissionInstallation) {
+        if (!/^[0-9a-f]{32}$/.test(installation) || (submissionInstallation && installation !== submissionInstallation)) {
+          throw new Error("The DocPin installation changed. Please reopen the document.");
+        }
+        submissionInstallation = installation;
+      }
       if (scope === undefined) return;
       if (!/^[0-9a-f]{32}$/.test(scope) || (submissionScope && scope !== submissionScope)) {
         throw new Error("The active research changed. Please reopen the document.");
@@ -20279,7 +20307,7 @@
       if (!/^[0-9a-f]{32}$/.test(receipt.scope) || ![receipt.head, receipt.request_id].every(v => v === "" || validRequestId(v))) {
         throw new Error("Request confirmation is incomplete.");
       }
-      bindSubmissionScope(receipt.scope);
+      bindSubmissionScope(receipt.scope, receipt.installation);
       return receipt;
     }
 
@@ -20312,7 +20340,7 @@
       }
       if (!receipt.request_id) {
         // A missing receipt can race a delayed commit. Only an explicit retry
-        // of the same draft can reuse the original operation and exact bytes.
+        // of the same draft can reuse the original operation.
         if (pending.conflict || !sameSubmissionDraft(pending.draft, true)
           || pending.draft.kind !== draft.kind || pending.draft.inline !== draft.inline
           || pending.draft.suggestedQuestion !== draft.suggestedQuestion) uncertainSubmission = null;
@@ -20343,7 +20371,10 @@
       // still in flight. Unknown receipt support is not a legacy server.
       const config = appConfig || await readAppConfig();
       if (!sameSubmissionDraft(draft) || appRestarting) throw new Error("The draft changed before submission.");
-      if (!config.submission_receipts) return post(encode(payload));
+      if (!config.submission_receipts) {
+        if (submissionScope || submissionInstallation) throw new Error("DocPin changed. Please reopen the document.");
+        return post(encode(payload));
+      }
       const retry = uncertainSubmission;
       const id = retry?.ticket.operation_id || crypto.randomUUID().replaceAll("-", "");
       const current = await readSubmission(id);
@@ -20364,12 +20395,14 @@
         || (payload.chat_mode !== "history" && currentSource?.source_id !== payload.source_id)) {
         throw new Error("The draft or active document changed before submission.");
       }
-      const pending = { ticket, draft, body: retry?.body || encode({ ...payload, submission: ticket }) };
+      // Reconstruct from the current, validated source. Never replay an old
+      // document or image buffer just because the composer still looks alike.
+      const pending = { ticket, draft, createdAt: retry?.createdAt || payload.created_at };
       uncertainSubmission = pending;
       let result;
       let confirmedHead = "";
       try {
-        result = await post(pending.body);
+        result = await post(encode({ ...payload, created_at: pending.createdAt, submission: ticket }));
         if (!validRequestId(result?.request_id)) throw new Error("Request confirmation is unavailable.");
       } catch (error) {
         // A 409 on this fresh operation is a refusal, not a lost response.
@@ -20877,7 +20910,7 @@
       if (!inlineCommand.hidden && !inlineCommand.contains(event.target) && !chatRail.contains(event.target)) resetSelection();
     }, true);
     function handleSelectionScroll() {
-      hideInlineCommand();
+      if (!taskInput.value || !hasActiveSelection()) hideInlineCommand();
       if (mode === "text" && textSelectionPointerDown) scheduleTextSelectionPreview();
     }
 

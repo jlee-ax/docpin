@@ -61,6 +61,31 @@ class UpdateIdle(unittest.TestCase):
         server.atomic_write_json(pin, {"version": "0.87.1"})
         self.assertTrue(self.stop()["stopping"])
 
+    def test_unwritable_activation_or_missing_pi_releases_background_work(self):
+        updates = self.handler.server.app_updates
+        for missing in (False, True):
+            with self.subTest(missing=missing):
+                self.assertTrue(self.stop(probe=True)["ready"])
+                updates.request_drain.assert_called_with("a" * 32, available=True)
+                if missing:
+                    (self.config.data_dir / ".pi-agent-runtime.json").unlink()
+                with patch.object(updates, "begin", side_effect=PermissionError("read-only journal")) as begin:
+                    with self.assertRaises(server.AppError) as error:
+                        self.stop()
+                    self.assertEqual(begin.call_count, 0 if missing else 1)
+                self.assertEqual(error.exception.status, 503)
+                updates.request_drain.assert_called_with("a" * 32, available=False)
+                self.handler.server.shutdown.assert_not_called()
+
+    def test_concurrent_loss_of_update_consent_is_a_conflict(self):
+        updates = self.handler.server.app_updates
+        self.assertTrue(self.stop(probe=True)["ready"])
+        with patch.object(updates, "begin", side_effect=server.app_updates.Changed("cancelled")):
+            with self.assertRaises(server.AppError) as error:
+                self.stop()
+        self.assertEqual(error.exception.status, 409)
+        self.handler.server.shutdown.assert_not_called()
+
     def test_token_to_stream_and_expiry(self):
         folder = server.research_export_root(self.config)
         link = server.PreparedResearchExport(folder / "research.docpin", "study.docpin", "id", 201)

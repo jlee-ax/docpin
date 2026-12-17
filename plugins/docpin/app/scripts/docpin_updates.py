@@ -224,7 +224,8 @@ class Monitor:
                 except manager.ManageError as error:
                     # Work can finish between the stop conflict and another
                     # probe. Recheck consent and ownership on the next pass.
-                    if not self.live() or (not isinstance(error, manager.WorkInProgress) and not self.ready(handoff)):
+                    if (isinstance(error, manager.ResponseUnavailable) or not self.live()
+                            or (not isinstance(error, manager.WorkInProgress) and not self.ready(handoff))):
                         raise
                 else:
                     manager.start_runtime(self.home, expected_key=result["release_key"], monitor_handoff=True)

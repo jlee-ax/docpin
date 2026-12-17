@@ -450,6 +450,58 @@ class Settings(unittest.TestCase):
         self.assertEqual(self.saved()["mode"], "manual")
         self.assertFalse(prefs.authorized(self.saved()))
 
+    def test_failed_stop_does_not_renew_the_research_reservation(self):
+        self.waiting()
+        host = self.host
+        host.installation = {"ports": {}}
+        package = {"package_sha256": "2" * 64, "pi_version": "pin"}
+        with (patch.object(host, "live", return_value=True),
+              patch.object(host, "ready", return_value=None) as probe,
+              patch.object(host, "enrollment"),
+              patch.object(manager, "installation", return_value=host.installation),
+              patch.object(updater.registry, "recheck"),
+              patch.object(updater.first_setup, "verified_package", return_value=package),
+              patch.object(updater.setup, "selected_pi", return_value="pin"),
+              patch.object(manager, "install", side_effect=manager.ResponseUnavailable("HTTP 503")) as install,
+              patch.object(manager, "start_runtime") as start,
+              patch.object(updater.time, "sleep", side_effect=AssertionError("unexpected immediate retry")),
+              self.assertRaises(manager.ResponseUnavailable)):
+            host.wait_and_apply(OFFER, package, NEW, self.home, TICKET, "pin")
+        probe.assert_called_once()
+        install.assert_called_once()
+        start.assert_not_called()
+
+    def test_failed_transition_backs_off_without_restarting(self):
+        self.send("policy", mode="auto")
+        self.offer()
+        host = self.host
+        host.profile, host.installation, host.failure_count = PROFILE, {"ports": {}}, 0
+
+        def failed_transition(state):
+            with prefs.edit(self.home, OWNER, state["revision"]) as value:
+                value.update(phase="waiting", ticket=TICKET, target=NEW["key"])
+            raise manager.ResponseUnavailable("stop returned HTTP 503")
+
+        with (patch.object(host, "live", return_value=True),
+              patch.object(manager, "pending_activation", return_value=False),
+              patch.object(manager, "runtime_record", return_value={}),
+              patch.object(manager, "owned_health"),
+              patch.object(host, "prepare", side_effect=failed_transition) as prepare,
+              patch.object(updater.time, "time", return_value=1000),
+              patch.object(updater.time, "sleep", side_effect=[None, StopIteration]),
+              patch.object(manager, "start_runtime") as start,
+              self.assertRaises(StopIteration)):
+            host.run()
+        prepare.assert_called_once()
+        start.assert_not_called()
+        state = self.saved()
+        self.assertEqual((state["phase"], state["ticket"], state["next_check"]), ("error", None, 1300))
+        installed = dict(installation_id=OWNER, current=OLD, activation_pending=False)
+        record = dict(installation_id=OWNER, instance_id=INSTANCE, release_key=OLD["key"], version=OLD["version"])
+        with patch.object(manager, "installation", return_value=installed), \
+                patch.object(manager, "runtime_record", return_value=record):
+            self.assertTrue(self.app.accepting_requests())
+
     def test_write_failure_preserves_previous_instance(self):
         self.waiting()
         with patch.object(manager, "write_json", side_effect=OSError("disk full")), self.assertRaises(OSError):

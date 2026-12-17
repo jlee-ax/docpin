@@ -170,7 +170,7 @@ class SubmissionReceipts(unittest.TestCase):
         handler.send_json = lambda data, **opts: bodies.append((data, opts.get("private")))
         handler.handle_get("/api/state")
         self.assertNotIn("submission_scope", bodies[-1][0])
-        handler.server.app_updates = object()
+        handler.server.app_updates = SimpleNamespace(owner="f" * 32)
         handler.handle_get("/api/state")
         with patch.object(server, "history_cutover_modes", return_value=SimpleNamespace(ui_projection="sqlite_projection")), \
                 patch.object(server, "projected_history_transport_payload", return_value={"ok": True}):
@@ -178,10 +178,22 @@ class SubmissionReceipts(unittest.TestCase):
         for data, private in bodies[1:]:
             self.assertTrue(private)
             self.assertEqual(data["submission_scope"], self.scope)
+            self.assertEqual(data["submission_installation"], "f" * 32)
         self.assertEqual(len(bodies), 3)
         server.write_state(self.config, server.empty_state(scope_id="e" * 32))
         self.assertNotEqual(self.lookup(self.op)["scope"], self.scope)
         self.assertEqual(self.post(self.op), (409, None))
+
+    def test_replacement_installation_between_lookup_and_commit_is_rejected(self):
+        handler = self.handler()
+        handler.headers = {"X-DocPin-Installation": "a" * 32}
+        for replacement in (None, SimpleNamespace(owner="b" * 32, accepting_requests=lambda: True)):
+            handler.server.app_updates = replacement
+            for path in ("/api/request", "/api/request-retry", "/api/request-revise"):
+                with self.subTest(path=path), self.assertRaises(server.AppError) as error:
+                    handler.handle_post(path)
+                self.assertEqual(error.exception.status, 409)
+        self.assertIsNone(server.chat_head_record(self.config))
 
     def test_lost_response_across_journal_recovery(self):
         write = server.atomic_write_json

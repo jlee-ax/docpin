@@ -714,7 +714,8 @@ export async function mountUpdates({ button, busy, hasDraft, handoff }) {
     const instance = data.instance;
     try {
       const next = await request(presence(true));
-      return !reopenRequired && next.enabled && next.instance === instance && next.phase !== "switching";
+      return !reopenRequired && next.enabled && next.instance === instance && next.phase !== "switching"
+        && (!data.installation || data.installation === next.installation);
     } catch (error) {
       // A rejected reservation is authoritative. On a service outage the
       // request itself still passes the server's restart and ownership gate.
@@ -736,7 +737,7 @@ export async function mountUpdates({ button, busy, hasDraft, handoff }) {
       const next = await request(body);
       if (id !== serial || sleeping) return;
       lastBusy = body?.busy;
-      if (next.enabled === false) return requireReopen();
+      if (next.enabled === false || (data.installation && data.installation !== next.installation)) return requireReopen();
       if (!next.enabled) throw new Error("Invalid update response");
       // Keep the mounted reader, PDF viewport, chat and unsent edits intact.
       // A fresh API instance does not imply a new browser session.

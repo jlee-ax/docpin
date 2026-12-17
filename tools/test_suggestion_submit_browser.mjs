@@ -103,7 +103,7 @@ async function fixture(browser, exercise, origin, serveAsset) {
   const faults = [];
   page.on('pageerror', error => faults.push(String(error.stack || error).slice(0, 1000)));
   const reads = [], writes = [], apiReads = new Set();
-  const updater = {enabled: true, instance: 'a'.repeat(32), version: '0.1.50', mode: 'auto', selected: true,
+  const updater = {enabled: true, installation: exercise.installation, instance: 'a'.repeat(32), version: '0.1.50', mode: 'auto', selected: true,
     revision: 1, online: true, phase: 'preparing', ticket: null,
     offer: {version: '0.1.51', commit: 'b'.repeat(40), zip_sha256: 'c'.repeat(64)}};
   const activity = [];
@@ -133,6 +133,7 @@ async function fixture(browser, exercise, origin, serveAsset) {
     if (p === '/healthz') return json({ok: true, runtime: {instance_id: updater.instance}});
     if (exercise.history) {
       if (p === '/api/history') return json({ok: true, snapshot: 's1', sources: [], submission_scope: 'a'.repeat(32),
+        submission_installation: exercise.installation,
         graph: {revision: 1, nodes: [{id: 'a', kind: 'concept', label: 'Study', source_ids: [source.source_id]}],
           edges: [], main_node_id: 'a'}});
       if (p === '/api/history/status') return json({ok: true, snapshot: 's1'});
@@ -154,7 +155,8 @@ async function fixture(browser, exercise, origin, serveAsset) {
     }
     if (!['GET', 'HEAD'].includes(req.method())) return route.abort();
     if (p.startsWith('/api/')) apiReads.add(p);
-    if (p === '/api/state') return json({ok: true, source: current, submission_scope: 'a'.repeat(32)});
+    if (p === '/api/state') return json({ok: true, source: current, submission_installation: exercise.installation,
+      submission_scope: exercise.managed ? 'a'.repeat(32) : undefined});
     if (p === '/api/config') return json({auth_required: false, max_pdf_bytes: 83886080,
       submission_receipts: Boolean(exercise.lostReceipt || exercise.receipts || exercise.managed)});
     if (p === '/api/request-receipt') {
@@ -266,6 +268,105 @@ const second = {...first, request_id: '20261202T010102Z-000000000222',
 const pulse = page => page.evaluate(() => window.dispatchEvent(new Event('online')));
 
 const cases = [
+  {name: 'retry-after-library-document-change', managed: true, async run({page, writes}) {
+    await page.route('**/api/request-receipt', r =>
+      r.fulfill({json: {scope: 'a'.repeat(32), head, request_id: ''}}));
+    await page.route('**/api/request', r => {
+      writes.push(r.request().postDataJSON());
+      return writes.length === 1 ? r.abort() : r.fulfill({status: 201, json: {request_id: accepted}});
+    });
+    await page.route('**/api/history', r => r.fulfill({json: {snapshot: 'b',
+      library: [{...alternateSource, studied: true, reader_available: true, ready: true}],
+      graph: {revision: 1, nodes: [{id: 'b', kind: 'concept', label: 'Study', source_ids: [alternateSource.source_id]}],
+        edges: [], main_node_id: 'b'}}}));
+    await page.route('**/api/history/open', r => r.fulfill({json: {ok: true, source: alternateSource}}));
+    await composer(page).fill(draftQuestion);
+    await composer(page).press('Enter');
+    await settle();
+    await page.locator('#chat-mode-history').click();
+    await page.locator('#history-library-toggle').click();
+    await page.locator('#history-library-list [data-open-history-source-id]').click();
+    await page.waitForFunction(() => document.querySelector('#chat-mode-evidence').getAttribute('aria-pressed') === 'true'
+      && !document.querySelector('#chat-input').disabled);
+    assert.equal(await composer(page).inputValue(), draftQuestion);
+    await composer(page).press('Enter');
+    await settle();
+    assert.deepEqual(writes.map(w => w.source_id), [source.source_id, alternateSource.source_id]);
+    assert.notEqual(writes[0].submission.operation_id, writes[1].submission.operation_id);
+  }},
+  {name: 'late-post-behind-two-peers', managed: true, history: true, async run({page, writes, holdPost}) {
+    const third = {...second, request_id: '20261202T010103Z-000000000333',
+      user_message: 'Question three', assistant_message: 'Completed answer three.'};
+    let latest = null;
+    await page.route('**/api/request-receipt', r =>
+      r.fulfill({json: {scope: 'a'.repeat(32), head: latest?.request_id || '', request_id: ''}}));
+    await page.route('**/api/chat-latest', r => r.fulfill({json: {ok: !!latest, chat: latest}}));
+    for (const t of [first, second, third]) {
+      await page.route('**/api/chat-turn?request_id=' + t.request_id, r => r.fulfill({json: t}));
+    }
+    const release = holdPost();
+    const sent = page.waitForRequest('**/api/request');
+    await composer(page).fill(first.user_message);
+    await composer(page).press('Enter');
+    await sent;
+    for (const t of [second, third]) {
+      latest = t;
+      await page.locator('#chat-mode-history').click();
+      await shownQuestion(page, t.user_message).waitFor();
+    }
+    release();
+    await page.waitForFunction(() => !document.querySelector('#chat-input').value);
+    const follow = page.waitForRequest('**/api/request');
+    await composer(page).fill('What came second?');
+    await composer(page).press('Enter');
+    assert.deepEqual((await follow).postDataJSON().conversation_context.map(t => t.text),
+      [first, second, third].flatMap(t => [t.user_message, t.assistant_message]));
+    await settle();
+    assert.equal(writes.length, 2);
+  }},
+  {name: 'history-receipt-before-quick', managed: true, history: true, async run({page, writes}) {
+    let missed = false;
+    await page.route('**/api/request-receipt', r => {
+      if (writes.length && !missed) { missed = true; return r.abort(); }
+      const op = r.request().headers()['x-docpin-submission'];
+      return r.fulfill({json: {scope: 'a'.repeat(32), head: writes.length ? accepted : '',
+        request_id: op === writes[0]?.submission.operation_id ? accepted : ''}});
+    });
+    await page.route('**/api/request', r => {
+      writes.push(r.request().postDataJSON());
+      return writes.length === 1 ? r.abort() : r.fulfill({status: 201, json: {request_id: second.request_id}});
+    });
+    await page.route('**/api/chat-latest', r => r.fulfill({json: {ok: !!writes.length, chat: first}}));
+    await composer(page).fill(first.user_message);
+    await composer(page).press('Enter');
+    await settle();
+    await page.locator('#chat-mode-quick').click();
+    await page.waitForFunction(() => !document.querySelector('#chat-input').disabled);
+    await composer(page).fill(draftQuestion);
+    await composer(page).press('Enter');
+    await settle();
+    assert.equal(await composer(page).inputValue(), draftQuestion);
+    await composer(page).press('Enter');
+    await settle();
+    assert.deepEqual(writes.map(w => w.task), [first.user_message, draftQuestion]);
+    assert.equal(writes[1].chat_mode, 'quick');
+    assert.equal(writes[1].submission.parent, accepted);
+  }},
+  ...[true, false].map(downgrade => ({
+    name: downgrade ? 'managed-reader-cannot-downgrade' : 'managed-reader-rejects-new-installation',
+    installation: 'd'.repeat(32), managed: true, history: true, configFails: downgrade,
+    async run({page, writes}) {
+      if (downgrade) await page.route('**/api/config', r => r.fulfill({json: {auth_required: false}}));
+      await page.route('**/api/request-receipt', r =>
+        r.fulfill({json: {scope: 'a'.repeat(32), installation: 'e'.repeat(32), head: '', request_id: ''}}));
+      await composer(page).fill(first.user_message);
+      await composer(page).press('Enter');
+      await settle();
+      assert.equal(writes.length, 0);
+      assert.equal(await composer(page).inputValue(), first.user_message);
+      assert.match(await status(page).textContent(), /reopen|research/i);
+    }
+  })),
   {name: 'edit-after-empty-receipt', managed: true, history: true, async run({page, writes}) {
     await page.route('**/api/request-receipt', r =>
       r.fulfill({json: {scope: 'a'.repeat(32), head: '', request_id: ''}}));
@@ -349,9 +450,10 @@ const cases = [
       assert.equal(await composer(page).inputValue(), '');
     }
   })),
-  ...[true, false].map(lost => ({
-    name: lost ? 'history-load-during-lost-receipt' : 'history-load-during-accepted-post',
-    managed: true, history: true, lostReceipt: lost, async run({page, writes, hold, holdPost}) {
+  ...['lost', 'accepted', 'quick'].map(scenario => ({
+    name: scenario === 'quick' ? 'history-late-pdf-after-quick' :
+      scenario === 'lost' ? 'history-load-during-lost-receipt' : 'history-load-during-accepted-post',
+    managed: true, history: true, lostReceipt: scenario === 'lost', async run({page, writes, hold, holdPost}) {
       const config = hold(), active = hold(), release = holdPost();
       let committed = false, miss = true;
       await page.route('**/api/config', async route => {
@@ -381,6 +483,14 @@ const cases = [
       assert.equal(writes.length, 0);
       config.release();
       await posted;
+      if (scenario === 'quick') {
+        committed = true;
+        miss = false;
+        release();
+        await page.getByText(first.assistant_message, {exact: true}).first().waitFor();
+        await page.locator('#chat-mode-quick').click();
+        await settle();
+      }
       const loaded = page.waitForResponse('**/api/state');
       active.release();
       await loaded;
@@ -388,7 +498,7 @@ const cases = [
       committed = true;
       release();
       await settle();
-      if (lost) {
+      if (scenario === 'lost') {
         assert.equal(await composer(page).inputValue(), first.user_message);
         await composer(page).press('Enter');
         await settle();
@@ -399,8 +509,8 @@ const cases = [
       await page.getByText(first.assistant_message, {exact: true}).first().waitFor();
     }
   })),
-  ...['unmanaged', 'rollback'].map(kind => ({
-    name: 'reconnect-' + kind, managed: true, async run({page, writes}) {
+  ...['unmanaged', 'rollback', 'replacement'].map(kind => ({
+    name: 'reconnect-' + kind, managed: true, installation: 'e'.repeat(32), async run({page, writes, updater}) {
       await composer(page).fill(draftQuestion);
       await settle();
       let checks = 0;
@@ -408,6 +518,7 @@ const cases = [
         ? {instance_id: 'd'.repeat(32), version: '0.1.49'} : undefined}}));
       await page.route('**/api/app-updates', route => {
         checks++;
+        if (kind === 'replacement') return route.fulfill({json: {...updater, instance: 'f'.repeat(32), installation: 'b'.repeat(32)}});
         return route.request().method() === 'POST' || kind === 'rollback'
           ? route.fulfill({status: 404, json: {}}) : route.fulfill({json: {enabled: false}});
       });
@@ -497,7 +608,7 @@ const cases = [
       assert.match(writes[0].submission.operation_id, /^[a-f0-9]{32}$/);
       assert.equal(writes.length, 1);
     }},
-  ...['inline-while-checking-for-updates', 'inline-chat-enter', 'inline-chat-button'].map(name => ({
+  ...['inline-while-checking-for-updates', 'inline-chat-enter', 'inline-chat-button', 'inline-chat-scroll'].map(name => ({
     name, managed: true, async run({page, activity, writes}) {
     const span = page.locator('.text-layer span').filter({hasText: 'Cohort B'}).first();
     await span.waitFor();
@@ -525,7 +636,10 @@ const cases = [
     await fresh;
     assert.equal(activity.at(-1).busy, true);
     assert.ok(!JSON.stringify(activity).includes(draftQuestion));
-    if (name === 'inline-chat-enter') await composer(page).press('Enter');
+    if (name === 'inline-chat-scroll') {
+      await page.locator('.surface-scroll').evaluate(el => { el.scrollTop += 3; el.dispatchEvent(new Event('scroll')); });
+      await send(page).click();
+    } else if (name === 'inline-chat-enter') await composer(page).press('Enter');
     else if (name === 'inline-chat-button') await send(page).click();
     else await field.press('Enter');
     await settle();
