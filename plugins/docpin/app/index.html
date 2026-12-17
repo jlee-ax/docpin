@@ -8801,6 +8801,7 @@
     const HISTORY_LAYOUT_DENSITY = 0.82;
     const HISTORY_LAYOUT_TICKS = 36;
     let chatSourceId = "";
+    let conversationEpoch = 0;
     let activeStatusRequestId = "";
     let terminalStatusRequestId = "";
     let isSubmitting = false;
@@ -11394,6 +11395,7 @@
       clearViewerHighlights();
       citationReads.clear();
       chatSourceId = sourceId;
+      conversationEpoch++;
       chatTurns = [];
       replacedChatRequests.clear();
       chatRevisionDraft = null;
@@ -19514,11 +19516,10 @@
       void pdfTextScan.catch(error => { if (token === renderToken) setStatus(error.message || "Document text could not be indexed.", "error"); });
     }
 
-    async function loadState() {
-      const state = await apiJson("/api/state");
-      // A Library selection or upload takes precedence over the startup read.
+    async function loadState(state) {
+      // A late startup response can identify the installation but never
+      // replace a document that the user has already started opening.
       if (currentSource || isOpeningSource || arxivPreviewState.active) return;
-      bindSubmissionScope(state.submission_scope, state.submission_installation);
       currentSource = state.source;
       resetPdfZoom();
       setSourceMeta();
@@ -20121,22 +20122,25 @@
       return chatTurns.findLast(turn => turn.role === "user" && turn.requestId)?.requestId || "";
     }
 
-    function restorableChatState(state, confirmedHistoryId = "") {
+    function restorableChatState(state, confirmedId = "") {
       if (!validRequestId(state?.request_id)) return false;
+      const pending = uncertainSubmission?.draft;
+      if (state.request_id === confirmedId && pending && pending.kind === state.chat_mode
+        && (pending.kind === "history" || (pending.epoch === conversationEpoch && pending.source === state.source_id))) return true;
       // Opening a Library document can keep the previous document's rail.
       // Only an already visible turn can anchor a revision across that boundary.
       if (chatTurns.some(t => t.role === "user" && t.requestId === state.request_id && t.chatMode === state.chat_mode
         && (t.chatMode === "history" || t.sourceId === state.source_id))) return true;
       return state.chat_mode === "history"
-        ? chatMode === "history" || state.request_id === confirmedHistoryId
+        ? chatMode === "history"
         : Boolean(state.source_id && state.source_id === currentSource?.source_id);
     }
 
     // Only the head can be revised. Follow reciprocal links, not question
     // text or timestamps, even when other independent turns followed the edit.
-    async function currentChatRevision(requestId, read, confirmedHistoryId) {
+    async function currentChatRevision(requestId, read, confirmedId) {
       let turn = await read(requestId);
-      if (!restorableChatState(turn, confirmedHistoryId)) return;
+      if (!restorableChatState(turn, confirmedId)) return;
       const root = turn.revision?.root_id || requestId;
       const retired = new Set();
       while (turn.replaced_by) {
@@ -20154,9 +20158,6 @@
     async function restoreLatestChatTurn(expectedId = "", expectedHead = "", parent = "") {
       const visible = lastChatRequestId();
       const mode = chatModeTransition, source = submissionSource();
-      // A receipt for our own History submission remains valid when the
-      // reader has switched modes. It cannot import a different PDF turn.
-      const confirmedHistoryId = uncertainSubmission?.draft.kind === "history" ? expectedId : "";
       const revisions = [];
       let latest;
       try {
@@ -20164,7 +20165,7 @@
         const state = latest.chat;
         if (latest.ok !== true || !validRequestId(state?.request_id) || state.replaced_by
           || (expectedHead && expectedHead !== state.request_id)) return;
-        if (!restorableChatState(state, confirmedHistoryId) && !(visible && state.revision?.parent_id)) {
+        if (!restorableChatState(state, expectedId) && !(visible && state.revision?.parent_id)) {
           // A fresh PDF may legitimately have an empty rail and a different
           // document's global head. Never import its text into this document.
           if (!visible && !expectedId && (state.source_id || state.chat_mode === "history")) {
@@ -20181,7 +20182,7 @@
         };
         for (const anchor of new Set([visible, expectedId])) {
           if (!anchor || anchor === state.request_id || anchor === parent) continue;
-          const prior = await currentChatRevision(anchor, read, confirmedHistoryId);
+          const prior = await currentChatRevision(anchor, read, expectedId);
           if (!prior) return;
           revisions.push({ ...prior, anchor });
         }
@@ -20191,7 +20192,7 @@
       const state = latest.chat;
       const current = lastChatRequestId();
       const replacesVisible = revisions.some(prior => prior.anchor === visible && prior.turn === state);
-      if (source !== submissionSource() || mode !== chatModeTransition || (!replacesVisible && !restorableChatState(state, confirmedHistoryId))
+      if (source !== submissionSource() || mode !== chatModeTransition || (!replacesVisible && !restorableChatState(state, expectedId))
         || (current !== visible && current !== state.request_id)
         || chatRevisionDraft || revisionSubmitting || replacedChatRequests.has(state.request_id)) return;
       if (revisions.some(prior => replacedChatRequests.has(prior.turn.request_id))) return;
@@ -20369,7 +20370,9 @@
       }
       // Always restore the archived selection and images, never the next
       // attempt's PDF context. Resolve even an expired recommendation first.
-      if (pending.draft.source !== submissionSource(pending.draft.kind)) {
+      // A Library navigation keeps this conversation; a new upload resets it.
+      // Only retire the receipt without mounting when its rail was discarded.
+      if (pending.draft.source !== submissionSource(pending.draft.kind) && pending.draft.epoch !== conversationEpoch) {
         if (!pending.draft.suggestion) consumeDraft(pending.draft);
         uncertainSubmission = null;
         setStatus("Question received. Check the conversation in the original document.", "warning");
@@ -20444,6 +20447,7 @@
       // turn in server order, including any edits, never after its successor.
       const shown = lastChatRequestId();
       if ((confirmedHead && confirmedHead !== result.request_id)
+        || (draft.source !== submissionSource(draft.kind) && draft.epoch === conversationEpoch)
         || (shown && shown !== visible && shown !== result.request_id
           && !replacedChatRequests.has(result.request_id) && draft.source === submissionSource(draft.kind))) {
         if (!await restoreLatestChatTurn(result.request_id, confirmedHead, ticket.parent)) {
@@ -20459,7 +20463,7 @@
       if (inline && (inlineCommand.hidden || !hasActiveSelection())) return;
       if (chatMode !== "history") syncWindowSelection();
       const draft = { input: chatInput.value, task: taskInput.value, version: composerEditVersion, inline,
-        textVersion: inline ? inlineEditVersion : chatEditVersion,
+        textVersion: inline ? inlineEditVersion : chatEditVersion, epoch: conversationEpoch,
         suggestion: Boolean(suggestion), suggestedQuestion: suggestion?.question, kind: chatMode,
         mode: chatModeTransition, source: submissionSource(),
         selection: hasActiveSelection() ? activeSelection : null, image: shouldIncludeSelectionImages() };
@@ -20484,7 +20488,7 @@
         await promoteActiveArxivPreview("paper");
         if (!sameComposerDraft(draft)) return;
         // Promotion binds the same draft to the newly admitted PDF.
-        Object.assign(draft, { source: submissionSource(), mode: chatModeTransition,
+        Object.assign(draft, { source: submissionSource(), mode: chatModeTransition, epoch: conversationEpoch,
           selection: hasActiveSelection() ? activeSelection : null, image: shouldIncludeSelectionImages() });
       }
       if (chatMode !== "history" && isOpeningSource) {
@@ -20781,6 +20785,12 @@
     }
 
     async function initialize() {
+      // Bind private identity on arrival, independently of config availability
+      // or whether the initial document is still the one to render.
+      const startup = apiJson("/api/state").then(state => {
+        bindSubmissionScope(state.submission_scope, state.submission_installation);
+        return { state };
+      }).catch(error => ({ error }));
       await readAppConfig();
       privateApiAvailable = true;
       setAgentStatus("active");
@@ -20788,7 +20798,9 @@
       renderChatTurns();
       syncChatComposerState();
       try {
-        if (!currentSource && !isOpeningSource && !arxivPreviewState.active) await loadState();
+        const initial = await startup;
+        if (initial.error) throw initial.error;
+        await loadState(initial.state);
       } catch (error) {
         if (!(currentSource && pdfRenderReady) && !isOpeningSource && !arxivPreviewState.active) {
           renderDropZone("Drop a PDF here", "The current document could not be opened. Release a PDF in this area or use the source controls above.");
