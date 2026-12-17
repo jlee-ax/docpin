@@ -27,10 +27,10 @@ working with confidential documents.
 
 **Already installed?** Follow the [one-time stable enrollment](MANAGEMENT.md) instead of registering a new tag over the old one. The commands below are for first installation.
 
-Run these commands with the Codex CLI to register DocPin [v0.1.49](https://github.com/jlee-ax/docpin/releases/tag/v0.1.49).
+Run these commands with the Codex CLI to register DocPin [v0.1.50](https://github.com/jlee-ax/docpin/releases/tag/v0.1.50).
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.49
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.50
 codex plugin add docpin@docpin
 ```
 
@@ -145,20 +145,20 @@ override applies only to that process.
 <details>
 <summary>Check a manually downloaded release ZIP</summary>
 
-Download [docpin-0.1.49.zip](https://github.com/jlee-ax/docpin/releases/download/v0.1.49/docpin-0.1.49.zip) from **Assets**, not a source code archive. Run the command for your platform and compare the result with this SHA-256:
+Download [docpin-0.1.50.zip](https://github.com/jlee-ax/docpin/releases/download/v0.1.50/docpin-0.1.50.zip) from **Assets**, not a source code archive. Run the command for your platform and compare the result with this SHA-256:
 
-`b7c73d64ca141e1d2b19f819f1e34d1e1890f3f224122948955a462273e81496`
+`cfe05430f6ba1ff14161adce1da2a8c1069f17d303ec1b1e0eec849097edb302`
 
-[Checksum file](https://github.com/jlee-ax/docpin/releases/download/v0.1.49/docpin-0.1.49.zip.sha256) · [File inventory](https://github.com/jlee-ax/docpin/blob/v0.1.49/release-inventory.json) · [DocPin Source-Available License 1.1](https://github.com/jlee-ax/docpin/blob/v0.1.49/LICENSE)
+[Checksum file](https://github.com/jlee-ax/docpin/releases/download/v0.1.50/docpin-0.1.50.zip.sha256) · [File inventory](https://github.com/jlee-ax/docpin/blob/v0.1.50/release-inventory.json) · [DocPin Source-Available License 1.1](https://github.com/jlee-ax/docpin/blob/v0.1.50/LICENSE)
 
 ```sh
 # macOS
-shasum -a 256 docpin-0.1.49.zip
+shasum -a 256 docpin-0.1.50.zip
 ```
 
 ```powershell
 # Windows
-Get-FileHash .\docpin-0.1.49.zip -Algorithm SHA256
+Get-FileHash .\docpin-0.1.50.zip -Algorithm SHA256
 ```
 
 If the values differ, do not install the ZIP. A checksum verifies file integrity, not the publisher’s identity.

@@ -20,6 +20,7 @@ import re
 import secrets
 import shlex
 import shutil
+import select
 import socket
 import sqlite3
 import ssl
@@ -46,6 +47,7 @@ from urllib.parse import parse_qs, quote, unquote, urlencode, urljoin, urlparse,
 
 from paper_agent import prepare_source, status_for_source, validate_source_id
 from scripts.additional_context import normalize_additional_context
+from scripts import docpin_update_state as app_updates
 from scripts.answer_layout import FIELDS as PRESENTATION_FIELDS, has_answer_body, normalized_presentation_fields
 from scripts.research_suggestions import (SUGGESTION_SECONDS, SUGGESTION_RETRY_SECONDS,
     SUGGESTION_FAILURE_CODES, suggestion_status,
@@ -279,6 +281,7 @@ ACTIVE_THREAD_CLAIMS: Final = set[tuple[str, str]]()
 RUNTIME_ACCESS_CONDITION: Final = threading.Condition()
 RUNTIME_ACTIVE_REQUESTS: Final[dict[Path, int]] = {}
 RUNTIME_RESETTING: Final[set[Path]] = set()
+RUNTIME_RESTART_CHECKING: Final[set[Path]] = set()
 RUNTIME_EXPORT_QUIESCING: Final[set[Path]] = set()
 RESEARCH_VAULT_LOCK: Final = threading.RLock()
 RESEARCH_EXPORT_LOCK: Final = threading.Lock()
@@ -762,6 +765,8 @@ def runtime_key(config: AppConfig) -> Path:
 def runtime_api_access(config: AppConfig) -> Iterator[None]:
     key = runtime_key(config)
     with RUNTIME_ACCESS_CONDITION:
+        while key in RUNTIME_RESTART_CHECKING:
+            RUNTIME_ACCESS_CONDITION.wait()
         if key in RUNTIME_RESETTING or key in RUNTIME_EXPORT_QUIESCING:
             raise AppError(HTTPStatus.CONFLICT, "research data change is in progress")
         RUNTIME_ACTIVE_REQUESTS[key] = RUNTIME_ACTIVE_REQUESTS.get(key, 0) + 1
@@ -1243,6 +1248,31 @@ def chat_head_record(config: AppConfig) -> JsonObject | None:
     return record
 
 
+def recent_submissions(config: AppConfig) -> list[list[str]]:
+    # A bounded lookup index, not a second queue. The archive is authoritative.
+    head = read_json_file(config.requests_dir / "chat_head.json") or {}
+    entries = head.get("submissions")
+    return [entry for entry in entries[-128:] if isinstance(entry, list) and len(entry) == 2
+            and all(isinstance(x, str) for x in entry) and re.fullmatch(r"[0-9a-f]{32}", entry[0])
+            and REQUEST_ID_RE.fullmatch(entry[1])] if isinstance(entries, list) else []
+
+
+def submission_record(config: AppConfig, head: JsonObject, operation: str, scope: str) -> JsonObject | None:
+    record = head
+    if (head.get("submission") or {}).get("operation_id") != operation:
+        request_id = next((rid for op, rid in reversed(recent_submissions(config)) if op == operation), None)
+        if not request_id:
+            return None
+        record = read_json_file(request_archive_path_for_id(config, request_id)) or {}
+        if record.get("request_id") != request_id:
+            return None
+    ticket = record.get("submission") or {}
+    if (record.get("research_scope_id") == scope == ticket.get("scope")
+            and ticket.get("operation_id") == operation):
+        return record
+    return None
+
+
 def recover_chat_transition(config: AppConfig) -> None:
     path = config.requests_dir / "chat_transition.json"
     transition = read_json_file(path)
@@ -1272,14 +1302,20 @@ def recover_chat_transition(config: AppConfig) -> None:
         atomic_write_json(target, record)
     committed = read_json_file(target)
     atomic_write_json(config.latest_request_path, committed or record)
-    atomic_write_json(config.requests_dir / "chat_head.json", {"request_id": request_id})
+    recent = recent_submissions(config)
+    operation = (record.get("submission") or {}).get("operation_id")
+    if operation:
+        recent = [entry for entry in recent if entry[0] != operation]
+        recent.append([operation, request_id])
+    atomic_write_json(config.requests_dir / "chat_head.json",
+                      {"request_id": request_id, **({"submissions": recent[-128:]} if recent else {})})
     path.unlink()
 
 
 def commit_chat_request(config: AppConfig, record: JsonObject, parent_id: str, *, replace: bool) -> None:
     transition = {"record": record, "parent_id": parent_id, "replace": replace}
     size = len(json.dumps(transition, ensure_ascii=False).encode("utf-8"))
-    with storage_reservation(config, size * 3 + 4096):
+    with storage_reservation(config, size * 3 + 24 * 1024):
         atomic_write_json(config.requests_dir / "chat_transition.json", transition)
         recover_chat_transition(config)
 
@@ -6448,6 +6484,8 @@ def history_batch_worker(config: AppConfig, stop: threading.Event) -> None:
         parser_busy = False
         try:
             with runtime_api_access(config):
+                if stop.is_set():
+                    return
                 queue_store = history_batch_queue(config)
                 dispatch_next_history_outbox(config)
                 if reconcile_history_batch(config):
@@ -11752,6 +11790,13 @@ def research_reset_busy(
             or (key in RUNTIME_RESETTING and not ignore_reset)
         ):
             return True
+    return research_jobs_busy(config, pending_batch_blocks=pending_batch_blocks, background_blocks=background_blocks)
+
+
+def research_jobs_busy(
+    config: AppConfig, *, pending_batch_blocks: bool, background_blocks: bool, updating: bool = False
+) -> bool:
+    key = runtime_key(config)
     with STORAGE_RESERVATION_LOCK:
         if STORAGE_RESERVATIONS.get(key, 0) > 0:
             return True
@@ -11765,8 +11810,13 @@ def research_reset_busy(
         return True
     try:
         batch_status = history_batch_queue(config).runtime_status()
+        unfinished = int(batch_status.get("unfinished") or 0)
+        if updating:
+            # Per-item pauses are durable, just like a paused queue. Reset
+            # and Vault switching retain their own stricter rules.
+            unfinished -= sum(job.get("status") == "paused" for job in batch_status["jobs"])
         if batch_status.get("active") is True or (pending_batch_blocks and (
-            int(batch_status.get("unfinished") or 0) > 0
+            unfinished > 0
             and batch_status.get("paused") is not True
         )):
             return True
@@ -11775,16 +11825,18 @@ def research_reset_busy(
     if not background_blocks:
         return False
     try:
-        if history_enrichment_queue(config).public_status().get("active", 0):
+        if research_claim_active(config):
             return True
-    except HistoryJobError:
-        pass
-    try:
-        if research_context_store(config).has_claimed():
-            return True
-    except ResearchContextError:
+    except (HistoryJobError, ResearchContextError):
         return True
     return spine_claim_active(config) or foundation_claim_active(config)
+
+
+def research_claim_active(config: AppConfig) -> bool:
+    # The Vault barrier blocks new claims, including normal expired-lease
+    # recovery. Wait only for owners that can still heartbeat or commit.
+    return (history_enrichment_queue(config).has_live_claim()
+            or research_context_store(config).has_claimed(live_only=True))
 
 
 def spine_claim_active(config: AppConfig) -> bool:
@@ -12164,9 +12216,7 @@ def research_export_background_active(config: AppConfig) -> bool:
         if any(item.status == "active" for item in PAPER_AGENT_PREPARATIONS.values()):
             return True
     try:
-        if history_enrichment_queue(config).public_status().get("active", 0):
-            return True
-        if research_context_store(config).has_claimed():
+        if research_claim_active(config):
             return True
         if history_batch_queue(config).runtime_status().get("active") is True:
             return True
@@ -12182,6 +12232,50 @@ def research_export_background_active(config: AppConfig) -> bool:
     ):
         return True
     return False
+
+
+def restart_blocked_by_user_work(config: AppConfig, *, restoring: bool = False) -> bool:
+    with SOURCE_URL_STAGE_LOCK:
+        now = time.monotonic()
+        if any(stage.state == "committing" or stage.expires_at > now for stage in SOURCE_URL_STAGES.values()):
+            return True
+    # A suggestion dispatch cannot be replayed after a worker restart.
+    # Only the current answer can still accept a live handoff.
+    with REQUEST_QUEUE_LOCK:
+        saved = (chat_head_record(config) or {}).get("research_suggestions")
+        if isinstance(saved, dict) and suggestion_status(saved, time.time()) == "pending":
+            return True
+    # A candidate without a worker cannot drain a resumed queue. The prior
+    # version can pick up durable, unclaimed items; live claims always block.
+    return user_request_pending(config) or research_jobs_busy(
+        config, pending_batch_blocks=not restoring, background_blocks=False, updating=True
+    )
+
+
+def update_work_active(config: AppConfig, *, restoring: bool = False) -> bool:
+    return (restart_blocked_by_user_work(config, restoring=restoring)
+            or research_export_background_active(config))
+
+
+@contextlib.contextmanager
+def restart_checkpoint(config: AppConfig) -> Iterator[None]:
+    # Unlike an export, an optional restart must not ask workers to yield:
+    # an already-dispatched suggestion uses that signal to cancel its call.
+    key = runtime_key(config)
+    with RUNTIME_ACCESS_CONDITION:
+        if (not RUNTIME_ACCESS_CONDITION.wait_for(lambda: key not in RUNTIME_ACTIVE_REQUESTS, timeout=1)
+                or key in RUNTIME_RESETTING or key in RUNTIME_EXPORT_QUIESCING
+                or key in RESEARCH_EXPORT_PENDING or key in RESEARCH_SWITCH_PENDING):
+            raise AppError(HTTPStatus.CONFLICT, "finish active research before restarting")
+        RUNTIME_RESETTING.add(key)
+        RUNTIME_RESTART_CHECKING.add(key)
+    try:
+        yield
+    finally:
+        with RUNTIME_ACCESS_CONDITION:
+            RUNTIME_RESTART_CHECKING.discard(key)
+            RUNTIME_RESETTING.discard(key)
+            RUNTIME_ACCESS_CONDITION.notify_all()
 
 
 def research_export_available(config: AppConfig, *, active: bool) -> bool:
@@ -12386,7 +12480,7 @@ def validate_research_capsule(config: AppConfig, capsule_id: str) -> None:
     capsule_config = replace(config, data_dir=path)
     try:
         expected_scope = read_research_runtime_scope(path)
-        ensure_runtime(capsule_config)
+        ensure_runtime(capsule_config, schedule_interactions=False)
         if read_research_runtime_scope(path) != expected_scope:
             raise ResearchVaultError("research_vault_runtime_mismatch")
     except ResearchVaultError:
@@ -12397,6 +12491,8 @@ def validate_research_capsule(config: AppConfig, capsule_id: str) -> None:
 
 def activate_research_runtime(config: AppConfig) -> None:
     clear_reset_runtime_state(config)
+    # Only the active capsule owns the process-wide dispatch queue.
+    recover_history_outboxes(config)
     HISTORY_BATCH_WAKE.set()
 
 
@@ -12407,7 +12503,7 @@ def create_new_research(config: AppConfig, name: str) -> JsonObject:
         def install_target(path: Path) -> None:
             target_config = replace(config, data_dir=path)
             install_empty_runtime(target_config)
-            ensure_runtime(target_config)
+            ensure_runtime(target_config, schedule_interactions=False)
 
         try:
             target = prepare_new_research_target(
@@ -12713,7 +12809,10 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 self.send_json(health)
                 return
             if method == "GET" and path == "/api/config":
-                self.send_json(config_payload(self.config))
+                public = config_payload(self.config)
+                if getattr(self.server, "app_updates", None):
+                    public["submission_receipts"] = True
+                self.send_json(public)
                 return
             if self.is_private_api(path) and not self.authorized():
                 self.send_problem(HTTPStatus.UNAUTHORIZED, "authorization required", authenticate=True)
@@ -12722,13 +12821,16 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 self.send_problem(HTTPStatus.FORBIDDEN, "origin is not allowed")
                 return
 
-            if path == "/api/local-runtime/stop":
+            if path in {"/api/local-runtime/stop", "/api/local-runtime/update-ready"}:
                 if method != "POST":
                     raise AppError(HTTPStatus.METHOD_NOT_ALLOWED, "method is not allowed")
-                self.stop_local_runtime()
+                self.stop_local_runtime(probe=path.endswith("/update-ready"))
                 return
             if getattr(getattr(self, "server", None), "local_runtime_stopping", False):
                 raise AppError(HTTPStatus.SERVICE_UNAVAILABLE, "DocPin is stopping at a safe checkpoint")
+            if path == "/api/app-updates":
+                self.app_update_settings(method)
+                return
 
             exclusive_change = path == "/api/research-reset" or (
                 method == "POST"
@@ -12741,12 +12843,15 @@ class ViewerHandler(BaseHTTPRequestHandler):
             ) or (
                 method == "GET" and path in {"/api/research-vault", "/api/research-vault/export"}
             )
-            access = (
-                contextlib.nullcontext()
-                if exclusive_change or path in {"/api/agent-settings", "/api/agent-control", "/api/agent-control/worker"} or not self.is_private_api(path)
-                else runtime_api_access(self.config)
-            )
+            if exclusive_change and (method == "POST" or path == "/api/research-vault/export"):
+                access = self.vault_operation()
+            elif exclusive_change or path in {"/api/agent-settings", "/api/agent-control", "/api/agent-control/worker"} or not self.is_private_api(path):
+                access = contextlib.nullcontext()
+            else:
+                access = runtime_api_access(self.config)
             with access:
+                if getattr(self.server, "local_runtime_stopping", False):
+                    raise AppError(HTTPStatus.SERVICE_UNAVAILABLE, "DocPin is stopping at a safe checkpoint")
                 if method == "GET":
                     self.handle_get(path)
                     return
@@ -12768,6 +12873,15 @@ class ViewerHandler(BaseHTTPRequestHandler):
             return
 
     def handle_get(self, path: str) -> None:
+        if path == "/assets/app-updates.css":
+            self.send_file(ROOT / "assets" / "app-updates.css", "text/css; charset=utf-8")
+            return
+        if path == "/assets/app-updates.js":
+            self.send_file(ROOT / "assets" / "app-updates.js", "application/javascript; charset=utf-8")
+            return
+        if path == "/assets/app-draft-watch.js":
+            self.send_file(ROOT / "assets" / "app-draft-watch.js", "application/javascript; charset=utf-8")
+            return
         if path == "/assets/agent-settings.js":
             self.send_file(ROOT / "assets" / "agent-settings.js", "application/javascript; charset=utf-8")
             return
@@ -12933,6 +13047,19 @@ class ViewerHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/latest-request":
             self.send_latest_request()
+            return
+        if path == "/api/request-receipt":
+            operation = self.headers.get("X-DocPin-Submission", "")
+            if not re.fullmatch(r"[0-9a-f]{32}", operation):
+                raise AppError(HTTPStatus.BAD_REQUEST, "Invalid submission identifier")
+            with REQUEST_QUEUE_LOCK:
+                recover_chat_transition(self.config)
+                head = chat_head_record(self.config) or {}
+                scope = research_scope_id(read_state(self.config))
+                saved = submission_record(self.config, head, operation, scope)
+                receipt = {"scope": scope, "head": head.get("request_id", ""),
+                           "request_id": saved["request_id"] if saved else ""}
+            self.send_json(receipt, private=True)
             return
         if path == "/api/chat-latest":
             with REQUEST_QUEUE_LOCK:
@@ -13143,6 +13270,10 @@ class ViewerHandler(BaseHTTPRequestHandler):
         if path == "/api/arxiv/promote":
             self.promote_arxiv_preview()
             return
+        if path in {"/api/request", "/api/request-retry", "/api/request-revise"}:
+            updates = getattr(self.server, "app_updates", None)
+            if updates and not updates.accepting_requests():
+                raise AppError(HTTPStatus.CONFLICT, "Wait for DocPin to finish restarting and send again.")
         if path == "/api/request":
             self.receive_request()
             return
@@ -13329,7 +13460,78 @@ class ViewerHandler(BaseHTTPRequestHandler):
     def is_private_api(self, path: str) -> bool:
         return path.startswith("/api/") and path != "/api/config"
 
-    def stop_local_runtime(self) -> None:
+    def app_update_settings(self, method: str) -> None:
+        updates = getattr(self.server, "app_updates", None)
+        if not updates:
+            if method == "GET":
+                self.send_json({"enabled": False}, private=True)
+                return
+            raise AppError(HTTPStatus.NOT_FOUND, "app updates are unavailable")
+        try:
+            if method == "GET":
+                result = updates.status()
+            elif method == "POST":
+                if (not self.headers.get("Origin") or self.headers.get("X-DocPin-Updates") != "1"
+                        or self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin"
+                        or self.headers.get_content_type() != "application/json"):
+                    raise AppError(HTTPStatus.FORBIDDEN, "same-origin app settings required")
+                self.content_length(2048)
+                body = self.read_json_body()
+                if isinstance(body, dict) and body.get("action") in ("watch-draft", "watch-editors"):
+                    with updates.watch_draft(body):
+                        self.watch_update_draft()
+                    return
+                result = updates.receive(body)
+            else:
+                raise AppError(HTTPStatus.METHOD_NOT_ALLOWED, "method is not allowed")
+        except app_updates.Changed as error:
+            raise AppError(HTTPStatus.CONFLICT, "Update state changed. Refresh the settings.") from error
+        except (ValueError, TypeError, KeyError) as error:
+            raise AppError(HTTPStatus.BAD_REQUEST, "invalid app update action") from error
+        except (app_updates.manager.ManageError, OSError) as error:
+            raise AppError(HTTPStatus.SERVICE_UNAVAILABLE, "app update settings unavailable") from error
+        self.send_json(result, private=True)
+
+    def watch_update_draft(self) -> None:
+        # No runtime or preference lock is held. A crashed browser closes
+        # its loopback socket even when no pagehide notification is sent.
+        self.close_connection = True
+        try:
+            self.send_response(HTTPStatus.OK)
+            self.send_security_headers(private=True)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(b"\n")
+            while not select.select([self.connection], [], [], 25)[0]:
+                self.wfile.write(b"\n")
+        except OSError:
+            pass
+
+    @contextlib.contextmanager
+    def vault_operation(self) -> Iterator[None]:
+        # These requests may own the export checkpoint themselves. Counting
+        # them as ordinary API users would make them wait for themselves.
+        with RESEARCH_EXPORT_LOCK:
+            if getattr(self.server, "local_runtime_stopping", False):
+                raise AppError(HTTPStatus.SERVICE_UNAVAILABLE, "DocPin is stopping at a safe checkpoint")
+            self.server.vault_operations += 1
+        try:
+            yield
+        finally:
+            with RESEARCH_EXPORT_LOCK:
+                self.server.vault_operations -= 1
+
+    def vault_busy_locked(self) -> bool:
+        # A prepared link bridges POST and GET. After consumption the GET
+        # itself stays counted until the final write (or client disconnect).
+        now = time.monotonic()
+        root = research_vault_root(self.config.data_dir) / RESEARCH_EXPORT_DIRECTORY
+        return bool(self.server.vault_operations) or any(
+            item.expires_at > now and item.path.parent == root for item in RESEARCH_EXPORTS.values()
+        )
+
+    def stop_local_runtime(self, *, probe: bool = False) -> None:
         token = os.environ.get("DOCPIN_CONTROL_TOKEN", "")
         instance = os.environ.get("DOCPIN_INSTANCE_ID", "")
         if not token or not instance or not os.environ.get("DOCPIN_INSTALL_ID"):
@@ -13337,22 +13539,70 @@ class ViewerHandler(BaseHTTPRequestHandler):
         if not secrets.compare_digest(self.headers.get("X-DocPin-Control", ""), token):
             raise AppError(HTTPStatus.FORBIDDEN, "invalid local runtime control")
         data = self.read_json_body()
+        ticket = data.pop("update_ticket", None)
         if data != {"instance_id": instance}:
             raise AppError(HTTPStatus.CONFLICT, "local runtime instance changed")
-        # Reuse the export barrier: no model work is cancelled or reclassified.
-        with research_export_checkpoint(self.config):
+        updates = getattr(self.server, "app_updates", None)
+        with RESEARCH_EXPORT_LOCK:
+            vault_busy = self.vault_busy_locked()
+        if probe or ticket is not None:
+            if not updates or not isinstance(ticket, str) or not re.fullmatch(r"[0-9a-f]{32}", ticket):
+                raise AppError(HTTPStatus.CONFLICT, "update owner changed")
+            with updates.lock:
+                busy = updates.busy(ticket)
+            reason = "editing" if busy else None
+            if (vault_busy or not research_export_available(self.config, active=True)
+                    or restart_blocked_by_user_work(self.config)):
+                reason = "research"
+            agent = self.server.agent_settings
+            with agent.lock:
+                if agent.operation and agent.operation.get("state") in {"queued", "running", "waiting"}:
+                    reason = "research"
+            if probe:
+                # Let short API calls drain. A sustained download or write must
+                # not renew the reservation while installation cannot proceed.
+                key = runtime_key(self.config)
+                with RUNTIME_ACCESS_CONDITION:
+                    if not RUNTIME_ACCESS_CONDITION.wait_for(lambda: key not in RUNTIME_ACTIVE_REQUESTS, timeout=.1):
+                        reason = "research"
+                # Let already-owned graph jobs finish. Block only the next
+                # claim, not user work, provider calls or export checkpoints.
+                updates.request_drain(ticket, available=reason is None)
+            if research_export_background_active(self.config):
+                reason = "research"
+            if probe:
+                self.send_json({"ready": not reason, "reason": reason}, private=True)
+                return
+            if reason:
+                raise AppError(HTTPStatus.CONFLICT, "finish active work before updating")
+        elif vault_busy:
+            raise AppError(HTTPStatus.CONFLICT, "finish the research transfer before stopping")
+        restoring = ticket is None and updates is not None and not updates.accepting_requests()
+        checking_update = ticket is not None or restoring
+        checkpoint = restart_checkpoint if checking_update else research_export_checkpoint
+        with checkpoint(self.config):
             # A request may have entered before the barrier began draining APIs.
-            if user_request_pending(self.config) or research_export_background_active(self.config):
+            if user_request_pending(self.config) or (
+                update_work_active(self.config, restoring=restoring) if checking_update else research_export_background_active(self.config)
+            ):
                 raise AppError(HTTPStatus.CONFLICT, "finish active research before stopping")
             manager = self.server.agent_settings
-            with manager.lock:
+            with manager.lock, RESEARCH_EXPORT_LOCK:
+                if self.vault_busy_locked():
+                    raise AppError(HTTPStatus.CONFLICT, "finish the research transfer before stopping")
                 if manager.operation and manager.operation.get("state") in {"queued", "running", "waiting"}:
                     raise AppError(HTTPStatus.CONFLICT, "finish the account or runtime operation before stopping")
+                if ticket is not None:
+                    try:
+                        app_updates.manager.ensure_delivery_idle(updates.home)
+                        updates.begin(ticket)
+                    except (app_updates.manager.ManageError, OSError, ValueError) as error:
+                        raise AppError(HTTPStatus.CONFLICT, "automatic restart deferred") from error
                 self.server.local_runtime_stopping = True
-                try:
-                    self.send_json({"ok": True, "instance_id": instance, "stopping": True}, private=True)
-                finally:
-                    self.server.shutdown()
+            try:
+                self.send_json({"ok": True, "instance_id": instance, "stopping": True}, private=True)
+            finally:
+                self.server.shutdown()
 
     def authorized(self) -> bool:
         token = self.config.app_token
@@ -13642,6 +13892,10 @@ class ViewerHandler(BaseHTTPRequestHandler):
             raise AppError(HTTPStatus.BAD_REQUEST, "history priorities query is invalid") from error
         self.send_json({"ok": True, **payload}, private=True)
 
+    def deferring_background_claims(self) -> bool:
+        updates = getattr(self.server, "app_updates", None)
+        return updates is not None and updates.defer_background_claim()
+
     def receive_history_foundations(self) -> None:
         data = self.read_json_body()
         action = data.get("action")
@@ -13697,7 +13951,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
                         eligible = (can_enter and not queue["urgent"]
                             and (not recovery_only or (owner is not None and foundation_turn_allowed(
                                 self.config, state, queue, owner, lane="owner"))))
-                if action == "claim" and not eligible:
+                if action == "claim" and (not eligible or self.deferring_background_claims()):
                     self.send_json({"ok": True, "job": None}, private=True)
                     return
                 graph = history_foundations.graph_snapshot(self.config.sources_dir / "history.sqlite3",
@@ -13805,6 +14059,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
             with REQUEST_QUEUE_LOCK:
                 blocked = bool(
                     foreground_request_pending(self.config)
+                    or self.deferring_background_claims()
                     or history_batch_registration_active(self.config)
                     or history_ready_urgent_work(self.config)
                     or foundation_provider_active(foundation_schedule_state(self.config))
@@ -14218,7 +14473,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 foreground_busy = foreground_request_pending(self.config)
                 state = foundation_schedule_state(self.config)
                 claim = None
-                if (not foreground_busy and not foundation_provider_active(state)
+                if (not foreground_busy and not self.deferring_background_claims()
+                        and not foundation_provider_active(state)
                         and not research_context_store(self.config).has_claimed(live_only=True)):
                     eligible = history_dispatch_eligibility(self.config, queue_store)
                     owner = history_foundations.ready_recovery(state)
@@ -15660,6 +15916,9 @@ class ViewerHandler(BaseHTTPRequestHandler):
         if foreground_request_pending(self.config):
             self.send_json({"ok": True, "claim": None, "foreground_busy": True}, private=True)
             return
+        if self.deferring_background_claims():
+            self.send_json({"ok": True, "claim": None, "foreground_busy": False}, private=True)
+            return
         state = read_state(self.config)
         store = PaperAgentStore(self.config.sources_dir)
         active_id = text_field(state, "source_id")
@@ -16295,13 +16554,23 @@ class ViewerHandler(BaseHTTPRequestHandler):
 
     def receive_request(self) -> None:
         data = self.read_json_body()
+        submission = data.pop("submission", None)
+        if submission is not None:
+            if (not isinstance(submission, dict) or set(submission) != {"operation_id", "parent", "scope"}
+                    or not all(isinstance(v, str) for v in submission.values())
+                    or not re.fullmatch(r"[0-9a-f]{32}", submission["operation_id"])
+                    or not RESEARCH_SCOPE_ID_RE.fullmatch(submission["scope"])
+                    or submission["parent"] and not REQUEST_ID_RE.fullmatch(submission["parent"])):
+                raise AppError(HTTPStatus.BAD_REQUEST, "Invalid submission")
+            submission["sha256"] = hashlib.sha256(json.dumps(
+                data, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         if "research_suggestion" in data and not isinstance(data["research_suggestion"], dict):
             raise AppError(HTTPStatus.BAD_REQUEST, "Research suggestion binding is invalid.")
         suggestion = data.pop("research_suggestion", None)
         payload = validate_request_record(data)
         validate_history_request_state(self.config, payload)
         thread_active = thread_chat_enabled(self.config) and explicit_chat_mode(payload) not in {"evidence", "history"}
-        self._receive_request_payload(payload, thread_active, suggestion=suggestion)
+        self._receive_request_payload(payload, thread_active, suggestion=suggestion, submission=submission)
 
     def viewer_action_record(self, request_id: str) -> JsonObject:
         record = read_json_file(request_archive_path_for_id(self.config, request_id))
@@ -16410,7 +16679,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
             self._receive_request_payload(payload, thread_active, retry_of=request_id,
                                           revision_parent=record, revision_action="regenerate", operation_id=uuid.uuid4().hex)
 
-    def _receive_request_payload(self, payload: JsonObject, thread_active: bool, retry_of: str | None = None, *, revision_parent: JsonObject | None = None, revision_action: str = "", operation_id: str = "", suggestion: JsonObject | None = None) -> None:
+    def _receive_request_payload(self, payload: JsonObject, thread_active: bool, retry_of: str | None = None, *, revision_parent: JsonObject | None = None, revision_action: str = "", operation_id: str = "", suggestion: JsonObject | None = None, submission: JsonObject | None = None) -> None:
         settings_snapshot = None if thread_active else self.server.agent_settings.snapshot()
         payload = payload_with_paper_agent_context(self.config, payload)
         request_id = source_id()
@@ -16451,6 +16720,24 @@ class ViewerHandler(BaseHTTPRequestHandler):
             record["worker"] = "codex-thread-chat"
         with REQUEST_QUEUE_LOCK:
             recover_chat_transition(self.config)
+            if submission is not None:
+                # Persist the receipt with the answer request in the same journal.
+                # A delayed retry may neither supersede another tab nor create
+                # another claim after its original POST lost the response.
+                head = chat_head_record(self.config) or {}
+                if submission["scope"] != record["research_scope_id"]:
+                    raise AppError(HTTPStatus.CONFLICT, "The active research changed.")
+                saved = submission_record(self.config, head, submission["operation_id"], submission["scope"])
+                if saved:
+                    if saved["submission"] != submission or saved["request_id"] != head.get("request_id"):
+                        raise AppError(HTTPStatus.CONFLICT, "The submission changed.")
+                    self.send_json({"ok": True, "request_id": saved["request_id"]}, private=True)
+                    return
+                if head.get("request_id", "") != submission["parent"]:
+                    raise AppError(HTTPStatus.CONFLICT, "A newer request was submitted. Check the conversation.")
+                if user_request_pending(self.config):
+                    raise AppError(HTTPStatus.CONFLICT, "Finish the active response before sending another question.")
+                record["submission"] = submission
             # Check and advance the same chat head under one lock, including clicks from different tabs.
             if suggestion is not None:
                 require_current_suggestion(self.config, suggestion, payload)
@@ -17350,7 +17637,7 @@ def recover_interrupted_latest_request(config: AppConfig) -> None:
         update_latest_request_if_current(config, request_id, updated)
 
 
-def ensure_runtime(config: AppConfig) -> None:
+def ensure_runtime(config: AppConfig, *, schedule_interactions: bool = True) -> None:
     config.data_dir.mkdir(parents=True, exist_ok=True)
     recover_research_reset(config)
     for directory in [config.uploads_dir, config.requests_dir, config.sources_dir]:
@@ -17383,7 +17670,8 @@ def ensure_runtime(config: AppConfig) -> None:
         enqueue_pending_sqlite_relation_epoch(config)
     else:
         enqueue_missing_history_reconciliations(config)
-    recover_history_outboxes(config)
+    if schedule_interactions:
+        recover_history_outboxes(config)
     recover_research_context_outboxes(config)
     state = read_state(config)
     write_state(config, state)
@@ -17392,6 +17680,7 @@ def ensure_runtime(config: AppConfig) -> None:
 class DocPinHTTPServer(ThreadingHTTPServer):
     # Cold browser starts open several connections at once for UI modules.
     request_queue_size = 128
+    vault_operations = 0  # Per server, protected by RESEARCH_EXPORT_LOCK.
 
 
 def run() -> None:
@@ -17402,6 +17691,7 @@ def run() -> None:
     config = load_config()
     ViewerHandler.config = config
     server = DocPinHTTPServer((config.host, config.port), ViewerHandler)
+    server.app_updates = app_updates.managed(config)
     server.agent_settings = AgentSettings(config.data_dir / ".pi-agent-settings.json", atomic_write_json)
     batch_stop = threading.Event()
     try:

@@ -20,10 +20,10 @@
 
 **已安装的用户**请按[稳定通道迁移说明](MANAGEMENT.zh-CN.md)操作，无需重复注册新标签。以下命令供首次安装使用。
 
-使用 Codex CLI 注册 DocPin [v0.1.49](https://github.com/jlee-ax/docpin/releases/tag/v0.1.49)。
+使用 Codex CLI 注册 DocPin [v0.1.50](https://github.com/jlee-ax/docpin/releases/tag/v0.1.50)。
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.49
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.50
 codex plugin add docpin@docpin
 ```
 
@@ -69,20 +69,20 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<PLUGIN_ROOT>\docpin.ps
 
 ### 校验手动下载的 ZIP
 
-请从发行版的 **Assets** 下载 [docpin-0.1.49.zip](https://github.com/jlee-ax/docpin/releases/download/v0.1.49/docpin-0.1.49.zip)，而非源码压缩包。运行适用于当前系统的命令，将输出与以下 SHA-256 值对照：
+请从发行版的 **Assets** 下载 [docpin-0.1.50.zip](https://github.com/jlee-ax/docpin/releases/download/v0.1.50/docpin-0.1.50.zip)，而非源码压缩包。运行适用于当前系统的命令，将输出与以下 SHA-256 值对照：
 
-`b7c73d64ca141e1d2b19f819f1e34d1e1890f3f224122948955a462273e81496`
+`cfe05430f6ba1ff14161adce1da2a8c1069f17d303ec1b1e0eec849097edb302`
 
-[校验文件](https://github.com/jlee-ax/docpin/releases/download/v0.1.49/docpin-0.1.49.zip.sha256) · [文件清单](https://github.com/jlee-ax/docpin/blob/v0.1.49/release-inventory.json) · [DocPin Source-Available License 1.1](https://github.com/jlee-ax/docpin/blob/v0.1.49/LICENSE)
+[校验文件](https://github.com/jlee-ax/docpin/releases/download/v0.1.50/docpin-0.1.50.zip.sha256) · [文件清单](https://github.com/jlee-ax/docpin/blob/v0.1.50/release-inventory.json) · [DocPin Source-Available License 1.1](https://github.com/jlee-ax/docpin/blob/v0.1.50/LICENSE)
 
 ```sh
 # macOS
-shasum -a 256 docpin-0.1.49.zip
+shasum -a 256 docpin-0.1.50.zip
 ```
 
 ```powershell
 # Windows
-Get-FileHash .\docpin-0.1.49.zip -Algorithm SHA256
+Get-FileHash .\docpin-0.1.50.zip -Algorithm SHA256
 ```
 
 若校验值不一致，请勿安装。校验值用于验证文件完整性，不代表发布者签名。[更新、停止、卸载或重新安装](MANAGEMENT.zh-CN.md)；删除应用代码不会清除研究数据。

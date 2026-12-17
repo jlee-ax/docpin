@@ -23,6 +23,8 @@ Use Git and a current Codex CLI with Git marketplace support. If your pinned plu
 2. Ask to check for updates (`check-update`). Codex may also refresh the plugin when starting. The check reports the installed app, actual running version, release link, license and ZIP digest. No scheduled service is required.
 3. Approve the displayed release to switch apps (`update`). The one-use approval expires after 15 minutes. A different release, expired approval or busy session requires a fresh check. Let active work finish. A running app restarts; a stopped one waits for the next open.
 
+Automatic updates are optional. On a Mac or Windows installation connected to `stable`, start DocPin 0.1.50 or later. Open **DocPin updates** beside the theme button. Manual checks are the default. Choose notifications to check automatically and install on request, or choose **Automatically update** to install when idle without another approval. Save your choice. A stopped app stays stopped.
+
 | macOS | Windows PowerShell |
 | --- | --- |
 | `/bin/sh "<PLUGIN_ROOT>/docpin.sh" channel` | `& "<PLUGIN_ROOT>\docpin.ps1" -Action channel` |

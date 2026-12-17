@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from verify_release import PLUGIN, VERSION, tree, write_archive
 
@@ -266,6 +266,37 @@ class Activation(unittest.TestCase):
         launch.assert_called_once()
         self.assertTrue(m.installation(self.home)["activation_pending"])
 
+    def test_retry_after_rollback_only_replaces_an_inactive_corrupt_release(self):
+        self.install()
+        target = m.current_release(self.home, m.installation(self.home))
+        (target / "app/index.html").unlink()
+        m.rollback(self.home)
+        previous = m.checked_release(self.home, m.installation(self.home))
+        self.install()
+        installed = m.installation(self.home)
+        self.assertEqual(m.checked_release(self.home, installed), target)
+        self.assertEqual(installed["previous"], self.initial["current"])
+        self.assertEqual(m.checked_release(self.home, self.initial), previous)
+        quarantined, = self.home.glob(".damaged-*")
+        self.assertFalse((quarantined / "app/index.html").exists())
+        m.confirm_activation(self.home, installed, 60)
+        self.assertEqual(m.uninstall(self.home)["state"], "uninstalled")
+        self.assertFalse(target.exists())
+        self.assertTrue((quarantined / "app/server.py").is_file())
+
+    def test_retry_never_quarantines_a_verified_previous_or_a_bad_staging_source(self):
+        self.install()
+        target = m.current_release(self.home, m.installation(self.home))
+        m.rollback(self.home)
+        (target / "app/index.html").unlink()
+        (self.new / "app/index.html").write_text("mismatch")
+        with self.assertRaises(m.ManageError):
+            self.install()
+        self.assertEqual(m.installation(self.home)["current"], self.initial["current"])
+        self.assertTrue(target.is_dir())
+        self.assertFalse(list(target.parent.glob(".damaged-*")))
+        self.assertFalse(list(self.home.glob(".damaged-*")))
+
     def test_lost_confirmation_write_can_resume(self):
         self.install()
         original = m.write_json
@@ -281,6 +312,175 @@ class Activation(unittest.TestCase):
             self.assertTrue(m.installation(self.home)["activation_pending"])
             m.start_runtime(self.home)
         self.assertFalse(m.installation(self.home)["activation_pending"])
+
+    def pending_monitor(self):
+        self.install()
+        state = m.installation(self.home)
+        owner = dict(installation_id=state["installation_id"], instance_id="original",
+                     release_key=state["current"]["key"], version=state["current"]["version"])
+        self.enterContext(m.locked(self.home / "run/supervisor.lock"))
+        m.write_json(self.home / "run/runtime.json", owner)
+        self.worker.return_value = owner
+        return state, owner
+
+    def test_commit_outage_then_worker_reconnect_does_not_block_management(self):
+        state, owner = self.pending_monitor()
+        original = m.write_json
+        delays, failures = [], []
+
+        def record(path, value):
+            if path == self.controller and not failures:
+                failures.append(True)
+                raise OSError("interrupted")
+            original(path, value)
+
+        def wait(seconds):
+            self.assertFalse(m.lock_held(self.home / "run/management.lock"))
+            self.assertTrue(m.installation(self.home)["activation_pending"])
+            delays.append(seconds)
+            self.assertLess(len(delays), 15)
+
+        with patch.object(m, "_launch_locked", return_value={"state": "running"}) as launch, \
+                patch.object(m, "write_json", side_effect=record), patch.object(m, "stop_runtime") as stop, \
+                patch.object(m, "owned_health") as health, patch.object(m.time, "sleep", side_effect=wait), \
+                patch.object(m, "worker_online", side_effect=lambda _: sum(delays) >= 62):
+            m.start_runtime(self.home, expected_key=owner["release_key"], monitor_handoff=True)
+            health.assert_called_with(state, owner)
+            stop.assert_not_called()
+            launch.assert_called_once()
+        self.assertGreaterEqual(sum(delays), 62)
+        self.assertEqual(m.installation(self.home), {**state, "activation_pending": False})
+
+    def test_commit_retry_rejects_changed_launch_or_installation_during_worker_probe(self):
+        state, owner = self.pending_monitor()
+        for change in ("instance", "release", "port"):
+            def switched(_):
+                if change == "release":
+                    m.write_json(self.controller, self.initial)
+                elif change == "instance":
+                    m.write_json(self.home / "run/runtime.json", {**owner, "instance_id": "other"})
+                return True
+
+            m.write_json(self.controller, state)
+            m.write_json(self.home / "run/runtime.json", owner)
+            healthy = {"runtime": {key: owner[key] for key in ("installation_id", "instance_id", "version")}}
+            responses = [healthy, {"runtime": {}} if change == "port" else healthy]
+            with self.subTest(change=change), patch.object(m, "request_json", side_effect=responses), \
+                    patch.object(m.time, "sleep", side_effect=[None]), patch.object(m, "worker_online", side_effect=switched), \
+                    patch.object(m, "confirm_activation") as commit, self.assertRaises(m.ManageError):
+                m.resume_confirmation(self.home, state, owner, 60)
+            commit.assert_not_called()
+            self.assertEqual(m.installation(self.home), self.initial if change == "release" else state)
+
+    def test_incomplete_loopback_response_cannot_confirm_a_worker(self):
+        for body in (b"", b'{"worker_', b'{"worker_online":true}'):
+            sock = Mock()
+            sock.makefile.return_value = BytesIO(b"HTTP/1.1 200 OK\r\nContent-Length: 35\r\n\r\n" + body)
+            response = m.http.client.HTTPResponse(sock)
+            response.begin()
+            with self.subTest(size=len(body)), patch.object(m.NO_PROXY, "open", return_value=response):
+                with self.assertRaises(m.http.client.IncompleteRead):
+                    m.request_json("http://127.0.0.1:19999/api/agent-settings")
+
+    def test_supervisor_rechecks_truncated_startup_health_without_killing_the_child(self):
+        owner = "a" * 32
+        record = dict(installation_id=self.initial["installation_id"], instance_id=owner, state="starting",
+                      release_key=self.initial["current"]["key"], version=self.initial["current"]["version"],
+                      control_token="test")
+        m.write_json(self.home / "run/runtime.json", record)
+        child = Mock(returncode=0)
+        child.poll.side_effect = [None, None, 0, 0]
+        states = []
+        with patch("owned_process.start_process", return_value=child), patch.object(m, "signal"), \
+                patch.object(m, "owned_health", side_effect=[m.http.client.IncompleteRead(b"", 100), {}]) as probe, \
+                patch.object(m.time, "sleep", side_effect=lambda _: states.append(m.runtime_record(self.home)["state"])):
+            self.assertEqual(m.supervise(self.home, owner), 0)
+        self.assertEqual(probe.call_count, 2)
+        self.assertEqual(states, ["starting", "running"])
+        child.terminate.assert_not_called()
+
+    def test_pending_launch_can_resume_after_lost_idle_health_response(self):
+        state, owner = self.pending_monitor()
+        self.worker.side_effect = lambda *args: m.stop_runtime(self.home)
+        with patch.object(m, "_launch_locked", return_value={"state": "running"}) as launch, \
+                patch.object(m, "owned_health", side_effect=[None, ConnectionResetError(), None, None]), \
+                patch.object(m, "request_json", return_value={"worker_online": True}) as request, \
+                patch.object(m, "start_updates") as attach, patch.object(m.time, "sleep", side_effect=[None]):
+            result = m.start_runtime(self.home, expected_key=owner["release_key"], monitor_handoff=True)
+        self.assertFalse(result["activation_pending"])
+        self.assertEqual(m.installation(self.home), {**state, "activation_pending": False})
+        request.assert_called_once_with(f"http://127.0.0.1:{self.ports['app']}/api/agent-settings")
+        launch.assert_called_once()
+        attach.assert_called_once_with(self.home)
+
+    def test_lost_response_is_distinct_from_mismatched_owner(self):
+        state, owner = self.pending_monitor()
+        self.worker.side_effect = lambda *args: m.stop_runtime(self.home)
+        with patch.object(m, "_launch_locked", return_value={"state": "running"}), \
+                patch.object(m, "status", return_value={"state": "running"}), \
+                patch.object(m, "request_json", return_value={"runtime": {}}) as request, \
+                patch.object(m, "resume_confirmation") as resume, self.assertRaises(m.ManageError):
+            m.start_runtime(self.home, expected_key=owner["release_key"], monitor_handoff=True)
+        resume.assert_not_called()
+        request.assert_called_once_with(f"http://127.0.0.1:{self.ports['app']}/healthz")
+        self.assertEqual(m.installation(self.home), state)
+
+    def test_first_worker_timeout_resumes_after_idle_only_stop_refusal(self):
+        state, owner = self.pending_monitor()
+        self.worker.side_effect = m.WorkInProgress("research active")
+        with patch.object(m, "_launch_locked", return_value={"state": "running"}) as launch, \
+                patch.object(m, "owned_health"), patch.object(m, "start_updates") as attach, \
+                patch.object(m, "worker_online", side_effect=[False, True]), \
+                patch.object(m, "stop_runtime", side_effect=m.WorkInProgress("busy")) as stop, \
+                patch.object(m.time, "sleep", side_effect=[None, None]):
+            result = m.start_runtime(self.home, expected_key=owner["release_key"], monitor_handoff=True)
+        self.assertFalse(result["activation_pending"])
+        self.assertEqual(m.installation(self.home), {**state, "activation_pending": False})
+        stop.assert_called_once_with(self.home, cancel=False)
+        launch.assert_called_once()
+        attach.assert_called_once_with(self.home)
+
+    def test_failed_candidate_restores_but_does_not_stop_a_slow_previous_worker(self):
+        self.install()
+        state = m.installation(self.home)
+        owner = dict(installation_id=state["installation_id"], instance_id="failed-launch",
+                     release_key=state["current"]["key"], version=state["current"]["version"])
+        path = self.home / "run/runtime.json"
+        m.write_json(path, {**owner, "state": "failed", "exit_code": 1})
+        self.worker.side_effect = m.WorkerOffline("reconnecting")
+        with patch.object(m, "_launch_locked", return_value={"state": "running"}) as launch, \
+                patch.object(m, "status", side_effect=[{"state": "stopped"}, {"state": "stopped"},
+                                                       {"state": "running"}]), \
+                patch.object(m.time, "sleep", side_effect=[None]), patch.object(m, "stop_runtime") as stop:
+            result = m.resume_confirmation(self.home, state, owner, 60)
+        self.assertTrue(result["recovered"])
+        self.assertFalse(result["worker_online"])
+        self.assertEqual(m.installation(self.home)["current"], self.initial["current"])
+        self.assertEqual(launch.call_args.args[1]["current"], self.initial["current"])
+        self.assertFalse(self.worker.call_args.kwargs["stop_on_timeout"])
+        stop.assert_not_called()
+
+    def test_no_automatic_restart_for_intentional_stop_cancel_or_ambiguous_owner(self):
+        self.install()
+        state = m.installation(self.home)
+        owner = dict(installation_id=state["installation_id"], instance_id="original",
+                     release_key=state["current"]["key"], version=state["current"]["version"])
+        for reason in ("stopped", "unknown", "changed", "cancelled"):
+            record = {**owner, "state": "failed", "exit_code": 1}
+            if reason == "stopped":
+                record.update(state="stopped", exit_code=0)
+            if reason == "unknown":
+                record.pop("exit_code")
+            if reason == "changed":
+                record.update(instance_id="replacement")
+            if reason == "cancelled":
+                m.write_json(self.home / "run/cancel.json", {"instance_id": owner["instance_id"]})
+            m.write_json(self.home / "run/runtime.json", record)
+            with self.subTest(reason=reason), patch.object(m, "_launch_locked") as launch, \
+                    patch.object(m.time, "sleep", side_effect=[None]), self.assertRaises(m.ManageError):
+                m.resume_confirmation(self.home, state, owner, 60)
+            launch.assert_not_called()
+            self.assertEqual(m.installation(self.home), state)
 
     def test_orphan_and_unknown_owner_do_not_authorize_cancellation(self):
         self.install()

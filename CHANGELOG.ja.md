@@ -2,6 +2,10 @@
 
 <p align="center"><a href="README.ja.md">DocPin</a> · <a href="CHANGELOG.md" lang="en">English</a> · <a href="CHANGELOG.ko.md" lang="ko">한국어</a> · <a href="CHANGELOG.zh-CN.md" lang="zh-CN">简体中文</a> · <strong>日本語</strong></p>
 
+## 0.1.50 - リリース候補
+
+アプリで手動確認、新しいバージョンの通知、自動インストールを選べます。質問の処理中、未保存の下書きがある間、Research Vault の転送中はインストールを待ちます。
+
 ## 0.1.49 - リリース候補
 
 - 引用カードで数式番号とインライン数式の表示形式を維持します。

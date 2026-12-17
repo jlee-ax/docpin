@@ -103,6 +103,7 @@ async function fixture(browser, exercise, origin, serveAsset) {
   page.on('pageerror', error => faults.push(String(error.stack || error).slice(0, 1000)));
   const reads = [], writes = [], apiReads = new Set();
   let current = source;
+  let missedLookup = false;
   let refresh = null;
   let heldPost = null;
   const gates = [];
@@ -121,6 +122,7 @@ async function fixture(browser, exercise, origin, serveAsset) {
       const body = req.postDataJSON();
       const ordinal = writes.push(body);
       if (heldPost) await heldPost.promise;
+      if (exercise.lostReceipt) return route.abort();
       return exercise.conflict || (exercise.racingTabs && ordinal > 1)
         ? json({ok: false, error: 'The research suggestion has changed.'}, 409)
         : json({ok: true, request_id: accepted}, 201);
@@ -132,11 +134,25 @@ async function fixture(browser, exercise, origin, serveAsset) {
     if (!['GET', 'HEAD'].includes(req.method())) return route.abort();
     if (p.startsWith('/api/')) apiReads.add(p);
     if (p === '/api/state') return json({ok: true, source: current});
-    if (p === '/api/config') return json({auth_required: false, max_pdf_bytes: 83886080});
+    if (p === '/api/config') return json({auth_required: false, max_pdf_bytes: 83886080,
+      submission_receipts: Boolean(exercise.lostReceipt || exercise.receipts)});
+    if (p === '/api/request-receipt') {
+      if (writes.length && !missedLookup) {
+        missedLookup = true;
+        return route.abort();
+      }
+      const id = req.headers()['x-docpin-submission'];
+      return json({scope: 'a'.repeat(32), head: writes.length ? accepted : head,
+        request_id: id && id === writes[0]?.submission?.operation_id ? accepted : ''});
+    }
     if (p === '/api/agent-settings') return json({ok: true, models: [], worker_online: false});
     if (p === '/api/annotations') return json({ok: true, source_id: current.source_id, revision: 0, annotations: []});
     if (p === '/api/paper') return route.fulfill({body: pdf, contentType: 'application/pdf'});
     if (p === '/api/document') return json({ok: true, source_id: current.source_id, pages: []});
+    if (p === '/api/chat-latest' && exercise.lostReceipt && writes.length) {
+      return json({ok: true, chat: {...chat, request_id: accepted, user_message: fixtureQuestion,
+        assistant_message: 'Accepted recommendation.'}, answer_count: 1, is_latest: true});
+    }
     if (p === '/api/chat-latest') return json({ok: true, chat, answer_count: 2, is_latest: true});
     if (p === '/api/chat-version') return json({ok: true, answer_number: 1,
       chat: {...chat, request_id: older, assistant_message: earlier, revision: {root_id: older}}});
@@ -145,6 +161,7 @@ async function fixture(browser, exercise, origin, serveAsset) {
     if (p === '/api/research-suggestions') {
       const id = u.searchParams.get('request_id');
       reads.push(id);
+      if (exercise.lostReceipt && writes.length) return json({ok: true, status: 'empty', items: []});
       if (id !== head) return json({ok: true, status: 'empty', items: []});
       const pending = refresh;
       if (pending) await pending.gate.promise;
@@ -352,6 +369,143 @@ const cases = [
       assert.deepEqual(body.research_suggestion, binding(suggestion));
     }
     for (const tab of tabs) await noComposerLeak(tab);
+  }},
+  {name: 'accepted-recommendation-loses-post-and-receipt', lostReceipt: true, async run({page, verifyPosted, writes}) {
+    const failed = page.waitForEvent('requestfailed', req => matches(req, 'GET', '/api/request-receipt'));
+    await button(page).click();
+    await failed;
+    await settle();
+    assert.equal(writes[0].submission.parent, head);
+    assert.match(writes[0].submission.operation_id, /^[a-f0-9]{32}$/);
+    await button(page).click();
+    await shownQuestion(page, fixtureQuestion).waitFor();
+    await verifyPosted();
+    assert.equal(await shownQuestion(page, fixtureQuestion).count(), 1);
+  }},
+  ...[false, true].map(advanced => ({
+    name: advanced ? 'history-peer-edit-before-new-head' : 'history-restored-question-edited-by-peer',
+    lostReceipt: true, async run({page, writes}) {
+      const edited = '20261202T010200Z-000000000004';
+      await page.route('**/api/history', route => route.fulfill({json: {
+        ok: true, graph: {revision: 1, nodes: [], edges: []}
+      }}));
+      await page.route('**/api/chat-turn?request_id=' + head, route => route.fulfill({json: chat}));
+      const failed = page.waitForEvent('requestfailed', req => matches(req, 'GET', '/api/request-receipt'));
+      await button(page).click();
+      await failed;
+      await page.locator('#chat-mode-history').click();
+      await shownQuestion(page, fixtureQuestion).waitFor();
+      await page.locator('#chat-mode-evidence').click();
+      const peer = {...chat, request_id: edited, user_message: 'Edited by peer', assistant_message: 'Revised answer.',
+        revision: {parent_id: accepted, root_id: accepted, action: 'edit'}};
+      const latest = advanced ? {...chat, request_id: '20261202T010300Z-000000000005', revision: null,
+        user_message: 'Separate question', assistant_message: 'Separate answer.'} : peer;
+      await page.route('**/api/request-receipt', route => route.fulfill({json: {
+        scope: 'a'.repeat(32), head: latest.request_id,
+        request_id: route.request().headers()['x-docpin-submission'] === writes[0].submission.operation_id ? accepted : ''
+      }}));
+      await page.route('**/api/chat-latest', route => route.fulfill({json: {ok: true, chat: latest, is_latest: true}}));
+      await page.route('**/api/chat-turn?request_id=' + accepted, route => route.fulfill({json: {
+        ...chat, request_id: accepted, user_message: fixtureQuestion, revision: null, replaced_by: edited
+      }}));
+      await page.route('**/api/chat-turn?request_id=' + edited, route => route.fulfill({json: peer}));
+      await composer(page).fill(draftQuestion);
+      await send(page).click();
+      await shownQuestion(page, latest.user_message).waitFor();
+      assert.equal(await shownQuestion(page, peer.user_message).count(), 1);
+      assert.equal(await shownQuestion(page, fixtureQuestion).count(), 0);
+      assert.equal(await composer(page).inputValue(), draftQuestion);
+      assert.equal(writes.length, 1);
+      const next = page.waitForRequest(req => matches(req, 'POST', '/api/request'));
+      await send(page).click();
+      const payload = (await next).postDataJSON();
+      assert.equal(payload.task, draftQuestion);
+      assert.equal(payload.submission.parent, latest.request_id);
+      const expected = [chat, peer, ...(advanced ? [latest] : [])];
+      assert.deepEqual(payload.conversation_context, expected.flatMap(turn => [
+        {role: 'user', text: turn.user_message}, {role: 'assistant', text: turn.assistant_message}
+      ]));
+  }})),
+  {name: 'lost-receipt-and-different-visible-revision', lostReceipt: true, async run({page, writes}) {
+    const original = {...chat, request_id: accepted, revision: null, user_message: fixtureQuestion,
+      assistant_message: 'Accepted original.'};
+    const visible = {...chat, request_id: '20261202T010200Z-000000000004', revision: null,
+      user_message: 'Discard this follow-up', assistant_message: 'Obsolete.'};
+    const edit = {...chat, request_id: '20261202T010300Z-000000000005',
+      revision: {parent_id: visible.request_id, root_id: visible.request_id, action: 'edit'},
+      user_message: 'Edited follow-up', assistant_message: 'Corrected.'};
+    const latest = {...chat, request_id: '20261202T010400Z-000000000006', revision: null,
+      user_message: 'Later independent question', assistant_message: 'Latest answer.'};
+    const failed = page.waitForEvent('requestfailed', req => matches(req, 'GET', '/api/request-receipt'));
+    await button(page).click();
+    await failed;
+    await page.route('**/api/history', route => route.fulfill({json: {ok: true, graph: {revision: 1, nodes: [], edges: []}}}));
+    await page.route('**/api/chat-turn?request_id=' + head, route => route.fulfill({json: chat}));
+    let current = visible;
+    await page.route('**/api/chat-latest', route => route.fulfill({json: {ok: true, chat: current}}));
+    await page.locator('#chat-mode-history').click();
+    await shownQuestion(page, visible.user_message).waitFor();
+    await page.locator('#chat-mode-evidence').click();
+    current = latest;
+    for (const turn of [original, {...visible, replaced_by: edit.request_id}, edit]) {
+      await page.route('**/api/chat-turn?request_id=' + turn.request_id, route => route.fulfill({json: turn}));
+    }
+    await page.route('**/api/request-receipt', route => route.fulfill({json: {
+      scope: 'a'.repeat(32), head: latest.request_id,
+      request_id: route.request().headers()['x-docpin-submission'] === writes[0].submission.operation_id ? accepted : ''
+    }}));
+    await composer(page).fill(draftQuestion);
+    await send(page).click();
+    await shownQuestion(page, latest.user_message).waitFor();
+    assert.equal(await shownQuestion(page, visible.user_message).count(), 0);
+    assert.equal(writes.length, 1);
+    assert.equal(await composer(page).inputValue(), draftQuestion);
+    const next = page.waitForRequest(req => matches(req, 'POST', '/api/request'));
+    await send(page).click();
+    const payload = (await next).postDataJSON();
+    assert.equal(payload.submission.parent, latest.request_id);
+    assert.deepEqual(payload.conversation_context.map(turn => turn.text),
+      [original, edit, latest].flatMap(t => [t.user_message, t.assistant_message]));
+  }},
+  {name: 'rejected-draft-after-head-race', receipts: true, async run({page, writes}) {
+    const peer = {...chat, request_id: '20261202T010200Z-000000000004', revision: null,
+      user_message: 'Peer won the race', assistant_message: 'Independent answer.'};
+    await page.route('**/api/chat-turn?request_id=' + head, route => route.fulfill({json: chat}));
+    await page.route('**/api/chat-latest', route => route.fulfill({json: {ok: true, chat: peer}}));
+    let lookups = 0;
+    await page.route('**/api/request-receipt', route => {
+      if (++lookups === 2) return route.abort();
+      return route.fulfill({json: {scope: 'a'.repeat(32), head: lookups === 1 ? head : peer.request_id, request_id: ''}});
+    });
+    await page.route('**/api/request', route => route.fulfill({status: 409, json: {error: 'Head changed'}}), {times: 1});
+    const missed = page.waitForEvent('requestfailed', req => matches(req, 'GET', '/api/request-receipt'));
+    await composer(page).fill(draftQuestion);
+    await send(page).click();
+    await missed;
+    await send(page).click();
+    await shownQuestion(page, peer.user_message).waitFor();
+    assert.equal(writes.length, 0);
+    assert.equal(await composer(page).inputValue(), draftQuestion);
+    await send(page).click();
+    await shownQuestion(page, draftQuestion).waitFor();
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0].submission.parent, peer.request_id);
+    assert.equal(writes[0].task, draftQuestion);
+  }},
+  {name: 'missing-initial-head-retains-draft', receipts: true, async run({page, writes}) {
+    const missed = page.waitForEvent('requestfailed', req => matches(req, 'GET', '/api/chat-latest'));
+    await page.route('**/api/chat-latest', route => route.abort(), {times: 1});
+    await page.reload();
+    await missed;
+    await composer(page).fill(draftQuestion);
+    await send(page).click();
+    await shownQuestion(page, chat.user_message).waitFor();
+    assert.equal(writes.length, 0);
+    assert.equal(await composer(page).inputValue(), draftQuestion);
+    await send(page).click();
+    await shownQuestion(page, draftQuestion).waitFor();
+    assert.equal(writes.length, 1);
+    assert.deepEqual(writes[0].conversation_context.map(turn => turn.text), [chat.user_message, answer]);
   }},
   {name: 'normal-typed-send', async run({page, verifyPosted}) {
     await composer(page).fill(draftQuestion);

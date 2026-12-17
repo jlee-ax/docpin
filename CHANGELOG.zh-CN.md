@@ -2,6 +2,10 @@
 
 <p align="center"><a href="README.zh-CN.md">DocPin</a> · <a href="CHANGELOG.md" lang="en">English</a> · <a href="CHANGELOG.ko.md" lang="ko">한국어</a> · <strong>简体中文</strong> · <a href="CHANGELOG.ja.md" lang="ja">日本語</a></p>
 
+## 0.1.50 - 候选版本
+
+可在应用中选择手动检查、新版本通知或自动安装。处理问题、有未保存的草稿或正在传输 Research Vault 数据时，应用会等待再安装。
+
 ## 0.1.49 - 候选版本
 
 - 引用卡片保留公式编号和行内公式的显示格式。

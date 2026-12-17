@@ -40,7 +40,7 @@ def cli(root: Path, *args: str) -> dict:
     return data
 
 
-def registered_ref(root: Path) -> str | None:
+def configuration(root: Path) -> dict:
     # The CLI does not expose the configured ref. Inspect only the user entry;
     # never rewrite configuration or infer an unknown/admin-managed source.
     path = root / "config.toml"
@@ -53,6 +53,11 @@ def registered_ref(root: Path) -> str | None:
         raise ManageError("Cannot read Codex marketplace configuration") from None
     if config.get("plugins", {}).get(PLUGIN, {}).get("enabled") is False:
         raise ManageError("The DocPin plugin is disabled")
+    return config
+
+
+def registered_ref(root: Path) -> str | None:
+    config = configuration(root)
     sources = [item for item in cli(root, "marketplace", "list")["marketplaces"] if item["name"] == "docpin"]
     entry = config.get("marketplaces", {}).get("docpin")
     if entry is None and not sources:
@@ -101,13 +106,13 @@ def remote_head(root: Path) -> str:
     return match[1]
 
 
-def preflight(current: dict) -> dict:
+def preflight(current: dict, *, authorize=None) -> dict:
     # No runs, skills or hooks are invoked. The CLI can fail or reject policy
     # here without removing a working tag registration.
     with tempfile.TemporaryDirectory(prefix="dp-ref-") as tmp:
         probe = Path(tmp).resolve()
         _register(probe, STABLE)
-        return inspect(probe, current)[1]
+        return inspect(probe, current, authorize=authorize)[1]
 
 
 def recheck(root: Path, verified: dict) -> Path:
@@ -121,16 +126,18 @@ def recheck(root: Path, verified: dict) -> Path:
     return bundle
 
 
-def inspect(root: Path, current: dict, refresh: bool = False) -> tuple[Path, dict]:
+def inspect(root: Path, current: dict, refresh: bool = False, *, authorize=None) -> tuple[Path, dict]:
     if registered_ref(root) != STABLE:
         raise ManageError("Connect to the stable channel first")
     bundle, version, commit, offered = installed(root)
     head = remote_head(root)
     if refresh and (head != commit or offered != version):
-        expected = preflight(current)
+        expected = preflight(current, authorize=authorize)
         if (head != expected["commit"] or remote_head(root) != head or registered_ref(root) != STABLE
                 or manager.version_tuple(expected["version"]) < manager.version_tuple(version)):
             raise ManageError("Stable changed or would downgrade the installed plugin")
+        if authorize:
+            authorize(expected)
         result = cli(root, "marketplace", "upgrade", "docpin")
         if result["selectedMarketplaces"] != ["docpin"]:
             raise ManageError("Unexpected marketplace selection")
@@ -140,6 +147,8 @@ def inspect(root: Path, current: dict, refresh: bool = False) -> tuple[Path, dic
     release = verify_distribution(bundle, current, commit)
     if release["version"] != version:
         raise ManageError("Installed plugin version changed during verification")
+    if authorize:
+        authorize({**release, "commit": commit})
     return bundle, {**release, "commit": commit}
 
 

@@ -257,6 +257,8 @@ def run_managed_action(args, home: Path, bundle: Path, *, fresh: bool = False, c
         invocation.append("--open")
     if action == "stop" and args.cancel:
         invocation.append("--cancel")
+    if os.environ.get("CODEX_HOME"):
+        env["CODEX_HOME"] = os.environ["CODEX_HOME"]
     if check:
         check()
     result = subprocess.run(invocation, env=env, timeout=1900)
@@ -276,6 +278,9 @@ def run_managed_action(args, home: Path, bundle: Path, *, fresh: bool = False, c
         event("start")
         result = subprocess.run([env["DOCPIN_MANAGED_PYTHON"], "-E", "-s", "-B", str(control),
                                  "--home", str(home), "start"], env=env, timeout=1600)
+    if not result.returncode and action == "start":
+        # A prior channel helper can retain an older controller across upgrades.
+        manager.start_updates(home)
     if native_window:
         running = manager.installation(home)
         if running["installation_id"] != state["installation_id"] or running["ports"] != state["ports"]:

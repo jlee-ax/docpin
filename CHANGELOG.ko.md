@@ -2,6 +2,10 @@
 
 <p align="center"><a href="README.ko.md">DocPin</a> · <a href="CHANGELOG.md" lang="en">English</a> · <strong>한국어</strong> · <a href="CHANGELOG.zh-CN.md" lang="zh-CN">简体中文</a> · <a href="CHANGELOG.ja.md" lang="ja">日本語</a></p>
 
+## 0.1.50 - 릴리스 후보
+
+앱에서 수동 확인, 새 버전 알림, 자동 설치를 선택할 수 있습니다. 자동 설치는 진행 중인 질문, 미저장 초안, Research Vault 전송이 끝날 때까지 기다립니다.
+
 ## 0.1.49 - 릴리스 후보
 
 - 인용 카드에서 수식 번호와 본문 내 수식의 표시 형식을 유지합니다.

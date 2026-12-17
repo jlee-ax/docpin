@@ -25,10 +25,10 @@ Intel Mac, Windows ARM, 원격 Docker, 다중 사용자·공개 서버 호스팅
 
 **이미 설치했다면** 새 태그를 덧붙이지 말고 [안정 채널 전환 안내](MANAGEMENT.ko.md)를 따르세요. 아래 등록 명령은 처음 설치할 때 사용합니다.
 
-아래 명령을 Codex CLI에서 실행해 DocPin [v0.1.49](https://github.com/jlee-ax/docpin/releases/tag/v0.1.49)을 등록하세요.
+아래 명령을 Codex CLI에서 실행해 DocPin [v0.1.50](https://github.com/jlee-ax/docpin/releases/tag/v0.1.50)을 등록하세요.
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.49
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.50
 codex plugin add docpin@docpin
 ```
 
@@ -135,20 +135,20 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<PLUGIN_ROOT>\docpin.ps
 <details>
 <summary>릴리스 ZIP을 직접 내려받았다면</summary>
 
-릴리스의 **Assets**에서 소스 코드 압축 파일이 아닌 [docpin-0.1.49.zip](https://github.com/jlee-ax/docpin/releases/download/v0.1.49/docpin-0.1.49.zip)을 내려받으세요. 사용 중인 운영체제에 맞는 명령을 실행하고 결과를 다음 SHA-256과 대조하세요.
+릴리스의 **Assets**에서 소스 코드 압축 파일이 아닌 [docpin-0.1.50.zip](https://github.com/jlee-ax/docpin/releases/download/v0.1.50/docpin-0.1.50.zip)을 내려받으세요. 사용 중인 운영체제에 맞는 명령을 실행하고 결과를 다음 SHA-256과 대조하세요.
 
-`b7c73d64ca141e1d2b19f819f1e34d1e1890f3f224122948955a462273e81496`
+`cfe05430f6ba1ff14161adce1da2a8c1069f17d303ec1b1e0eec849097edb302`
 
-[체크섬 파일](https://github.com/jlee-ax/docpin/releases/download/v0.1.49/docpin-0.1.49.zip.sha256) · [배포 파일 목록](https://github.com/jlee-ax/docpin/blob/v0.1.49/release-inventory.json) · [DocPin Source-Available License 1.1](https://github.com/jlee-ax/docpin/blob/v0.1.49/LICENSE)
+[체크섬 파일](https://github.com/jlee-ax/docpin/releases/download/v0.1.50/docpin-0.1.50.zip.sha256) · [배포 파일 목록](https://github.com/jlee-ax/docpin/blob/v0.1.50/release-inventory.json) · [DocPin Source-Available License 1.1](https://github.com/jlee-ax/docpin/blob/v0.1.50/LICENSE)
 
 ```sh
 # macOS
-shasum -a 256 docpin-0.1.49.zip
+shasum -a 256 docpin-0.1.50.zip
 ```
 
 ```powershell
 # Windows
-Get-FileHash .\docpin-0.1.49.zip -Algorithm SHA256
+Get-FileHash .\docpin-0.1.50.zip -Algorithm SHA256
 ```
 
 값이 다르면 설치하지 마세요. 체크섬은 파일의 무결성을 확인하는 값으로, 배포자의 신원을 증명하지는 않습니다.

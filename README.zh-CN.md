@@ -54,7 +54,7 @@
 
 ## 安装
 
-DocPin 支持**搭载 Apple 芯片的 Mac 和 x64 架构的 Windows 电脑**。本指南使用 [v0.1.49](https://github.com/jlee-ax/docpin/releases/tag/v0.1.49)。各版本的变化可查阅[更新日志](CHANGELOG.zh-CN.md)。
+DocPin 支持**搭载 Apple 芯片的 Mac 和 x64 架构的 Windows 电脑**。本指南使用 [v0.1.50](https://github.com/jlee-ax/docpin/releases/tag/v0.1.50)。各版本的变化可查阅[更新日志](CHANGELOG.zh-CN.md)。
 
 **<img src="docs/images/badges/step-register.png" width="43" height="22" alt="第 1 步"> 注册插件** → **<img src="docs/images/badges/step-launch.png" width="43" height="22" alt="第 2 步"> 安装并打开 DocPin**
 
@@ -66,7 +66,7 @@ DocPin 支持**搭载 Apple 芯片的 Mac 和 x64 架构的 Windows 电脑**。�
 在 macOS 的“终端”或 Windows 的 PowerShell 中运行以下命令。
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.49
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.50
 codex plugin add docpin@docpin
 ```
 
@@ -95,7 +95,7 @@ Install DocPin and open it.
 
 [安装指南](docs/INSTALL.zh-CN.md) · [故障排查](docs/TROUBLESHOOTING.zh-CN.md) · [安装与恢复验证记录](docs/evaluation/installation.zh-CN.md)
 
-> <sub>**更新** · Codex 会自动更新 DocPin 插件。DocPin 应用会在您批准后更新。</sub><br><sub>此功能自 0.1.48 起正式支持。如果您使用的是旧版本，请[更新至最新版本](docs/MANAGEMENT.zh-CN.md#通过-github-稳定通道更新)。</sub>
+> <sub>**更新** · 在 `stable` 上，Codex 会自动更新插件。从 0.1.50 起，您也可以将应用设为在空闲时自动更新。 [更新设置](docs/MANAGEMENT.zh-CN.md#通过-github-稳定通道更新)</sub>
 
 ## 数据处理
 
@@ -282,7 +282,7 @@ Evidence 和 History 的历史记录包含 **1,031 次请求**，涉及 **477 �
 
 ## 使用条款
 
-[**DocPin Source-Available License 1.1**](docs/license.zh-CN.md) 允许个人使用、研究使用和组织内部使用（包括企业内部业务），也允许为这些用途私下修改 DocPin。未经修改的官方版本可以作为免费 Web 服务向外部用户开放。免费托管修改版或向组织外另行分发副本，须事先获得书面许可。禁止出售原版或修改版，也禁止向外部用户收取托管服务的使用费。完整条款见 [v0.1.49 随附的许可证](https://github.com/jlee-ax/docpin/blob/v0.1.49/LICENSE)。
+[**DocPin Source-Available License 1.1**](docs/license.zh-CN.md) 允许个人使用、研究使用和组织内部使用（包括企业内部业务），也允许为这些用途私下修改 DocPin。未经修改的官方版本可以作为免费 Web 服务向外部用户开放。免费托管修改版或向组织外另行分发副本，须事先获得书面许可。禁止出售原版或修改版，也禁止向外部用户收取托管服务的使用费。完整条款见 [v0.1.50 随附的许可证](https://github.com/jlee-ax/docpin/blob/v0.1.50/LICENSE)。
 
 欢迎在 [GitHub Issues](https://github.com/jlee-ax/docpin/issues) 中反馈问题，或从自己的 fork 提交拉取请求（PR）。贡献者保留对所提交代码和文档的著作权，并在 PR 表单中同意将其纳入 GitHub 官方发行版和插件市场发行版。是否合并到 `main` 由维护者决定。
 

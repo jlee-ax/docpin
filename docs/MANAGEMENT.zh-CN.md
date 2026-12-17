@@ -21,6 +21,8 @@
 2. 请求检查更新（`check-update`）。Codex 启动时也可能先刷新插件。请核对已安装版本、实际运行版本、目标发行版、许可证和 ZIP 哈希。无需后台常驻服务。
 3. 批准显示的版本后才会切换应用（`update`）。批准在15分钟内仅可使用一次。若目标变化、已过期或正在处理任务，请在任务完成后重新检查。应用若在运行则重启，若已停止则下次打开时验证。
 
+连接到 `stable` 后，在 0.1.50 或更高版本的应用中打开主题按钮旁的 **DocPin updates**。默认手动检查。选择通知后，应用会自动检查，安装时间由您决定。选择 **Automatically update** 并保存后，应用将在空闲时安装，无需再次批准。应用关闭后会等到下次启动。
+
 | macOS | Windows PowerShell |
 | --- | --- |
 | `/bin/sh "<PLUGIN_ROOT>/docpin.sh" channel` | `& "<PLUGIN_ROOT>\docpin.ps1" -Action channel` |

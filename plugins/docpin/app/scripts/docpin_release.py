@@ -94,6 +94,20 @@ def check_permissions(plugin: dict, files: dict) -> None:
         raise ManageError("Plugin capabilities changed; this channel cannot grant new access")
 
 
+def release_asset(version: str, commit: str) -> dict:
+    """Check the exact stable commit, not GitHub's independently moving 'latest'."""
+    manager.version_tuple(version)
+    asset = asset_for(metadata("/releases/tags/v" + version), version)
+    tag = metadata("/git/ref/tags/v" + version)
+    obj = tag["object"]
+    if obj["type"] == "tag" and re.fullmatch(r"[a-f0-9]{40}", obj["sha"]):
+        obj = metadata("/git/tags/" + obj["sha"])["object"]
+    if (not re.fullmatch(r"[a-f0-9]{40}", commit) or tag["ref"] != "refs/tags/v" + version
+            or obj["type"] != "commit" or obj["sha"] != commit):
+        raise ManageError("Stable does not point to this release commit")
+    return asset
+
+
 def verify_distribution(bundle: Path, current: dict, commit: str) -> dict:
     release = setup.verified_package(bundle)
     version = release["version"]
@@ -111,16 +125,10 @@ def verify_distribution(bundle: Path, current: dict, commit: str) -> dict:
             or manager.version_tuple(version) < manager.version_tuple(current["version"])
             or version == current["version"] and current != target):
         raise ManageError("An older, incompatible or repackaged version cannot be activated")
-    asset = asset_for(metadata("/releases/tags/v" + version), version)
-    tag = metadata("/git/ref/tags/v" + version)
-    obj = tag["object"]
-    if obj["type"] == "tag" and re.fullmatch(r"[a-f0-9]{40}", obj["sha"]):
-        obj = metadata("/git/tags/" + obj["sha"])["object"]
-    if (not re.fullmatch(r"[a-f0-9]{40}", commit) or tag["ref"] != "refs/tags/v" + version
-            or obj["type"] != "commit" or obj["sha"] != commit):
-        raise ManageError("Stable does not point to this release commit")
+    asset = release_asset(version, commit)
     digest, length = package_digest(bundle, release)
     if "sha256:" + digest != asset["digest"] or length != asset["size"]:
         raise ManageError("Plugin bytes differ from the immutable GitHub release")
     return {**release, "zip_sha256": digest, "license_title": title,
+            "license_sha256": hashlib.sha256((bundle / "LICENSE").read_bytes()).hexdigest(),
             "release_url": f"{REPOSITORY}/releases/tag/v{version}"}

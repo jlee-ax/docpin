@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="DocPin document request workspace">
   <link rel="icon" type="image/png" href="/assets/docpin-brand.png">
+  <link rel="stylesheet" href="/assets/app-updates.css">
   <title>DocPin</title>
   <script nonce="__CSP_NONCE__">
     // Apply before paint; appearance is a browser preference, never research state.
@@ -7598,7 +7599,7 @@
         grid-row: 1;
       }
 
-      #theme-toggle {
+      .app-tools {
         grid-column: -2 / -1;
         grid-row: 1;
       }
@@ -7997,10 +7998,15 @@
             </div>
           </div>
           <span class="source-divider source-divider-theme" aria-hidden="true">|</span>
-          <button type="button" id="theme-toggle" class="icon-button" aria-label="Dark mode" aria-pressed="false" data-tooltip="Switch to dark mode">
-            <svg class="toolbar-icon theme-moon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 13A9 9 0 0 1 11 3.2 9 9 0 1 0 20.8 13Z"/></svg>
-            <svg class="toolbar-icon theme-sun" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>
-          </button>
+          <div class="app-tools">
+            <button type="button" id="theme-toggle" class="icon-button" aria-label="Dark mode" aria-pressed="false" data-tooltip="Switch to dark mode">
+              <svg class="toolbar-icon theme-moon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 13A9 9 0 0 1 11 3.2 9 9 0 1 0 20.8 13Z"/></svg>
+              <svg class="toolbar-icon theme-sun" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>
+            </button>
+            <button id="app-updates-toggle" class="icon-button" type="button" aria-label="DocPin updates" aria-haspopup="dialog" data-tooltip="DocPin updates" hidden>
+              <svg class="toolbar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
         </div>
 
           <section id="paper-agent-cognition" data-testid="paper-agent-cognition" class="paper-agent-cognition" aria-live="polite" hidden>
@@ -8602,6 +8608,7 @@
     const sourceUploadInput = document.querySelector("#source-upload-input");
     const chooseUpload = document.querySelector("#chooseUpload");
     const sourceUrlInput = document.querySelector("#source-url-input");
+    let displayedSourceUrl = "";
     const arxivSearchToggle = document.querySelector("#arxiv-search-toggle");
     const arxivSearchBeam = document.querySelector("#arxiv-search-beam");
     const arxivSearchPanel = document.querySelector("#arxiv-search-panel");
@@ -8664,6 +8671,7 @@
     let textSelectionGapAnchor = null;
     let textSelectionBoundaryFrame = 0;
     let chatTurns = [];
+    const replacedChatRequests = new Set();
     let chatCopyFeedbackState = null;
     let chatRevisionDraft = null;
     let composerEditVersion = 0;
@@ -8791,10 +8799,12 @@
     const HISTORY_LAYOUT_DENSITY = 0.82;
     const HISTORY_LAYOUT_TICKS = 36;
     let chatSourceId = "";
-    let restoredLatestRequestId = "";
     let activeStatusRequestId = "";
     let terminalStatusRequestId = "";
     let isSubmitting = false;
+    let appRestarting = false;
+    let reserveDuringUpdate = null;
+    let syncUpdateDraft = null;
     let isStoppingResponse = false;
     let isOpeningSource = false;
     const arxivSearchState = {
@@ -8864,6 +8874,7 @@
     const MAX_CONTEXT_CARD_RECTS = 12;
     const MAX_CONVERSATION_TURNS = 6;
     const MAX_CONVERSATION_TURN_CHARS = 2000;
+    const MAX_CONVERSATION_TOTAL_CHARS = 8000;
     const CHAT_RAIL_MIN_WIDTH = 320;
     const CHAT_RAIL_MIN_RATIO = 0.295;
     const CHAT_RAIL_MAX_WIDTH = 720;
@@ -11072,7 +11083,7 @@
     }
 
     async function submitChatRevision(action) {
-      if (revisionSubmitting || isSubmitting || isStoppingResponse) return;
+      if (appRestarting || revisionSubmitting || isSubmitting || isStoppingResponse) return;
       const user = chatTurns.findLast(turn => turn.role === "user" && turn.requestId);
       const assistant = chatTurns.findLast(turn => turn.role === "assistant" && turn.requestId === user?.requestId);
       if (!user || !assistant) return;
@@ -11087,6 +11098,7 @@
       renderChatTurns(); syncChatComposerState();
       let viewerRequest = null;
       try {
+        if (reserveDuringUpdate && !await reserveDuringUpdate()) return;
         if (user.chatMode && user.chatMode !== chatMode) await setChatMode(user.chatMode);
         if (chatMode === "quick") {
           await pdfAnnotations?.beforeQuickRequest();
@@ -11096,13 +11108,20 @@
         let result;
         try {
           result = await apiJson("/api/request-revise", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+          if (!validRequestId(result.request_id) || result.request_id !== result.chat?.request_id) {
+            throw new Error("Revision confirmation is incomplete.");
+          }
         } catch (error) {
           const recovered = await apiJson("/api/chat-latest").catch(() => null);
-          if (recovered?.chat?.revision?.operation_id !== operationId) throw error;
+          const revision = recovered?.chat?.revision;
+          if (!validRequestId(recovered?.chat?.request_id) || revision?.operation_id !== operationId || revision.parent_id !== user.requestId
+            || revision.action !== action || recovered.is_latest !== true
+            || (action === "edit" && recovered.chat.user_message !== text)) throw error;
           result = { ...recovered, request_id: recovered.chat.request_id };
         }
         if (result.is_latest === false) throw new Error("This question was replaced in another window. Refresh the conversation.");
         if (!chatTurns.some(turn => turn.id === user.id && turn.requestId === user.requestId)) return;
+        replacedChatRequests.add(user.requestId);
         viewerExecutions.delete(user.requestId);
         const priorAnswerCount = Math.max(0, (result.answer_count || 0) - (result.chat?.status === "complete" ? 1 : 0));
         const previousAnswer = archivedAnswerTurn(result.previous_answer, priorAnswerCount);
@@ -11229,6 +11248,7 @@
           input.value = chatRevisionDraft.text;
           input.disabled = revisionSubmitting;
           input.addEventListener("input", () => {
+            if (chatRevisionDraft.text !== input.value) chatRevisionDraft.operationId = crypto.randomUUID().replaceAll("-", "");
             chatRevisionDraft.text = input.value;
             autosizeChatComposer(input);
             persistChatRevisionDraft();
@@ -11365,8 +11385,8 @@
       citationReads.clear();
       chatSourceId = sourceId;
       chatTurns = [];
+      replacedChatRequests.clear();
       chatRevisionDraft = null;
-      restoredLatestRequestId = "";
       activeStatusRequestId = "";
       terminalStatusRequestId = "";
       renderChatTurns();
@@ -11377,7 +11397,7 @@
       const createdAt = options.createdAt || new Date().toISOString();
       const completedAt = options.completedAt || "";
       const waitingStartedAt = options.waitingStartedAt || createdAt;
-      chatTurns = [...chatTurns, {
+      const turn = {
         id,
         role,
         text,
@@ -11400,7 +11420,11 @@
         revision: options.revision || null,
         deliveryMode: options.deliveryMode || "queue",
         imagePreviews: options.imagePreviews || []
-      }];
+      };
+      const before = options.beforeRequestId
+        ? chatTurns.findIndex(item => item.requestId === options.beforeRequestId) : -1;
+      chatTurns = before < 0 ? [...chatTurns, turn]
+        : [...chatTurns.slice(0, before), turn, ...chatTurns.slice(before)];
       renderChatTurns();
       return id;
     }
@@ -11443,6 +11467,7 @@
     }
 
     function syncChatComposerState() {
+      syncUpdateDraft?.();
       const reader = readerControls();
       textModeButton.disabled = areaModeButton.disabled = !reader.ready || !reader.research;
       document.querySelector("#zoomOut").disabled = document.querySelector("#zoomIn").disabled = !reader.ready;
@@ -11473,13 +11498,13 @@
         : "Ask anything, navigate your PDF, or highlight and take notes";
       chatSend.dataset.action = stopAction ? "stop" : "send";
       chatSend.setAttribute("aria-label", stopAction ? "Stop response" : "Send");
-      chatSend.dataset.tooltip = stopAction ? "Stop response" : "Send";
+      chatSend.dataset.tooltip = stopAction ? "Stop response" : appRestarting ? "Reconnecting to DocPin" : "Send";
       chatSendIcon.toggleAttribute("hidden", stopAction);
       chatStopIcon.toggleAttribute("hidden", !stopAction);
-      chatSend.disabled = stopAction ? isStoppingResponse || revisionSubmitting : !readyToSend || Boolean(chatRevisionDraft) || revisionSubmitting;
+      chatSend.disabled = stopAction ? isStoppingResponse || revisionSubmitting : appRestarting || !readyToSend || Boolean(chatRevisionDraft) || revisionSubmitting;
       for (const button of chatMessages.querySelectorAll("button[data-chat-revision]")) {
         const turn = chatTurns.find(turn => turn.id === button.dataset.turnId);
-        button.disabled = revisionSubmitting || isSubmitting || isStoppingResponse || Boolean(chatRevisionDraft)
+        button.disabled = appRestarting || revisionSubmitting || isSubmitting || isStoppingResponse || Boolean(chatRevisionDraft)
           || (button.dataset.chatRevision === "regenerate" && Boolean(activeStatusRequestId
             || turn?.versionView || turn?.versionLoading));
       }
@@ -11492,7 +11517,7 @@
     }
 
     function hasTypedTask() {
-      return Boolean(chatInput.value.trim() || taskInput.value.trim());
+      return Boolean(chatInput.value.trim() || (!inlineCommand.hidden && taskInput.value.trim()));
     }
 
     function autosizeChatComposer(input = chatInput) {
@@ -11502,25 +11527,27 @@
       input.style.overflowY = input.scrollHeight > input.clientHeight + 1 ? "auto" : "hidden";
     }
 
-    function taskText() {
-      return chatInput.value.trim() || taskInput.value.trim() || "Explain the selected part in the document context.";
+    function taskText(inline) {
+      return (inline ? taskInput : chatInput).value.trim() || "Explain the selected part in the document context.";
     }
 
     function conversationContextForRequest() {
-      return chatTurns
-        .filter((turn) => (
-          (turn.role === "user" || turn.role === "assistant")
-          && turn.kind !== "pending"
-          && turn.kind !== "error"
-          && turn.kind !== "stopped"
-          && typeof turn.text === "string"
-          && turn.text.trim()
-        ))
-        .slice(-MAX_CONVERSATION_TURNS)
-        .map((turn) => ({
-          role: turn.role,
-          text: sliceUnicodeText(turn.text.trim(), 0, MAX_CONVERSATION_TURN_CHARS)
-        }));
+      // Peer edits can restore another full pair. Respect the server's total
+      // budget as well as its per-turn limits, keeping the newest text first.
+      const context = [];
+      let remaining = MAX_CONVERSATION_TOTAL_CHARS;
+      for (let i = chatTurns.length - 1; i >= 0 && remaining && context.length < MAX_CONVERSATION_TURNS; i--) {
+        const turn = chatTurns[i];
+        if (!["user", "assistant"].includes(turn.role) || ["pending", "error", "stopped"].includes(turn.kind)
+          || typeof turn.text !== "string") continue;
+        const limit = Math.min(remaining, MAX_CONVERSATION_TURN_CHARS);
+        // Python counts Unicode code points, not JavaScript UTF-16 offsets.
+        const chars = Array.from(turn.text.trim().slice(0, 2 * limit)).slice(0, limit);
+        if (!chars.length) continue;
+        remaining -= chars.length;
+        context.unshift({ role: turn.role, text: chars.join("") });
+      }
+      return context;
     }
 
     function historySourceTitle(source) {
@@ -16338,7 +16365,7 @@
       const response = await apiFetch(path, options);
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(data.error || `HTTP ${response.status}`);
+        throw Object.assign(new Error(data.error || `HTTP ${response.status}`), { status: response.status });
       }
       return data;
     }
@@ -16967,7 +16994,7 @@
       resetSelection();
       resetChatForSource(source.source_id);
       setSourceMeta();
-      sourceUrlInput.value = source.source_url || "";
+      displaySourceUrl(source.source_url || "");
       syncArxivPreviewControls();
       renderPaperAgentCognition();
       updateSourcebarRule();
@@ -17051,7 +17078,7 @@
         resetPdfZoom();
         resetChatForSource(currentSource?.source_id || "");
         setSourceMeta();
-        sourceUrlInput.value = currentSource?.source_url || result.pdf_url;
+        displaySourceUrl(currentSource?.source_url || result.pdf_url);
         setChatMode("evidence");
         await loadPdf();
         setStatus(promoted.receipt.deduplicated ? "Existing paper opened." : "Paper added to research.", "success");
@@ -17178,6 +17205,14 @@
       sourcebar.style.setProperty("--sourcebar-rule-opacity", width > 8 ? "1" : "0");
     }
 
+    function displaySourceUrl(value, submitted = "") {
+      // Keep a URL typed while another PDF was opening.
+      const current = sourceUrlInput.value;
+      if (current && current !== displayedSourceUrl && current.trim() !== submitted) return;
+      sourceUrlInput.value = value;
+      displayedSourceUrl = sourceUrlInput.value;
+    }
+
     function setSourceMeta() {
       if (arxivPreviewState.active && arxivPreviewState.result) {
         sourceMeta.replaceChildren();
@@ -17188,6 +17223,7 @@
         );
         return;
       }
+      if (displayedSourceUrl && displayedSourceUrl !== currentSource?.source_url) displaySourceUrl("");
       if (currentSource?.source_type !== "pdf") {
         sourceMeta.textContent = "No document";
         return;
@@ -19593,7 +19629,7 @@
         resetPdfZoom();
         resetChatForSource(currentSource?.source_id || "");
         setSourceMeta();
-        sourceUrlInput.value = currentSource.source_url || rawUrl;
+        displaySourceUrl(currentSource.source_url || rawUrl, rawUrl);
         if (chatMode === "history") setChatMode("evidence");
         await loadPdf();
       } catch (error) {
@@ -20030,30 +20066,139 @@
       }
     }
 
-    async function restoreLatestChatTurn() {
+    function retireReplacedChatTurn(requestId) {
+      // History may have restored both turns before the original POST was
+      // reconciled. Ignore late reads for this ID, not same-text questions.
+      if (!validRequestId(requestId)) return;
+      replacedChatRequests.add(requestId);
+      if (!chatTurns.some(turn => turn.requestId === requestId)) return;
+      for (const turn of chatTurns) {
+        if (turn.requestId === requestId) clearTimeout(turn.suggestionsWakeTimer);
+      }
+      viewerExecutions.delete(requestId);
+      chatTurns = chatTurns.filter(turn => turn.requestId !== requestId);
+      if (activeStatusRequestId === requestId) activeStatusRequestId = "";
+      if (terminalStatusRequestId === requestId) terminalStatusRequestId = "";
+      renderChatTurns();
+      syncChatComposerState();
+    }
+
+    async function archivedChatTurn(requestId) {
+      const turn = await apiJson('/api/chat-turn?request_id=' + encodeURIComponent(requestId));
+      return turn?.request_id === requestId && ["complete", "failed", "superseded"].includes(turn.status)
+        ? turn : null;
+    }
+
+    function lastChatRequestId() {
+      return chatTurns.findLast(turn => turn.role === "user" && turn.requestId)?.requestId || "";
+    }
+
+    function restorableChatState(state) {
+      return validRequestId(state?.request_id) && (state.chat_mode === "history"
+        ? chatMode === "history" : Boolean(state.source_id && state.source_id === currentSource?.source_id));
+    }
+
+    // Only the head can be revised. Follow reciprocal links, not question
+    // text or timestamps, even when other independent turns followed the edit.
+    async function currentChatRevision(requestId, read) {
+      let turn = await read(requestId);
+      if (!restorableChatState(turn)) return;
+      const root = turn.revision?.root_id || requestId;
+      const retired = new Set();
+      while (turn.replaced_by) {
+        const next = turn.replaced_by;
+        retired.add(turn.request_id);
+        if (!validRequestId(next) || retired.has(next)) return;
+        const child = await read(next);
+        if (child?.revision?.parent_id !== turn.request_id || child.revision.root_id !== root
+          || child.source_id !== turn.source_id || child.chat_mode !== turn.chat_mode) return;
+        turn = child;
+      }
+      return { turn, retired };
+    }
+
+    async function restoreLatestChatTurn(expectedId = "", expectedHead = "", parent = "") {
+      const visible = lastChatRequestId();
+      const mode = chatModeTransition, source = chatSourceId;
+      const revisions = [];
       let latest;
       try {
         latest = await apiJson("/api/chat-latest");
+        const state = latest.chat;
+        if (latest.ok !== true || !validRequestId(state?.request_id) || state.replaced_by
+          || (expectedHead && expectedHead !== state.request_id)) return;
+        if (!restorableChatState(state)) {
+          // A fresh PDF may legitimately have an empty rail and a different
+          // document's global head. Never import its text into this document.
+          if (!visible && !expectedId && (state.source_id || state.chat_mode === "history")) {
+            return { unrelated: true };
+          }
+          return;
+        }
+        // History can show a newer question while an older POST is unresolved.
+        // Resolve both chains against a single snapshot before retiring either.
+        const cache = new Map([[state.request_id, state]]);
+        const read = id => {
+          if (!cache.has(id)) cache.set(id, archivedChatTurn(id));
+          return cache.get(id);
+        };
+        for (const anchor of new Set([visible, expectedId])) {
+          if (!anchor || anchor === state.request_id || anchor === parent) continue;
+          const prior = await currentChatRevision(anchor, read);
+          if (!prior) return;
+          revisions.push(prior);
+        }
       } catch (_error) {
         return;
       }
       const state = latest.chat;
-      if (latest.ok !== true || !state || !state.request_id) return;
-      const historyLatest = state.chat_mode === "history" && chatMode === "history";
-      if (!historyLatest && (!currentSource || !state.source_id || state.source_id !== currentSource.source_id)) return;
-      if (restoredLatestRequestId === state.request_id || chatTurns.some((turn) => turn.requestId === state.request_id)) return;
-      restoredLatestRequestId = state.request_id;
+      const current = lastChatRequestId();
+      if (source !== chatSourceId || mode !== chatModeTransition || !restorableChatState(state)
+        || (current !== visible && current !== state.request_id)
+        || chatRevisionDraft || revisionSubmitting || replacedChatRequests.has(state.request_id)) return;
+      if (revisions.some(prior => replacedChatRequests.has(prior.turn.request_id))) return;
+      let before = state.request_id;
+      for (const prior of revisions) {
+        for (const id of prior.retired) retireReplacedChatTurn(id);
+        if (prior.turn !== state) {
+          mountRestoredChatTurn({ chat: prior.turn }, before);
+          before = prior.turn.request_id;
+        }
+      }
+      mountRestoredChatTurn(latest);
+      return { restored: true };
+    }
+
+    function mountRestoredChatTurn(latest, beforeRequestId = "") {
+      const state = latest.chat;
+      // A late POST may still be in flight even when its bubble is absent.
+      if (state.revision) {
+        retireReplacedChatTurn(state.revision.parent_id);
+        retireReplacedChatTurn(state.revision.root_id);
+      }
+      const view = chatViewForState(state);
+      const existing = chatTurns.find(turn => turn.requestId === state.request_id && turn.role === "assistant");
+      if (existing) {
+        // A later head can arrive before the old poller observed completion.
+        if (beforeRequestId && existing.kind === "pending" && view.terminal) {
+          viewerExecutions.delete(state.request_id);
+          if (activeStatusRequestId === state.request_id) activeStatusRequestId = "";
+          updateChatTurn(existing.id, { ...view, completedAt: state.completed_at || state.updated_at,
+            waitingCompanionVisible: false });
+        }
+        return;
+      }
       const userTurnId = appendChatTurn("user", state.user_message || "Document request", "", {
-        requestId: state.request_id,
+        requestId: state.request_id, beforeRequestId,
         deliveryMode: state.delivery_mode,
         chatMode: state.chat_mode,
         contextCards: state.context_cards || [],
         createdAt: state.created_at || latest.created_at
       });
-      const view = chatViewForState(state);
-      const priorAnswerCount = Math.max(0, (latest.answer_count || 0) - (view.terminal && !view.kind ? 1 : 0));
+      const priorAnswerCount = beforeRequestId ? state.revision?.previous_answer_count || 0
+        : Math.max(0, (latest.answer_count || 0) - (view.terminal && !view.kind ? 1 : 0));
       const assistantTurnId = appendChatTurn("assistant", view.text, view.kind, {
-        requestId: state.request_id,
+        requestId: state.request_id, beforeRequestId,
         deliveryMode: state.delivery_mode,
         revision: state.revision,
         previousAnswer: archivedAnswerTurn(latest.previous_answer, priorAnswerCount),
@@ -20068,6 +20213,7 @@
           : "",
         waitingStartedAt: state.created_at || latest.created_at
       });
+      if (beforeRequestId) return;
       try {
         const draft = JSON.parse(sessionStorage.getItem("docpin-chat-revision") || "null");
         if (draft?.requestId === state.request_id && typeof draft.text === "string" && /^[a-f0-9]{32}$/.test(draft.operationId)) {
@@ -20094,11 +20240,131 @@
         terminalStatusRequestId = state.request_id;
         setStatus(view.status, view.statusKind);
       }
-      return null;
     }
 
-    async function submitInlineRequest(suggestion = null) {
-      if (isSubmitting || chatRevisionDraft || revisionSubmitting) return;
+    // An interrupted POST may already be durable. Only a user action may
+    // submit; connection recovery is a read of the existing receipt.
+    let uncertainSubmission = null;
+    function validRequestId(value) {
+      return typeof value === "string" && /^\d{8}T\d{6}Z-[a-f0-9]{12}$/.test(value);
+    }
+    async function readSubmission(id) {
+      const receipt = await apiJson("/api/request-receipt", { headers: { "X-DocPin-Submission": id }, cache: "no-store" });
+      if (!/^[0-9a-f]{32}$/.test(receipt.scope) || ![receipt.head, receipt.request_id].every(v => v === "" || validRequestId(v))) {
+        throw new Error("Request confirmation is incomplete.");
+      }
+      return receipt;
+    }
+
+    function sameSubmissionDraft(draft, accepted = false) {
+      return sameComposerDraft(draft) && (accepted || draft.mode === chatModeTransition) && draft.source === chatSourceId
+        && draft.selection === (hasActiveSelection() ? activeSelection : null)
+        && draft.image === shouldIncludeSelectionImages();
+    }
+
+    function consumeDraft(draft) {
+      if (!sameSubmissionDraft(draft, true)) return;
+      if (!draft.inline || draft.suggestion) chatInput.value = "";
+      if (draft.inline || draft.suggestion) taskInput.value = "";
+      if (chatMode !== "history" && !taskInput.value) resetSelection();
+      autosizeChatComposer();
+      syncChatComposerState();
+    }
+
+    async function resumeSubmission() {
+      const pending = uncertainSubmission;
+      if (!pending) return false;
+      const receipt = await readSubmission(pending.ticket.operation_id);
+      if (pending !== uncertainSubmission) return true;
+      if (receipt.scope !== pending.ticket.scope
+        || (!receipt.request_id && !pending.conflict && receipt.head !== pending.ticket.parent)) {
+        // An expired lookup or a different research capsule cannot prove non-acceptance.
+        if (sameComposerDraft(pending.draft)) throw new Error("Check the original conversation before resending.");
+        uncertainSubmission = null;
+        return true;
+      }
+      if (!receipt.request_id) {
+        uncertainSubmission = null;
+        return false;
+      }
+      // Always restore the archived selection and images, never the next
+      // attempt's PDF context. Resolve even an expired recommendation first.
+      if (pending.draft.source !== chatSourceId) {
+        if (sameComposerDraft(pending.draft)) throw new Error("Check the conversation in the original document.");
+        uncertainSubmission = null;
+        return true;
+      }
+      const restored = await restoreLatestChatTurn(receipt.request_id, receipt.head, pending.ticket.parent);
+      // A cached bubble does not establish that its archived ID is still current.
+      if (!restored) {
+        throw new Error("Check the conversation in the original document.");
+      }
+      uncertainSubmission = null;
+      consumeDraft(pending.draft);
+      return true;
+    }
+
+    async function sendChatPayload(payload, draft) {
+      // A restore can retire an edited turn while the receipt lookup is in flight.
+      const post = body => apiJson("/api/request", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...body, conversation_context: conversationContextForRequest() })
+      });
+      if (!sameSubmissionDraft(draft)) throw new Error("The draft changed before submission.");
+      if (!appConfig?.submission_receipts) return post(payload);
+      const id = crypto.randomUUID().replaceAll("-", "");
+      const current = await readSubmission(id);
+      const visible = lastChatRequestId();
+      if (visible !== current.head) {
+        // Show peer edits before another send; never post the pending draft
+        // against a conversation the user has not seen yet.
+        const result = current.head && await restoreLatestChatTurn("", current.head);
+        if (result?.restored) return { refreshed: true };
+        if (!result?.unrelated) throw new Error("The conversation changed. Check the latest answer before submitting again.");
+      }
+      const ticket = { operation_id: id, parent: current.head, scope: current.scope };
+      if (!sameSubmissionDraft(draft) || appRestarting || chatMode !== payload.chat_mode
+        || (payload.chat_mode !== "history" && currentSource?.source_id !== payload.source_id)) {
+        throw new Error("The draft or active document changed before submission.");
+      }
+      const pending = { ticket, draft };
+      uncertainSubmission = pending;
+      try {
+        const result = await post({ ...payload, submission: ticket });
+        if (!validRequestId(result?.request_id)) throw new Error("Request confirmation is unavailable.");
+        uncertainSubmission = null;
+        return result;
+      } catch (error) {
+        // A 409 on this fresh operation is a refusal, not a lost response.
+        // Still honor a positive receipt and never retry across research scopes.
+        pending.conflict = error.status === 409;
+        const saved = await readSubmission(id).catch(() => null);
+        if (!saved || saved.scope !== ticket.scope
+          || (!saved.request_id && !pending.conflict && saved.head !== ticket.parent)) throw error;
+        if (saved.request_id && saved.head !== saved.request_id
+          && !await restoreLatestChatTurn(saved.request_id, saved.head, ticket.parent)) throw error;
+        uncertainSubmission = null;
+        if (!saved.request_id) throw error;
+        return { request_id: saved.request_id };
+      }
+    }
+
+    async function submitInlineRequest(suggestion = null, inline = false) {
+      if (appRestarting || isSubmitting || chatRevisionDraft || revisionSubmitting) return;
+      if (inline && (inlineCommand.hidden || !hasActiveSelection())) return;
+      if (chatMode !== "history") syncWindowSelection();
+      const draft = { input: chatInput.value, task: taskInput.value, version: composerEditVersion, inline,
+        suggestion: Boolean(suggestion), mode: chatModeTransition, source: chatSourceId,
+        selection: hasActiveSelection() ? activeSelection : null, image: shouldIncludeSelectionImages() };
+      if (uncertainSubmission) {
+        isSubmitting = true;
+        try {
+          if (await resumeSubmission()) return;
+        } finally {
+          isSubmitting = false;
+          syncChatComposerState();
+        }
+      }
       if (activeStatusRequestId && activeStatusRequestId !== "submitting") {
         setStatus("Finish or stop the current response before sending another.", "warning");
         return;
@@ -20109,6 +20375,10 @@
           return;
         }
         await promoteActiveArxivPreview("paper");
+        if (!sameComposerDraft(draft)) return;
+        // Promotion binds the same draft to the newly admitted PDF.
+        Object.assign(draft, { source: chatSourceId, mode: chatModeTransition,
+          selection: hasActiveSelection() ? activeSelection : null, image: shouldIncludeSelectionImages() });
       }
       if (chatMode !== "history" && isOpeningSource) {
         setStatus("Document is still loading.", "warning");
@@ -20122,7 +20392,6 @@
         setStatus("Complete an Evidence answer first.", "warning");
         return;
       }
-      if (chatMode !== "history") syncWindowSelection();
       if (!suggestion && (chatMode === "history" || !hasActiveSelection()) && !hasTypedTask()) {
         setStatus("Ask a question or select text/area first.", "warning");
         return;
@@ -20135,6 +20404,12 @@
       syncChatComposerState();
       let assistantTurnId = "";
       try {
+        // A tab which already acknowledged an idle handoff must reacquire
+        // the server before clearing a draft or displaying a submitted turn.
+        if (reserveDuringUpdate && !await reserveDuringUpdate()) {
+          if (!suggestion) activeStatusRequestId = "";
+          return;
+        }
         const historyRequest = chatMode === "history";
         if (!historyRequest && chatMode === "quick" && pdfPageWindow) {
           const sourceId = currentSource?.source_id;
@@ -20143,7 +20418,7 @@
         }
         if (chatMode === "quick") await pdfAnnotations?.beforeQuickRequest();
         const viewerRequest = !historyRequest && chatMode === "quick"
-          ? compileViewerRequest(taskText())
+          ? compileViewerRequest(taskText(inline))
           : null;
         if (viewerRequest?.warning) {
           setStatus(viewerRequest.warning, "warning");
@@ -20165,7 +20440,7 @@
         const payload = historyRequest ? {
           version: 1,
           created_at: new Date().toISOString(),
-          task: taskText(),
+          task: taskText(inline),
           selected_text: "",
           selection_kind: "text",
           selected_pages: [],
@@ -20179,14 +20454,13 @@
           source_url: null,
           source_url_redacted: false,
           chat_mode: "history",
-          conversation_context: conversationContextForRequest(),
           include_image: false,
           selected_images: [],
           image_unavailable_reason: null
         } : {
           version: 1,
           created_at: new Date().toISOString(),
-          task: suggestion ? suggestion.question : taskText(),
+          task: suggestion ? suggestion.question : taskText(inline),
           selected_text: selectedText,
           selection_kind: activeSelection.kind || "text",
           selected_pages: currentSource.source_type === "pdf" ? requestPages() : [],
@@ -20200,27 +20474,40 @@
           source_url: currentSource.source_url || null,
           source_url_redacted: Boolean(currentSource.source_url_redacted),
           chat_mode: chatMode,
-          conversation_context: conversationContextForRequest(),
           viewer_context: viewerRequest?.context || null,
           include_image: imageCapture.images.length > 0,
           selected_images: imageCapture.images,
           image_unavailable_reason: imageCapture.reason
         };
-        const send = () => apiJson("/api/request", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
-        let accepted;
         if (suggestion) {
           const {request_id, answer_sha256, context_sha256, policy_version} = suggestion.proposal;
           payload.research_suggestion = {request_id, answer_sha256, context_sha256, policy_version};
+        }
+        const accepted = await sendChatPayload(payload, draft);
+        if (accepted?.refreshed) {
+          if (activeStatusRequestId === "submitting") activeStatusRequestId = "";
+          setStatus("The conversation changed. Check the latest answer before submitting again.", "warning");
+          return;
+        }
+        if (!accepted?.request_id) throw new Error("Request confirmation is unavailable. Refresh the conversation.");
+        if (draft.source !== chatSourceId
+          || (!historyRequest && currentSource?.source_id !== payload.source_id)) {
+          if (activeStatusRequestId === "submitting") activeStatusRequestId = "";
+          if (sameComposerDraft(draft) && !suggestion) (inline ? taskInput : chatInput).value = "";
+          return;
+        }
+        // History can restore this request before the original POST returns.
+        // Keep its existing poller, including any answer already displayed.
+        if (replacedChatRequests.has(accepted.request_id) || chatTurns.some(t => t.requestId === accepted.request_id)) {
+          if (activeStatusRequestId === "submitting") activeStatusRequestId = "";
+          if (suggestion) suggestion.turn.suggestionDraft = null;
+          consumeDraft(draft);
+          return;
+        }
+        if (suggestion) {
           // A stale suggestion must not appear as a sent turn or consume its confirmed draft.
-          accepted = await send();
-          if (!accepted?.request_id) throw new Error("Request confirmation is unavailable. Refresh the conversation.");
           if (currentSource?.source_id !== payload.source_id || !chatTurns.some(t => t.id === suggestion.turn.id)
             || (activeStatusRequestId && activeStatusRequestId !== accepted.request_id)) return;
-          if (chatTurns.some(t => t.requestId === accepted.request_id)) return;
           suggestion.turn.suggestionDraft = null;
           terminalStatusRequestId = "";
         }
@@ -20246,14 +20533,9 @@
           chatMode: payload.chat_mode,
           activityEvents: [{ kind: pendingKind, title: pendingTitle, status: "active", text: pendingDetail }]
         });
-        if (!suggestion || sameComposerDraft(suggestion.draft)) {
-          chatInput.value = "";
-          taskInput.value = "";
-        }
-        autosizeChatComposer();
-        syncChatComposerState();
+        consumeDraft(draft);
         setStatus(pendingText, "active");
-        const result = suggestion ? accepted : await send();
+        const result = accepted;
         if (!chatTurns.some(turn => turn.id === assistantTurnId)) return;
         activeStatusRequestId = result.request_id;
         if (viewerRequest) {
@@ -20264,7 +20546,6 @@
         }
         updateChatTurn(userTurnId, { requestId: result.request_id });
         updateChatTurn(assistantTurnId, { requestId: result.request_id });
-        if (!historyRequest && currentSource?.source_id === payload.source_id) resetSelection();
         isSubmitting = false;
         syncChatComposerState();
         pollChatTurn(result.request_id, assistantTurnId).catch((error) => {
@@ -20491,6 +20772,10 @@
           arxivSearchToggle.focus({ preventScroll: true });
           return;
         }
+        if (!inlineCommand.hidden) {
+          taskInput.value = "";
+          composerEditVersion++;
+        }
         resetSelection();
         clearCitationFocus();
         clearViewerHighlights();
@@ -20647,8 +20932,8 @@
         stopActiveResponse().catch((error) => setStatus(error.message, "error"));
         return;
       }
-      if (chatInput.value.trim()) taskInput.value = chatInput.value.trim();
-      submitInlineRequest().catch((error) => setStatus(error.message, "error"));
+      const inline = !chatInput.value.trim() && !inlineCommand.hidden && Boolean(taskInput.value.trim());
+      submitInlineRequest(null, inline).catch((error) => setStatus(error.message, "error"));
     });
     chatModeQuick.addEventListener("click", () => setChatMode("quick"));
     chatModeEvidence.addEventListener("click", () => setChatMode("evidence"));
@@ -21021,7 +21306,6 @@
         setStatus("Ask a question or select text/area first.", "warning");
         return;
       }
-      if (chatInput.value.trim()) taskInput.value = chatInput.value.trim();
       submitInlineRequest().catch((error) => setStatus(error.message, "error"));
     });
     chatInput.addEventListener("input", () => {
@@ -21032,9 +21316,29 @@
     taskInput.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" || event.isComposing) return;
       event.preventDefault();
-      submitInlineRequest().catch((error) => setStatus(error.message, "error"));
+      submitInlineRequest(null, true).catch((error) => setStatus(error.message, "error"));
     });
     const agentSettings = mountAgentSettings({ api: apiJson, mode: () => chatMode, button: document.querySelector("#agent-settings-toggle") });
+    if (["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)) {
+      import("/assets/app-updates.js").then(({ mountUpdates }) => mountUpdates({
+        button: document.querySelector("#app-updates-toggle"),
+        handoff: (restarting, reserve, syncDraft) => {
+          reserveDuringUpdate = reserve;
+          syncUpdateDraft = syncDraft;
+          if (appRestarting === restarting) return;
+          appRestarting = restarting;
+          syncChatComposerState();
+        },
+        hasDraft: () => Boolean(chatInput.value || (!inlineCommand.hidden && taskInput.value) || chatRevisionDraft
+          || (sourceUrlInput.value && sourceUrlInput.value !== displayedSourceUrl)
+          || historyBatchDrafts.length || activeSelection.rects?.length || activeSelection.text
+          || !document.querySelector("#pdf-note-editor").hidden),
+        busy: () => Boolean(isSubmitting || revisionSubmitting || activeStatusRequestId || isOpeningSource || researchVaultBusy
+          || arxivSearchState.loading || arxivSearchState.importingId || arxivSearchState.previewingId
+          || historyBatchSubmitting || cancelAreaSelection || textSelectionPointerDown || arxivPreviewState.active
+          || document.querySelector('dialog[open]:not(#app-updates-dialog)')),
+      })).catch(() => { /* An unavailable update service must never block the reader. */ });
+    }
     setChatMode(chatMode);
     window.setInterval(refreshWaitingCompanions, CHAT_COMPANION_REFRESH_MS);
     initialize().catch((error) => {
