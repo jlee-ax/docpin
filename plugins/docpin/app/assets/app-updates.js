@@ -447,26 +447,28 @@ async function holdDraft(instance, client, signal, connected) {
       return;
     } catch { /* Restricted browser contexts can still use a dedicated watch. */ }
   }
-  if (!signal.aborted) {
-    try {
-      await request({ action: "watch-draft", instance, client }, { signal, connected: () => connected(null) });
-    } catch (error) {
-      if (signal.aborted || error.message !== "409") throw error;
-      // More dedicated HTTP streams would starve document requests. A
-      // passive socket survives timer suspension and closes with the tab.
-      await new Promise(resolve => {
-        const socket = new WebSocket("ws://" + location.host + "/api/app-updates",
-          "docpin-draft." + instance + "." + client);
-        const close = () => socket.close();
-        signal.addEventListener("abort", close, { once: true });
-        socket.onopen = () => connected(null);
-        socket.onclose = () => {
-          signal.removeEventListener("abort", close);
-          resolve();
-        };
-      });
-    }
+  // A suspended tab cannot process an HTTP capacity rejection and then
+  // establish a second lease. Start its passive socket in the edit event.
+  if (!signal.aborted && typeof WebSocket === "function") {
+    const opened = await new Promise(resolve => {
+      const socket = new WebSocket("ws://" + location.host + "/api/app-updates",
+        "docpin-draft." + instance + "." + client);
+      let ready = false;
+      const close = () => socket.close();
+      signal.addEventListener("abort", close, { once: true });
+      socket.onopen = () => {
+        ready = true;
+        if (!signal.aborted) connected(null);
+      };
+      socket.onclose = () => {
+        signal.removeEventListener("abort", close);
+        resolve(ready);
+      };
+    }).catch(() => false);
+    if (opened) return;
   }
+  // Browsers that prohibit WebSockets still have the bounded HTTP fallback.
+  if (!signal.aborted) await request({ action: "watch-draft", instance, client }, { signal, connected: () => connected(null) });
 }
 
 export async function mountUpdates({ button, busy, hasDraft, handoff }) {
@@ -512,6 +514,7 @@ export async function mountUpdates({ button, busy, hasDraft, handoff }) {
   let reconnecting = false;
   let readerOnline = false;
   let showingRestart = false;
+  let reopenRequired = false;
   let sleeping = false;
   let lastInput = 0;
   let pingTimer, toastTimer, toastKey;
@@ -628,7 +631,7 @@ export async function mountUpdates({ button, busy, hasDraft, handoff }) {
   }
   function schedule(delay) {
     clearTimeout(pingTimer);
-    if (!sleeping) pingTimer = setTimeout(ping, delay);
+    if (!sleeping && !reopenRequired) pingTimer = setTimeout(ping, delay);
   }
 
   function stopWatch() {
@@ -639,7 +642,7 @@ export async function mountUpdates({ button, busy, hasDraft, handoff }) {
   }
 
   function syncDraft() {
-    if (sleeping) return;
+    if (sleeping || reopenRequired) return;
     if (!changed && !hasDraft()) {
       if (watch || retryWatchAt) {
         stopWatch();
@@ -678,26 +681,45 @@ export async function mountUpdates({ button, busy, hasDraft, handoff }) {
 
   // The optional settings endpoint can fail while the original reader is
   // healthy. A different process, even on the same port, is not that reader.
-  async function sameReader(instance) {
+  async function readerHealth() {
     try {
       const response = await fetch("/healthz", { cache: "no-store", signal: AbortSignal.timeout(2500) });
       const health = response.ok && await response.json();
-      return health?.ok === true && health.runtime?.instance_id === instance;
+      return health?.ok === true ? health.runtime : null;
     } catch {
-      return false;
+      return null;
     }
+  }
+
+  // Keep drafts accessible, but never submit them to an unrelated server
+  // or to a previous release without this tab's receipt protocol.
+  function requireReopen() {
+    reopenRequired = true;
+    clearTimeout(pingTimer);
+    stopWatch();
+    handoff(true, null, null, true);
+    button.hidden = true;
+    dialog.close();
+    stateBox.removeAttribute("data-reconnecting");
+    stateBox.hidden = true;
+    message.textContent = "";
+    toast.removeAttribute("data-reconnecting");
+    toast.setAttribute("data-reconnect-failed", "");
+    toast.querySelector("[data-open]").disabled = true;
+    toastStatus.textContent = "Couldn’t reconnect to DocPin. Please reopen the document.";
+    toast.hidden = false;
   }
 
   async function reserveWork() {
     const instance = data.instance;
     try {
       const next = await request(presence(true));
-      return next.instance === instance && next.phase !== "switching";
+      return !reopenRequired && next.enabled && next.instance === instance && next.phase !== "switching";
     } catch (error) {
       // A rejected reservation is authoritative. On a service outage the
       // request itself still passes the server's restart and ownership gate.
-      const available = error.message !== "409" && await sameReader(instance);
-      if (data.instance !== instance || data.phase === "switching") return false;
+      const available = error.message !== "409" && (await readerHealth())?.instance_id === instance;
+      if (reopenRequired || data.instance !== instance || data.phase === "switching") return false;
       readerOnline = available;
       reconnecting = true;
       render();
@@ -707,31 +729,15 @@ export async function mountUpdates({ button, busy, hasDraft, handoff }) {
   }
 
   async function ping() {
-    if (sleeping || submitting) return;
+    if (sleeping || submitting || reopenRequired) return;
     const id = ++serial;
     try {
       const body = reconnecting ? undefined : presence();
       const next = await request(body);
       if (id !== serial || sleeping) return;
       lastBusy = body?.busy;
-      if (!next.enabled) {
-        stopWatch();
-        handoff(false, null, null);
-        button.hidden = true;
-        dialog.close();
-        // Only an explicit end to the retry path replaces the live notice.
-        if (showingRestart && !body && next.enabled === false) {
-          stateBox.removeAttribute("data-reconnecting");
-          stateBox.hidden = true;
-          message.textContent = "";
-          toast.removeAttribute("data-reconnecting");
-          toast.setAttribute("data-reconnect-failed", "");
-          toast.querySelector("[data-open]").disabled = true;
-          toastStatus.textContent = "Couldn’t reconnect to DocPin. Please reopen the document.";
-          toast.hidden = false;
-        }
-        return;
-      }
+      if (next.enabled === false) return requireReopen();
+      if (!next.enabled) throw new Error("Invalid update response");
       // Keep the mounted reader, PDF viewport, chat and unsent edits intact.
       // A fresh API instance does not imply a new browser session.
       const rejoined = data.instance !== next.instance;
@@ -745,10 +751,12 @@ export async function mountUpdates({ button, busy, hasDraft, handoff }) {
       schedule(rejoined || lostGroup || !body ? 0 : dialog.open || data.ticket || data.phase === "preparing" ? 1200 : 12000);
     } catch (error) {
       if (id !== serial || sleeping) return;
-      const available = (data.phase === "waiting" || data.phase === "preparing")
-        && error.message !== "409" && await sameReader(data.instance);
+      const pending = data.phase === "waiting" || data.phase === "preparing";
+      const runtime = (pending || error.message === "404") && error.message !== "409" ? await readerHealth() : null;
       if (id !== serial || sleeping) return;
-      readerOnline = available;
+      if (error.message === "404" && runtime?.instance_id && runtime.instance_id !== data.instance
+        && /^0\.1\.\d+$/.test(runtime.version) && Number(runtime.version.split(".")[2]) < 50) return requireReopen();
+      readerOnline = pending && runtime?.instance_id === data.instance;
       reconnecting = true;
       render();
       schedule(1800);
@@ -756,7 +764,7 @@ export async function mountUpdates({ button, busy, hasDraft, handoff }) {
   }
 
   async function perform(action) {
-    if (submitting) return;
+    if (submitting || reopenRequired) return;
     if (["close", "done"].includes(action)) return dialog.close();
     if (action === "discard") {
       changed = false;
@@ -830,6 +838,7 @@ export async function mountUpdates({ button, busy, hasDraft, handoff }) {
   }, true);
   window.addEventListener("online", () => schedule(0));
   window.addEventListener("pagehide", () => {
+    if (reopenRequired) return;
     sleeping = true;
     stopWatch();
     clearTimeout(pingTimer);

@@ -89,6 +89,18 @@ class DistributionChecks(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 p.main()
 
+    def test_tag_gate_requires_proof_even_with_successful_os_checks(self):
+        env = dict(GITHUB_REPOSITORY=self.repo, GITHUB_SHA=self.commit,
+                   GITHUB_REF=f"refs/tags/v{p.VERSION}", GITHUB_EVENT_NAME="push",
+                   VERIFY_RESULT="success", PROOF_RESULT="success", GITHUB_RUN_ID="12")
+        with patch.dict(p.os.environ, env, clear=True), patch.object(p.sys, "argv", ["policy", "gate"]), \
+                patch.object(p, "records", return_value=self.jobs):
+            p.main()
+            for status in ("skipped", "cancelled", "failure", ""):
+                p.os.environ["PROOF_RESULT"] = status
+                with self.subTest(status=status), self.assertRaises(SystemExit):
+                    p.main()
+
     def test_invalid_distribution_blocks_receipt_creation_and_tag_reuse(self):
         env = dict(GITHUB_REPOSITORY=self.repo, GITHUB_SHA=self.commit, GITHUB_EVENT_NAME="push")
         for action, ref in (("resolve", f"refs/tags/v{p.VERSION}"), ("record", "refs/heads/main")):

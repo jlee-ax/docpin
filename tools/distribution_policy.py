@@ -126,7 +126,7 @@ def main():
         if tag and source.isdecimal() and env["VERIFY_RESULT"] == "skipped" and env["PROOF_RESULT"] == "success":
             print("Verified tag via main run", source, commit)
             return
-        if env["PROOF_RESULT"] == "failure":
+        if (tag and env["PROOF_RESULT"] != "success") or env["PROOF_RESULT"] == "failure":
             raise SystemExit("Tag verification failed")
         if env["VERIFY_RESULT"] != "success" or not matrix_passed(
                 records(repo, env["GITHUB_RUN_ID"], "jobs"), env.get("PR_HEAD") or commit,

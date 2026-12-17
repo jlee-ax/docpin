@@ -16,16 +16,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugins/docpin/app
 import server
 
 
-class OverflowWatch(unittest.TestCase):
-    def test_only_live_same_origin_overflow_clients_can_hold_a_socket(self):
+class DedicatedWatch(unittest.TestCase):
+    def test_live_same_origin_socket_requires_no_http_retry_before_suspension(self):
         closed = threading.Event()
 
         class Handler(server.ViewerHandler):
             def log_message(self, *args):
                 pass
 
-            def watch_overflow_draft(self, updates):
-                super().watch_overflow_draft(updates)
+            def watch_socket_draft(self, updates):
+                super().watch_socket_draft(updates)
                 closed.set()
 
         home = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -61,19 +61,23 @@ class OverflowWatch(unittest.TestCase):
         def watch(key):
             return updates.watch_draft(dict(instance=instance, client=key, action="watch-draft"))
 
-        handshake(409)
-        with watch("d" * 32), watch("e" * 32):
-            with self.assertRaises(server.app_updates.Changed), watch(client):
-                self.fail("HTTP capacity should be full")
         handshake(403, Origin="https://example.org")
         handshake(403, **{"Sec-Fetch-Site": "cross-site"})
         handshake(400, **{"Sec-WebSocket-Protocol": "other"})
         handshake(409, **{"Sec-WebSocket-Protocol": f"docpin-draft.{client}.{client}"})
         self.assertEqual(updates.stream_count, 0)
+        with watch("d" * 32), watch("e" * 32):
+            handshake(101)
+            self.assertTrue(closed.wait(3))
+            self.assertEqual(updates.stream_count, 2)
+            self.assertEqual(updates.overflow, {})
+        closed.clear()
         handshake(101)
         self.assertTrue(closed.wait(3))
         self.assertFalse(updates.busy(None))
         self.assertEqual(updates.stream_count, 0)
+        updates.departed[client] = server.time.monotonic()
+        handshake(409)
 
 
 class SubmissionReceipts(unittest.TestCase):
@@ -157,6 +161,27 @@ class SubmissionReceipts(unittest.TestCase):
         for extra in (dict(operation_id=""), dict(parent="../x"), dict(scope=None), dict(sha256="untrusted")):
             self.assertEqual(self.post(dict(self.op, **extra)), (400, None))
         self.assertIsNone(server.chat_head_record(self.config))
+
+    def test_managed_reader_binds_the_original_scope_before_the_first_question(self):
+        handler = self.handler()
+        handler.headers = {"Sec-Fetch-Site": "same-origin"}
+        handler.path = "/api/history"
+        bodies = []
+        handler.send_json = lambda data, **opts: bodies.append((data, opts.get("private")))
+        handler.handle_get("/api/state")
+        self.assertNotIn("submission_scope", bodies[-1][0])
+        handler.server.app_updates = object()
+        handler.handle_get("/api/state")
+        with patch.object(server, "history_cutover_modes", return_value=SimpleNamespace(ui_projection="sqlite_projection")), \
+                patch.object(server, "projected_history_transport_payload", return_value={"ok": True}):
+            handler.send_history()
+        for data, private in bodies[1:]:
+            self.assertTrue(private)
+            self.assertEqual(data["submission_scope"], self.scope)
+        self.assertEqual(len(bodies), 3)
+        server.write_state(self.config, server.empty_state(scope_id="e" * 32))
+        self.assertNotEqual(self.lookup(self.op)["scope"], self.scope)
+        self.assertEqual(self.post(self.op), (409, None))
 
     def test_lost_response_across_journal_recovery(self):
         write = server.atomic_write_json

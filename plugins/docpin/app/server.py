@@ -12954,7 +12954,10 @@ class ViewerHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/state":
             state = read_state(self.config)
-            self.send_json({"ok": True, "source": api_source(state)}, private=True)
+            payload = {"ok": True, "source": api_source(state)}
+            if getattr(self.server, "app_updates", None):
+                payload["submission_scope"] = research_scope_id(state)
+            self.send_json(payload, private=True)
             return
         if path == "/api/paper":
             state = read_state(self.config)
@@ -13469,7 +13472,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
             raise AppError(HTTPStatus.NOT_FOUND, "app updates are unavailable")
         try:
             if method == "GET" and self.headers.get("Upgrade", "").lower() == "websocket":
-                self.watch_overflow_draft(updates)
+                self.watch_socket_draft(updates)
                 return
             if method == "GET":
                 result = updates.status()
@@ -13495,7 +13498,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
             raise AppError(HTTPStatus.SERVICE_UNAVAILABLE, "app update settings unavailable") from error
         self.send_json(result, private=True)
 
-    def watch_overflow_draft(self, updates) -> None:
+    def watch_socket_draft(self, updates) -> None:
         # A passive, same-origin socket keeps a suspended editor alive without
         # using another slot in the browser's limited HTTP/1 connection pool.
         # No application messages (in particular no draft content) are accepted.
@@ -13915,6 +13918,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
             payload = projected_history_transport_payload(self.config, cursor)
         else:
             payload = history_page_payload(public_history_payload(self.config), cursor)
+        if consumer == "ui" and getattr(self.server, "app_updates", None):
+            payload = {**payload, "submission_scope": research_scope_id(read_state(self.config))}
         self.send_json(payload, private=True)
 
     def send_history_priorities(self) -> None:

@@ -8638,6 +8638,7 @@
     const taskInput = document.querySelector("#task-input");
 
     let appConfig = null;
+    let submissionScope = "";
     let privateApiAvailable = true;
     let currentSource = null;
     let currentDocument = { pages: [], text: "", text_truncated: false };
@@ -8803,6 +8804,7 @@
     let terminalStatusRequestId = "";
     let isSubmitting = false;
     let appRestarting = false;
+    let reconnectFailed = false;
     let reserveDuringUpdate = null;
     let syncUpdateDraft = null;
     let isStoppingResponse = false;
@@ -11498,7 +11500,8 @@
         : "Ask anything, navigate your PDF, or highlight and take notes";
       chatSend.dataset.action = stopAction ? "stop" : "send";
       chatSend.setAttribute("aria-label", stopAction ? "Stop response" : "Send");
-      chatSend.dataset.tooltip = stopAction ? "Stop response" : appRestarting ? "Reconnecting to DocPin" : "Send";
+      chatSend.dataset.tooltip = stopAction ? "Stop response" : reconnectFailed ? "Reopen the document"
+        : appRestarting ? "Reconnecting to DocPin" : "Send";
       chatSendIcon.toggleAttribute("hidden", stopAction);
       chatStopIcon.toggleAttribute("hidden", !stopAction);
       chatSend.disabled = stopAction ? isStoppingResponse || revisionSubmitting : appRestarting || !readyToSend || Boolean(chatRevisionDraft) || revisionSubmitting;
@@ -15341,6 +15344,7 @@
       const seen = new Set();
       for (let page = 0; page < 256; page += 1) {
         const result = await apiJson(cursor ? `/api/history?cursor=${encodeURIComponent(cursor)}` : "/api/history");
+        bindSubmissionScope(result.submission_scope);
         const graph = result?.graph && typeof result.graph === "object" ? result.graph : {};
         const pageRevision = Number.isInteger(graph.revision) ? graph.revision : null;
         if (pageRevision === null || (revision !== null && pageRevision !== revision)) {
@@ -19495,6 +19499,7 @@
 
     async function loadState() {
       const state = await apiJson("/api/state");
+      bindSubmissionScope(state.submission_scope);
       currentSource = state.source;
       resetPdfZoom();
       setSourceMeta();
@@ -19508,7 +19513,9 @@
         return;
       }
       isOpeningSource = true;
-      resetChatForSource(currentSource.source_id || "");
+      // The graph may already own a conversation when the initial PDF arrives.
+      if (chatMode === "history" && !chatSourceId) chatSourceId = currentSource.source_id || "";
+      else resetChatForSource(currentSource.source_id || "");
       syncChatComposerState();
       await restoreLatestChatTurn();
       try {
@@ -20119,7 +20126,7 @@
 
     async function restoreLatestChatTurn(expectedId = "", expectedHead = "", parent = "") {
       const visible = lastChatRequestId();
-      const mode = chatModeTransition, source = chatSourceId;
+      const mode = chatModeTransition, source = submissionSource();
       const revisions = [];
       let latest;
       try {
@@ -20153,7 +20160,7 @@
       }
       const state = latest.chat;
       const current = lastChatRequestId();
-      if (source !== chatSourceId || mode !== chatModeTransition || !restorableChatState(state)
+      if (source !== submissionSource() || mode !== chatModeTransition || !restorableChatState(state)
         || (current !== visible && current !== state.request_id)
         || chatRevisionDraft || revisionSubmitting || replacedChatRequests.has(state.request_id)) return;
       if (revisions.some(prior => replacedChatRequests.has(prior.turn.request_id))) return;
@@ -20253,6 +20260,17 @@
     // An interrupted POST may already be durable. Only a user action may
     // submit; connection recovery is a read of the existing receipt.
     let uncertainSubmission = null;
+    function submissionSource(kind = chatMode) {
+      return kind === "history" ? "history" : chatSourceId;
+    }
+
+    function bindSubmissionScope(scope) {
+      if (scope === undefined) return;
+      if (!/^[0-9a-f]{32}$/.test(scope) || (submissionScope && scope !== submissionScope)) {
+        throw new Error("The active research changed. Please reopen the document.");
+      }
+      submissionScope = scope;
+    }
     function validRequestId(value) {
       return typeof value === "string" && /^\d{8}T\d{6}Z-[a-f0-9]{12}$/.test(value);
     }
@@ -20261,11 +20279,12 @@
       if (!/^[0-9a-f]{32}$/.test(receipt.scope) || ![receipt.head, receipt.request_id].every(v => v === "" || validRequestId(v))) {
         throw new Error("Request confirmation is incomplete.");
       }
+      bindSubmissionScope(receipt.scope);
       return receipt;
     }
 
     function sameSubmissionDraft(draft, accepted = false) {
-      return sameComposerDraft(draft) && (accepted || draft.mode === chatModeTransition) && draft.source === chatSourceId
+      return sameComposerDraft(draft) && (accepted || draft.mode === chatModeTransition) && draft.source === submissionSource(draft.kind)
         && draft.selection === (hasActiveSelection() ? activeSelection : null)
         && draft.image === shouldIncludeSelectionImages();
     }
@@ -20279,10 +20298,10 @@
       syncChatComposerState();
     }
 
-    async function resumeSubmission() {
+    async function resumeSubmission(draft, confirmed) {
       const pending = uncertainSubmission;
       if (!pending) return false;
-      const receipt = await readSubmission(pending.ticket.operation_id);
+      const receipt = confirmed || await readSubmission(pending.ticket.operation_id);
       if (pending !== uncertainSubmission) return true;
       if (receipt.scope !== pending.ticket.scope
         || (!receipt.request_id && !pending.conflict && receipt.head !== pending.ticket.parent)) {
@@ -20292,12 +20311,16 @@
         return true;
       }
       if (!receipt.request_id) {
-        uncertainSubmission = null;
+        // A missing receipt can race a delayed commit. Only an explicit retry
+        // of the same draft can reuse the original operation and exact bytes.
+        if (pending.conflict || !sameSubmissionDraft(pending.draft, true)
+          || pending.draft.kind !== draft.kind || pending.draft.inline !== draft.inline
+          || pending.draft.suggestedQuestion !== draft.suggestedQuestion) uncertainSubmission = null;
         return false;
       }
       // Always restore the archived selection and images, never the next
       // attempt's PDF context. Resolve even an expired recommendation first.
-      if (pending.draft.source !== chatSourceId) {
+      if (pending.draft.source !== submissionSource(pending.draft.kind)) {
         if (sameComposerDraft(pending.draft)) throw new Error("Check the conversation in the original document.");
         uncertainSubmission = null;
         return true;
@@ -20314,17 +20337,20 @@
 
     async function sendChatPayload(payload, draft) {
       // A restore can retire an edited turn while the receipt lookup is in flight.
-      const post = body => apiJson("/api/request", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...body, conversation_context: conversationContextForRequest() })
-      });
+      const encode = body => JSON.stringify({ ...body, conversation_context: conversationContextForRequest() });
+      const post = body => apiJson("/api/request", { method: "POST", headers: { "Content-Type": "application/json" }, body });
       // History can be ready while the initial public configuration read is
       // still in flight. Unknown receipt support is not a legacy server.
       const config = appConfig || await readAppConfig();
       if (!sameSubmissionDraft(draft) || appRestarting) throw new Error("The draft changed before submission.");
-      if (!config.submission_receipts) return post(payload);
-      const id = crypto.randomUUID().replaceAll("-", "");
+      if (!config.submission_receipts) return post(encode(payload));
+      const retry = uncertainSubmission;
+      const id = retry?.ticket.operation_id || crypto.randomUUID().replaceAll("-", "");
       const current = await readSubmission(id);
+      if (retry && (current.request_id || current.head !== retry.ticket.parent || current.scope !== retry.ticket.scope)) {
+        await resumeSubmission(draft, current);
+        return { recovered: true };
+      }
       const visible = lastChatRequestId();
       if (visible !== current.head) {
         // Show peer edits before another send; never post the pending draft
@@ -20338,12 +20364,12 @@
         || (payload.chat_mode !== "history" && currentSource?.source_id !== payload.source_id)) {
         throw new Error("The draft or active document changed before submission.");
       }
-      const pending = { ticket, draft };
+      const pending = { ticket, draft, body: retry?.body || encode({ ...payload, submission: ticket }) };
       uncertainSubmission = pending;
       let result;
       let confirmedHead = "";
       try {
-        result = await post({ ...payload, submission: ticket });
+        result = await post(pending.body);
         if (!validRequestId(result?.request_id)) throw new Error("Request confirmation is unavailable.");
       } catch (error) {
         // A 409 on this fresh operation is a refusal, not a lost response.
@@ -20353,7 +20379,7 @@
         if (!saved || saved.scope !== ticket.scope
           || (!saved.request_id && !pending.conflict && saved.head !== ticket.parent)) throw error;
         if (!saved.request_id) {
-          uncertainSubmission = null;
+          if (pending.conflict) uncertainSubmission = null;
           throw error;
         }
         result = { request_id: saved.request_id };
@@ -20364,7 +20390,7 @@
       const shown = lastChatRequestId();
       if ((confirmedHead && confirmedHead !== result.request_id)
         || (shown && shown !== visible && shown !== result.request_id
-          && !replacedChatRequests.has(result.request_id) && draft.source === chatSourceId)) {
+          && !replacedChatRequests.has(result.request_id) && draft.source === submissionSource(draft.kind))) {
         if (!await restoreLatestChatTurn(result.request_id, confirmedHead, ticket.parent)) {
           throw new Error("Check the conversation in the original document.");
         }
@@ -20378,12 +20404,13 @@
       if (inline && (inlineCommand.hidden || !hasActiveSelection())) return;
       if (chatMode !== "history") syncWindowSelection();
       const draft = { input: chatInput.value, task: taskInput.value, version: composerEditVersion, inline,
-        suggestion: Boolean(suggestion), mode: chatModeTransition, source: chatSourceId,
+        suggestion: Boolean(suggestion), suggestedQuestion: suggestion?.question, kind: chatMode,
+        mode: chatModeTransition, source: submissionSource(),
         selection: hasActiveSelection() ? activeSelection : null, image: shouldIncludeSelectionImages() };
       if (uncertainSubmission) {
         isSubmitting = true;
         try {
-          if (await resumeSubmission()) return;
+          if (await resumeSubmission(draft)) return;
         } finally {
           isSubmitting = false;
           syncChatComposerState();
@@ -20401,7 +20428,7 @@
         await promoteActiveArxivPreview("paper");
         if (!sameComposerDraft(draft)) return;
         // Promotion binds the same draft to the newly admitted PDF.
-        Object.assign(draft, { source: chatSourceId, mode: chatModeTransition,
+        Object.assign(draft, { source: submissionSource(), mode: chatModeTransition,
           selection: hasActiveSelection() ? activeSelection : null, image: shouldIncludeSelectionImages() });
       }
       if (chatMode !== "history" && isOpeningSource) {
@@ -20508,13 +20535,17 @@
           payload.research_suggestion = {request_id, answer_sha256, context_sha256, policy_version};
         }
         const accepted = await sendChatPayload(payload, draft);
+        if (accepted?.recovered) {
+          if (activeStatusRequestId === "submitting") activeStatusRequestId = "";
+          return;
+        }
         if (accepted?.refreshed) {
           if (activeStatusRequestId === "submitting") activeStatusRequestId = "";
           setStatus("The conversation changed. Check the latest answer before submitting again.", "warning");
           return;
         }
         if (!accepted?.request_id) throw new Error("Request confirmation is unavailable. Refresh the conversation.");
-        if (draft.source !== chatSourceId
+        if (draft.source !== submissionSource(draft.kind)
           || (!historyRequest && currentSource?.source_id !== payload.source_id)) {
           if (activeStatusRequestId === "submitting") activeStatusRequestId = "";
           if (sameComposerDraft(draft) && !suggestion) (inline ? taskInput : chatInput).value = "";
@@ -20973,14 +21004,17 @@
     });
     document.querySelector("#zoomOut").addEventListener("click", () => changeZoom(-0.1).catch((error) => setStatus(error.message, "error")));
     document.querySelector("#zoomIn").addEventListener("click", () => changeZoom(0.1).catch((error) => setStatus(error.message, "error")));
+    function sendComposerDraft() {
+      const inline = !chatInput.value.trim() && !inlineCommand.hidden && Boolean(taskInput.value.trim());
+      submitInlineRequest(null, inline).catch((error) => setStatus(error.message, "error"));
+    }
     chatSend.addEventListener("click", () => {
       if (isSubmitting) return;
       if (chatSend.dataset.action === "stop") {
         stopActiveResponse().catch((error) => setStatus(error.message, "error"));
         return;
       }
-      const inline = !chatInput.value.trim() && !inlineCommand.hidden && Boolean(taskInput.value.trim());
-      submitInlineRequest(null, inline).catch((error) => setStatus(error.message, "error"));
+      sendComposerDraft();
     });
     chatModeQuick.addEventListener("click", () => setChatMode("quick"));
     chatModeEvidence.addEventListener("click", () => setChatMode("evidence"));
@@ -21353,7 +21387,7 @@
         setStatus("Ask a question or select text/area first.", "warning");
         return;
       }
-      submitInlineRequest().catch((error) => setStatus(error.message, "error"));
+      sendComposerDraft();
     });
     chatInput.addEventListener("input", () => {
       composerEditVersion += 1;
@@ -21369,10 +21403,11 @@
     if (["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)) {
       import("/assets/app-updates.js").then(({ mountUpdates }) => mountUpdates({
         button: document.querySelector("#app-updates-toggle"),
-        handoff: (restarting, reserve, syncDraft) => {
+        handoff: (restarting, reserve, syncDraft, failed = false) => {
           reserveDuringUpdate = reserve;
           syncUpdateDraft = syncDraft;
-          if (appRestarting === restarting) return;
+          if (appRestarting === restarting && reconnectFailed === failed) return;
+          reconnectFailed = failed;
           appRestarting = restarting;
           syncChatComposerState();
         },

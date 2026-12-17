@@ -212,8 +212,6 @@ class LocalUpdates:
             self.prune()
             if self.stopping or body["instance"] != self.instance or body["client"] in self.departed:
                 raise Changed("App restarted")
-            if upgraded and body["client"] not in self.overflow:
-                raise Changed("No pending draft fallback")
             if dedicated and self.dedicated_count >= MAX_DRAFT_STREAMS:
                 # Also recognize a pending pin from an older page. It is
                 # protected by the cohort until the last HTTP watch ends.

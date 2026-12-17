@@ -132,7 +132,7 @@ async function fixture(browser, exercise, origin, serveAsset) {
     }
     if (p === '/healthz') return json({ok: true, runtime: {instance_id: updater.instance}});
     if (exercise.history) {
-      if (p === '/api/history') return json({ok: true, snapshot: 's1', sources: [],
+      if (p === '/api/history') return json({ok: true, snapshot: 's1', sources: [], submission_scope: 'a'.repeat(32),
         graph: {revision: 1, nodes: [{id: 'a', kind: 'concept', label: 'Study', source_ids: [source.source_id]}],
           edges: [], main_node_id: 'a'}});
       if (p === '/api/history/status') return json({ok: true, snapshot: 's1'});
@@ -154,7 +154,7 @@ async function fixture(browser, exercise, origin, serveAsset) {
     }
     if (!['GET', 'HEAD'].includes(req.method())) return route.abort();
     if (p.startsWith('/api/')) apiReads.add(p);
-    if (p === '/api/state') return json({ok: true, source: current});
+    if (p === '/api/state') return json({ok: true, source: current, submission_scope: 'a'.repeat(32)});
     if (p === '/api/config') return json({auth_required: false, max_pdf_bytes: 83886080,
       submission_receipts: Boolean(exercise.lostReceipt || exercise.receipts || exercise.managed)});
     if (p === '/api/request-receipt') {
@@ -266,6 +266,173 @@ const second = {...first, request_id: '20261202T010102Z-000000000222',
 const pulse = page => page.evaluate(() => window.dispatchEvent(new Event('online')));
 
 const cases = [
+  {name: 'edit-after-empty-receipt', managed: true, history: true, async run({page, writes}) {
+    await page.route('**/api/request-receipt', r =>
+      r.fulfill({json: {scope: 'a'.repeat(32), head: '', request_id: ''}}));
+    await page.route('**/api/request', r => {
+      writes.push(r.request().postDataJSON());
+      return writes.length === 1 ? r.abort() : r.fulfill({status: 201, json: {request_id: second.request_id}});
+    });
+    for (const text of [first.user_message, second.user_message]) {
+      await composer(page).fill(text);
+      await composer(page).press('Enter');
+      await settle();
+    }
+    assert.deepEqual(writes.map(w => w.task), [first.user_message, second.user_message]);
+    assert.notEqual(writes[0].submission.operation_id, writes[1].submission.operation_id);
+  }},
+  {name: 'accepted-post-while-view-changes', managed: true, history: true, async run({page, writes, holdPost}) {
+    await page.route('**/api/request-receipt', r =>
+      r.fulfill({json: {scope: 'a'.repeat(32), head: '', request_id: ''}}));
+    await page.route('**/api/chat-turn?request_id=*', route => route.fulfill({json: first}));
+    const release = holdPost();
+    const sent = page.waitForRequest('**/api/request');
+    await composer(page).fill(first.user_message);
+    await composer(page).press('Enter');
+    await sent;
+    await page.locator('#chat-mode-quick').click();
+    await settle();
+    release();
+    await settle();
+    assert.equal(writes.length, 1);
+    assert.equal(await shownQuestion(page, first.user_message).count(), 1);
+    await page.getByText(first.assistant_message, {exact: true}).first().waitFor();
+    assert.equal(await composer(page).inputValue(), '');
+  }},
+  ...[true, false].map(late => ({
+    name: late ? 'history-commit-during-resend' : 'history-retry-reuses-ticket',
+    managed: true, history: true, async run({page, writes, hold}) {
+      const restore = hold(), check = hold();
+      let latest = null, reads = 0;
+      await page.route('**/api/request-receipt', async route => {
+        const op = route.request().headers()['x-docpin-submission'];
+        if (++reads === 3) await check.promise;
+        return route.fulfill({json: {scope: 'a'.repeat(32), head: latest?.request_id || '',
+          request_id: latest && writes[0]?.submission.operation_id === op ? accepted : ''}});
+      });
+      await page.route('**/api/chat-latest', async route => {
+        const snapshot = latest;
+        await restore.promise;
+        return route.fulfill({json: snapshot ? {ok: true, chat: snapshot} : {ok: false}});
+      });
+      await page.route('**/api/chat-turn?request_id=*', route => route.fulfill({json: latest || first}));
+      await page.route('**/api/request', route => {
+        writes.push(route.request().postDataJSON());
+        if (writes.length === 1) return route.abort('connectionreset');
+        latest = late ? {...second, user_message: first.user_message} : first;
+        return route.fulfill({status: 201, json: {ok: true, request_id: latest.request_id}});
+      });
+      await settle();
+      await composer(page).fill(first.user_message);
+      await composer(page).press('Enter');
+      await settle();
+      assert.equal(writes.length, 1);
+      assert.equal(await composer(page).inputValue(), first.user_message);
+      if (late) {
+        latest = first;
+        const restoring = page.waitForRequest('**/api/chat-latest');
+        await page.locator('#chat-mode-quick').click();
+        await page.locator('#chat-mode-history').click();
+        await restoring;
+        assert.equal(await shownQuestion(page, first.user_message).count(), 0);
+      }
+      const checking = page.waitForRequest('**/api/request-receipt');
+      await composer(page).press('Enter');
+      await checking;
+      restore.release();
+      if (late) await shownQuestion(page, first.user_message).waitFor();
+      check.release();
+      await settle();
+      assert.equal(writes.length, late ? 1 : 2);
+      if (!late) assert.deepEqual(writes[1], writes[0], 'retry must retain the original idempotency key and body');
+      assert.equal(await shownQuestion(page, first.user_message).count(), 1);
+      assert.equal(await composer(page).inputValue(), '');
+    }
+  })),
+  ...[true, false].map(lost => ({
+    name: lost ? 'history-load-during-lost-receipt' : 'history-load-during-accepted-post',
+    managed: true, history: true, lostReceipt: lost, async run({page, writes, hold, holdPost}) {
+      const config = hold(), active = hold(), release = holdPost();
+      let committed = false, miss = true;
+      await page.route('**/api/config', async route => {
+        await config.promise;
+        return route.fulfill({json: {auth_required: false, submission_receipts: true}});
+      });
+      await page.route('**/api/state', async route => {
+        await active.promise;
+        return route.fulfill({json: {ok: true, source, submission_scope: 'a'.repeat(32)}});
+      });
+      await page.route('**/api/request-receipt', route => {
+        if (committed && miss) { miss = false; return route.abort(); }
+        const op = route.request().headers()['x-docpin-submission'];
+        return route.fulfill({json: {scope: 'a'.repeat(32), head: committed ? accepted : '',
+          request_id: committed && op === writes[0]?.submission.operation_id ? accepted : ''}});
+      });
+      await page.route('**/api/chat-latest', route =>
+        route.fulfill({json: committed ? {ok: true, chat: first} : {ok: false}}));
+      await page.route('**/api/chat-turn?request_id=*', route => route.fulfill({json: first}));
+      await page.reload({waitUntil: 'domcontentloaded'});
+      await page.waitForFunction(() => !document.querySelector('#chat-input').disabled);
+      await settle();
+      const posted = page.waitForRequest('**/api/request');
+      await composer(page).fill(first.user_message);
+      await composer(page).press('Enter');
+      await settle();
+      assert.equal(writes.length, 0);
+      config.release();
+      await posted;
+      const loaded = page.waitForResponse('**/api/state');
+      active.release();
+      await loaded;
+      await settle();
+      committed = true;
+      release();
+      await settle();
+      if (lost) {
+        assert.equal(await composer(page).inputValue(), first.user_message);
+        await composer(page).press('Enter');
+        await settle();
+      }
+      assert.equal(writes.length, 1);
+      assert.equal(await shownQuestion(page, first.user_message).count(), 1);
+      assert.equal(await composer(page).inputValue(), '');
+      await page.getByText(first.assistant_message, {exact: true}).first().waitFor();
+    }
+  })),
+  ...['unmanaged', 'rollback'].map(kind => ({
+    name: 'reconnect-' + kind, managed: true, async run({page, writes}) {
+      await composer(page).fill(draftQuestion);
+      await settle();
+      let checks = 0;
+      await page.route('**/healthz', route => route.fulfill({json: {ok: true, runtime: kind === 'rollback'
+        ? {instance_id: 'd'.repeat(32), version: '0.1.49'} : undefined}}));
+      await page.route('**/api/app-updates', route => {
+        checks++;
+        return route.request().method() === 'POST' || kind === 'rollback'
+          ? route.fulfill({status: 404, json: {}}) : route.fulfill({json: {enabled: false}});
+      });
+      await pulse(page);
+      await page.locator('[data-reconnect-failed]').waitFor({timeout: 5200});
+      const before = checks;
+      await pulse(page);
+      await composer(page).press('Enter');
+      await settle();
+      assert.equal(writes.length, 0);
+      assert.equal(await composer(page).inputValue(), draftQuestion);
+      assert.ok(await send(page).isDisabled());
+      assert.equal(checks, before);
+    }
+  })),
+  {name: 'new-scope-before-first-post', managed: true, history: true, async run({page, writes}) {
+    await page.route('**/api/request-receipt', route =>
+      route.fulfill({json: {scope: 'b'.repeat(32), head: '', request_id: ''}}));
+    await composer(page).fill(first.user_message);
+    await composer(page).press('Enter');
+    await settle();
+    assert.equal(writes.length, 0);
+    assert.equal(await composer(page).inputValue(), first.user_message);
+    assert.match(await status(page).textContent(), /research/i);
+  }},
   ...[true, false].map(drop => ({
     name: drop ? 'restored-poll-outlives-lost-receipt' : 'late-post-behind-peer-head',
     managed: true, history: true, async run({page, writes, holdPost, hold}) {
@@ -330,7 +497,8 @@ const cases = [
       assert.match(writes[0].submission.operation_id, /^[a-f0-9]{32}$/);
       assert.equal(writes.length, 1);
     }},
-  {name: 'inline-while-checking-for-updates', managed: true, async run({page, activity, writes}) {
+  ...['inline-while-checking-for-updates', 'inline-chat-enter', 'inline-chat-button'].map(name => ({
+    name, managed: true, async run({page, activity, writes}) {
     const span = page.locator('.text-layer span').filter({hasText: 'Cohort B'}).first();
     await span.waitFor();
     await page.locator('#textMode').click();
@@ -357,11 +525,15 @@ const cases = [
     await fresh;
     assert.equal(activity.at(-1).busy, true);
     assert.ok(!JSON.stringify(activity).includes(draftQuestion));
-    await field.press('Enter');
-    await shownQuestion(page, draftQuestion).waitFor();
+    if (name === 'inline-chat-enter') await composer(page).press('Enter');
+    else if (name === 'inline-chat-button') await send(page).click();
+    else await field.press('Enter');
+    await settle();
     assert.equal(writes.length, 1);
+    assert.equal(writes[0].task, draftQuestion);
+    await shownQuestion(page, draftQuestion).waitFor();
     assert.match(writes[0].selected_text, /Cohort B/);
-  }},
+  }})),
   ...['preparing', 'waiting'].map(phase => ({
     name: 'reader-during-update-outage-' + phase, managed: true, async run({page, updater, writes}) {
       Object.assign(updater, {phase, ticket: phase === 'waiting' ? 'd'.repeat(32) : null});
