@@ -48,7 +48,10 @@ Older installations can be recorded by one successful `status` with their exact
 home. The locator contains only paths and installation ids, never account data.
 
 Plugin refresh, app updates and user-approved Pi updates in DocPin settings are
-distinct. For full plugin removal, stop/uninstall the app first, then use Codex
+distinct. From app version 0.1.50, the user can select manual, notification or
+automatic stable updates in DocPin updates beside the theme button. An in-app
+preference never grants the agent permission to run an unapproved CLI update.
+For full plugin removal, stop/uninstall the app first, then use Codex
 plugin removal. Removing the plugin alone does not stop an independent runtime.
 Keep the reported standalone controller and private Python paths before removing
 the plugin, so status/stop/removal remain available without the plugin cache.

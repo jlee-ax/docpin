@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -30,7 +31,10 @@ sys.dont_write_bytecode = True
 if __name__ == "__main__":
     sys.modules.setdefault("docpin_manage", sys.modules[__name__])
 
-from file_lock import lock_exclusive, open_lock_file, unlock
+if __package__:
+    from .file_lock import lock_exclusive, open_lock_file, unlock
+else:
+    from file_lock import lock_exclusive, open_lock_file, unlock
 
 PRODUCT = "docpin"
 SCHEMA = 1
@@ -42,6 +46,14 @@ NO_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 class ManageError(RuntimeError):
     pass
+
+
+class WorkInProgress(ManageError):
+    """The running app refused an idle-only transition."""
+
+
+class ResponseUnavailable(ManageError):
+    """A transport failure, never proof of a different or an authorized owner."""
 
 
 def read_json(path: Path, maximum: int = MAX_MANIFEST):
@@ -255,11 +267,24 @@ def request_json(url: str, *, payload=None, headers=None, timeout: float = 3):
     request = urllib.request.Request(url, data=encoded, headers={"Content-Type": "application/json", **(headers or {})})
     try:
         with NO_PROXY.open(request, timeout=timeout) as response:
-            return json.loads(response.read(256 * 1024))
+            # read(n) silently accepts a short body at EOF. For a bounded
+            # Content-Length let http.client enforce exact delivery instead:
+            # IncompleteRead follows the existing lost-acknowledgment path.
+            limit = 256 * 1024
+            if response.length is not None:
+                if response.length > limit:
+                    raise ManageError("Local app response exceeds the size limit")
+                return json.loads(response.read())
+            body = response.read(limit + 1)
+            if len(body) > limit:
+                raise ManageError("Local app response exceeds the size limit")
+            return json.loads(body)
     except urllib.error.HTTPError as error:
         error.close()
         if error.code == 409:
-            raise ManageError("DocPin has active work or an account operation; finish it before updating or removing") from error
+            raise WorkInProgress("DocPin has active work or an account operation; finish it before updating or removing") from error
+        if 500 <= error.code < 600:
+            raise ResponseUnavailable(f"Local app request returned HTTP {error.code}") from error
         raise ManageError(f"Local app request returned HTTP {error.code}") from error
 
 
@@ -285,7 +310,7 @@ def status(home: Path) -> dict:
         try:
             owned_health(state, record)
             health = True
-        except (OSError, ValueError, ManageError):
+        except (OSError, ValueError, ManageError, http.client.HTTPException):
             pass
     return {"ok": True, "installation_id": state["installation_id"], "version": (state.get("current") or {}).get("version"),
             "running_version": record["version"] if health and held else None,
@@ -422,8 +447,34 @@ def ensure_delivery_idle(home: Path) -> None:
         raise ManageError("Reopen this version to finish active work before switching apps")
 
 
+def same_launch(home: Path, owner: dict) -> bool:
+    # The supervisor changes state, exit_code and the control token on exit.
+    record = runtime_record(home) or {}
+    return all(owner.get(k) and owner[k] == record.get(k)
+               for k in ("installation_id", "instance_id", "release_key", "version"))
+
+
+def handed_off_and_stopped(home: Path, state: dict, handoff: dict, target: dict) -> bool:
+    # A lost stop response does not prove either a refusal or an exit. Only
+    # the original instance's committed barrier permits recovery, never a kill.
+    record = runtime_record(home)
+    note = read_json(home / "run/app-updates.json")
+    if (not record or record.get("instance_id") != handoff["instance_id"]
+            or record.get("installation_id") != state["installation_id"]
+            or record.get("release_key") != state["current"]["key"]
+            or note.get("owner") != state["installation_id"] or note.get("phase") != "switching"
+            or note.get("instance") != handoff["instance_id"] or note.get("target") != target["key"]):
+        return False
+    deadline = time.monotonic() + 30
+    while lock_held(home / "run/supervisor.lock") or lock_held(home / "run/launcher.lock"):
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(.1)
+    return same_launch(home, record) and status(home)["state"] == "stopped"
+
+
 def install(home: Path, bundle: Path, *, ports: dict, update: bool = False,
-            approval: dict | None = None) -> dict:
+            approval: dict | None = None, handoff: dict | None = None) -> dict:
     home = safe_path(home)
     manifest = verify_bundle(bundle)
     env = runtime_environment(home, bundle)  # Dependencies must be staged before activation.
@@ -475,6 +526,8 @@ def install(home: Path, bundle: Path, *, ports: dict, update: bool = False,
         elif update:
             raise ManageError("The approved installation is no longer present")
         was_running = lock_held(home / "run" / "supervisor.lock") or lock_held(home / "run" / "launcher.lock")
+        if handoff and (not was_running or not old or not update):
+            raise ManageError("The app was closed before the update could start")
         if status(home)["state"] == "orphaned":
             raise ManageError("An orphaned runtime still serves this installation; code was not replaced")
         if old and not was_running:
@@ -484,6 +537,7 @@ def install(home: Path, bundle: Path, *, ports: dict, update: bool = False,
         target = home / "releases" / key
         staging = Path(tempfile.mkdtemp(prefix=".staging-", dir=home / "releases"))
         stopped_here = False
+        pending = None
         try:
             if shutil.disk_usage(home).free < manifest["payload_bytes"] * 2 + 64 * 1024 * 1024:
                 raise ManageError("Not enough disk space to stage the release safely")
@@ -492,11 +546,34 @@ def install(home: Path, bundle: Path, *, ports: dict, update: bool = False,
             checked = verify_bundle(staging)
             if release_identity(checked) != current:
                 raise ManageError("Release identity changed during staging")
+            safe_path(target)
             if target.exists():
-                checked_release(home, {**state, "current": current})
-            else:
+                try:
+                    checked_release(home, {**state, "current": current})
+                except ManageError:
+                    # A failed activation can leave an incomplete copy. Never
+                    # patch it in place or move a live/rollback target.
+                    if (not update or not target.is_dir() or
+                            key in {(old or {}).get("key"), (state.get("previous") or {}).get("key")}):
+                        raise
+                    # Keep unverified bytes out of the manifest-owned release
+                    # set. Uninstall must neither delete nor trust this copy.
+                    os.rename(target, home / (".damaged-" + secrets.token_hex(12)))
+            if not target.exists():
                 os.replace(staging, target)
-            if was_running:
+                checked_release(home, {**state, "current": current})
+            if handoff:
+                ensure_delivery_idle(home)
+                try:
+                    stop_runtime(home, handoff=handoff)
+                except (OSError, ValueError, ManageError, subprocess.SubprocessError, http.client.HTTPException) as error:
+                    stopped_here = handed_off_and_stopped(home, state, handoff, current)
+                    if isinstance(error, http.client.HTTPException):
+                        raise ManageError("Update stop response interrupted") from error
+                    raise
+                stopped_here = True
+                ensure_delivery_idle(home)
+            elif was_running:
                 stopped_here = not stop_runtime(home, cancel=False).get("already_stopped")
                 if old:
                     ensure_delivery_idle(home)
@@ -521,21 +598,38 @@ def install(home: Path, bundle: Path, *, ports: dict, update: bool = False,
                     with contextlib.suppress(FileNotFoundError):
                         os.unlink(temp)
             write_json(home / "run" / "activation.json", {"schema": 1, "previous": old, "candidate": current, "phase": "prepared"})
-            write_json(marker, {**state, "current": current, "previous": old,
-                                "previous_python": state.get("controller_python") if old else None,
-                                "activation_pending": bool(old),
-                                "controller_python": env.get("DOCPIN_MANAGED_PYTHON", sys.executable)})
+            pending = {**state, "current": current, "previous": old,
+                       "previous_python": state.get("controller_python") if old else None,
+                       "activation_pending": bool(old),
+                       "controller_python": env.get("DOCPIN_MANAGED_PYTHON", sys.executable)}
+            write_json(marker, pending)
             write_json(home / "run" / "activation.json", {"schema": 1, "previous": old, "candidate": current,
                                                            "phase": "awaiting_start" if old else "installed"})
-        except (OSError, ManageError, ValueError, KeyError):
+        except (OSError, ManageError, ValueError, KeyError, subprocess.SubprocessError):
             # A failed handoff before the pointer swap must not strand the
             # user's previously running app. Only restart our own old release.
+            if stopped_here and old and handoff and pending is not None:
+                # The pointer was replaced but activation was not started.
+                # Never undo a third party's switch or an accepted launch.
+                if installation(home) == pending and status(home)["state"] == "stopped":
+                    checked_release(home, state)
+                    write_json(marker, state)
             if stopped_here and old and installation(home) == state:
                 _launch_locked(home, state, 780)
+                if handoff:
+                    # The outgoing monitor owns the previous instance. Only a
+                    # monitor attached to this launch can reconcile switching.
+                    try:
+                        confirm_worker(home, state, 60, stop_on_timeout=False)
+                    finally:
+                        start_updates(home)
             raise
         finally:
-            if staging.exists():
-                shutil.rmtree(staging)
+            # This is an unused, verified duplicate when the target existed.
+            # The next management transaction also cleans abandoned staging.
+            with contextlib.suppress(OSError):
+                if staging.exists():
+                    shutil.rmtree(staging)
         return {"ok": True, "state": "installed", "version": manifest["version"], "data_preserved": True,
                 "activation_pending": bool(old),
                 "start_required": True, "restart_required": was_running, "release_key": key,
@@ -555,8 +649,14 @@ def _restore_locked(home: Path, state: dict) -> dict:
             or status(home)["state"] == "orphaned"):
         stop_runtime(home)
     ensure_delivery_idle(home)
-    write_json(home / "installation.json", restored)
-    write_json(home / "run" / "activation.json", {"schema": 1, "phase": "rolled_back", "current": previous})
+    try:
+        write_json(home / "installation.json", restored)
+        write_json(home / "run" / "activation.json", {"schema": 1, "phase": "rolled_back", "current": previous})
+    except OSError:
+        # The atomic installation pointer is authoritative, never a stale
+        # diagnostic journal. Do not lose the recovered launch on log failure.
+        if installation(home) != restored:
+            raise
     return restored
 
 
@@ -613,7 +713,16 @@ def _launch_locked(home: Path, state: dict, timeout: float) -> dict:
     raise ManageError("Launch is not confirmed; open again after startup finishes")
 
 
-def confirm_worker(home: Path, state: dict, timeout: float) -> None:
+class WorkerOffline(ManageError):
+    """The verified app is still running but its answer worker is reconnecting."""
+
+
+def worker_online(state: dict) -> bool:
+    info = request_json(f"http://127.0.0.1:{state['ports']['app']}/api/agent-settings")
+    return isinstance(info, dict) and info.get("worker_online") is True
+
+
+def confirm_worker(home: Path, state: dict, timeout: float, *, stop_on_timeout: bool = True) -> dict:
     # /healthz becomes available before the answer worker connects. Do not
     # commit a candidate that can display the UI but cannot accept work.
     deadline = time.monotonic() + min(60, timeout)
@@ -622,20 +731,167 @@ def confirm_worker(home: Path, state: dict, timeout: float) -> None:
             raise ManageError("Updated supervisor stopped before the answer worker connected")
         try:
             owned_health(state, runtime_record(home) or {})
-            info = request_json(f"http://127.0.0.1:{state['ports']['app']}/api/agent-settings")
-            if isinstance(info, dict) and info.get("worker_online") is True:
-                owned_health(state, runtime_record(home) or {})
-                return
-        except (ManageError, OSError, ValueError):
+            if worker_online(state):
+                owner = runtime_record(home) or {}
+                owned_health(state, owner)
+                return owner
+        except (ManageError, OSError, ValueError, http.client.HTTPException):
             pass
         time.sleep(0.4)
     # An active answer or an unknown owner always takes precedence over
     # rollback. Only the normal idle-only shutdown path is authorized.
-    stop_runtime(home, cancel=False)
-    raise ManageError("Updated answer worker did not connect")
+    if stop_on_timeout:
+        stop_runtime(home, cancel=False)
+    raise WorkerOffline("Updated answer worker did not connect")
 
 
-def start_runtime(home: Path, *, timeout: float = 780, open_browser: bool = False, expected_key: str | None = None) -> dict:
+def start_updates(home: Path) -> None:
+    """Attach to this launch only, outside the runtime's process group/Windows job."""
+    for attempt in range(2):
+        try:
+            _attach_updates(home)
+            return
+        except (ManageError, OSError, KeyError, ValueError, subprocess.SubprocessError, http.client.HTTPException):
+            if attempt == 0:
+                time.sleep(.25)
+
+
+def _attach_updates(home: Path) -> None:
+    state = installation(home)
+    record = runtime_record(home)
+    if not record or pending_activation(home, state) or not lock_held(home / "run/supervisor.lock"):
+        return
+    script = current_release(home, state) / "app/scripts/docpin_updates.py"
+    if not script.is_file():
+        return
+    if lock_held(home / "run/app-monitor.lock"):
+        receipt = home / "run/app-updates.json"
+        if receipt.is_file() and read_json(receipt).get("instance") == record["instance_id"]:
+            return
+    checked_release(home, state)
+    owned_health(state, record)
+    env = host_environment()
+    if os.environ.get("CODEX_HOME"):
+        env["CODEX_HOME"] = os.environ["CODEX_HOME"]
+    options = ({"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP}
+               if os.name == "nt" else {"start_new_session": True})
+    with (home / "logs/app-updates.log").open("ab") as log:
+        subprocess.Popen([state["controller_python"], "-E", "-s", "-B", str(script),
+                          "--home", str(home), "--instance", record["instance_id"]],
+                         cwd=home, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, **options)
+
+
+def recheck_activation(home: Path, state: dict, owner: dict) -> None:
+    # After first readiness a worker reconnect is not a failed launch. Sample
+    # once under the management lock; wait for the next probe outside it.
+    owned_health(state, owner)
+    online = worker_online(state)
+    if not same_launch(home, owner) or installation(home) != state:
+        raise ManageError("The launch changed while checking activation")
+    if not lock_held(home / "run/supervisor.lock"):
+        raise WorkerOffline("The supervisor exited during activation")
+    owned_health(state, owner)
+    if not online:
+        raise WorkerOffline("The confirmed worker is reconnecting")
+
+
+def confirm_activation(home: Path, state: dict, timeout: float, *, monitor_owner: dict | None = None) -> None:
+    """Commit only the launch whose health and worker have been observed."""
+    confirmed = {**state, "activation_pending": False}
+    if monitor_owner and not same_launch(home, monitor_owner):
+        raise ManageError("The launch changed before saving activation")
+    if monitor_owner and not lock_held(home / "run/supervisor.lock"):
+        raise WorkerOffline("The supervisor exited before saving activation")
+    owner = monitor_owner or runtime_record(home)
+    for attempt in range(2):
+        try:
+            write_json(home / "run/activation.json", {"schema": 1, "phase": "confirmed",
+                                                     "current": state["current"]})
+            write_json(home / "installation.json", confirmed)
+            return
+        except OSError:
+            # The atomic replacement may already have committed. A transient
+            # storage error is not permission to switch to a different launch.
+            saved = installation(home)
+            if saved == confirmed:
+                return
+            if (attempt or saved != state or not owner or not same_launch(home, owner)
+                    or not lock_held(home / "run/supervisor.lock")):
+                raise
+            if monitor_owner:
+                recheck_activation(home, state, owner)
+            else:
+                owned_health(state, owner)
+                confirm_worker(home, state, timeout, stop_on_timeout=False)
+
+
+def _start_previous_locked(home: Path, state: dict, timeout: float) -> dict:
+    if (installation(home) != state or not pending_activation(home, state)
+            or lock_held(home / "run/supervisor.lock") or lock_held(home / "run/launcher.lock")
+            or status(home)["state"] != "stopped"):
+        raise ManageError("Cannot restore while a launch is active or ownership has changed")
+    restored = _restore_locked(home, state)
+    result = _launch_locked(home, restored, timeout)
+    try:
+        confirm_worker(home, restored, timeout, stop_on_timeout=False)
+    except WorkerOffline:
+        # The previous release is already verified. Leave its server and
+        # reconnecting worker alive; never report an unobserved connection.
+        if status(home)["state"] != "running":
+            raise
+        result["worker_online"] = False
+    result.update(recovered=True, failed_version=state["current"]["version"])
+    return result
+
+
+def resume_confirmation(home: Path, state: dict, owner: dict, timeout: float, *,
+                        awaiting_idle: bool = False) -> dict | None:
+    """The outgoing background monitor owns this repair, not a user command."""
+    delay = 1
+    while True:
+        # Release the management lock between retries so another operator may
+        # stop, reopen or roll back the app. Never replace a live owner.
+        time.sleep(delay)
+        try:
+            with locked(home / "run/management.lock", blocking=True):
+                saved = installation(home)
+                if not same_launch(home, owner):
+                    raise ManageError("The launch changed while saving activation")
+                if saved == {**state, "activation_pending": False}:
+                    return
+                if saved != state:
+                    raise ManageError("Installation changed while saving activation")
+                if not lock_held(home / "run/supervisor.lock"):
+                    record = runtime_record(home) or {}
+                    cancel = home / "run/cancel.json"
+                    if (record.get("state") != "failed" or not record.get("exit_code")
+                            or (cancel.exists() and read_json(cancel).get("instance_id") == owner["instance_id"])):
+                        raise ManageError("The launch stopped while saving activation")
+                    return _start_previous_locked(home, state, timeout)
+                try:
+                    recheck_activation(home, state, owner)
+                except WorkerOffline:
+                    if not awaiting_idle:
+                        raise
+                    # A first-start timeout hit a busy app. Only the same
+                    # idle barrier may allow rollback; never cancel research.
+                    stop_runtime(home, cancel=False)
+                    return _start_previous_locked(home, state, timeout)
+                awaiting_idle = False
+                confirm_activation(home, state, timeout, monitor_owner=owner)
+                return
+        except (WorkerOffline, WorkInProgress):
+            delay = min(10, delay * 2)
+        except (OSError, http.client.HTTPException, ResponseUnavailable):
+            # Metadata reads and health checks can fail on the same outage as
+            # the write. A mismatched identity (ManageError) still stops here.
+            delay = min(60, delay * 2)
+
+
+def start_runtime(home: Path, *, timeout: float = 780, open_browser: bool = False,
+                  expected_key: str | None = None, monitor_handoff: bool = False) -> dict:
+    delayed_owner = None
+    awaiting_idle = False
     with locked(home / "run" / "management.lock"):
         state = installation(home)
         if expected_key is not None and (state.get("current") or {}).get("key") != expected_key:
@@ -650,31 +906,46 @@ def start_runtime(home: Path, *, timeout: float = 780, open_browser: bool = Fals
         try:
             result = _launch_locked(home, state, timeout)
             if pending:
-                confirm_worker(home, state, timeout)
-        except (ManageError, OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+                launch = runtime_record(home) if monitor_handoff and expected_key else None
+                try:
+                    owner = confirm_worker(home, state, timeout)
+                except (WorkInProgress, ResponseUnavailable, OSError, http.client.HTTPException):
+                    if not launch or not same_launch(home, launch):
+                        raise
+                    delayed_owner = launch
+                    awaiting_idle = True
+        except (ManageError, OSError, ValueError, KeyError, subprocess.SubprocessError, http.client.HTTPException):
             if (not pending or lock_held(home / "run/supervisor.lock")
                     or lock_held(home / "run/launcher.lock") or status(home)["state"] == "orphaned"):
                 raise
-            restored = _restore_locked(home, state)
-            result = _launch_locked(home, restored, timeout)
-            confirm_worker(home, restored, timeout)
-            result.update(recovered=True, failed_version=state["current"]["version"])
+            result = _start_previous_locked(home, state, timeout)
         else:
-            if pending:
+            if pending and not delayed_owner:
                 # Only an owned health response for this exact version commits
                 # activation. A failed confirmation write remains restartable.
-                write_json(home / "run/activation.json", {"schema": 1, "phase": "confirmed",
-                                                         "current": state["current"]})
-                write_json(home / "installation.json", {**state, "activation_pending": False})
-                result["activation_pending"] = False
+                try:
+                    confirm_activation(home, state, timeout,
+                                       monitor_owner=owner if monitor_handoff and expected_key else None)
+                except (OSError, http.client.HTTPException, WorkerOffline, ResponseUnavailable):
+                    if not monitor_handoff or not expected_key or not owner:
+                        raise
+                    delayed_owner = owner
+    if delayed_owner:
+        result = resume_confirmation(home, state, delayed_owner, timeout, awaiting_idle=awaiting_idle) or result
+    if pending:
+        result["activation_pending"] = False
+    start_updates(home)
     if open_browser:
         webbrowser.open(result["url"])
     return result
 
 
-def stop_runtime(home: Path, *, cancel: bool = False) -> dict:
+def stop_runtime(home: Path, *, cancel: bool = False, handoff: dict | None = None) -> dict:
     state = installation(home)
     record = runtime_record(home)
+    if handoff and (cancel or not record or record.get("instance_id") != handoff["instance_id"]
+                    or not lock_held(home / "run" / "supervisor.lock")):
+        raise ManageError("The active update owner changed")
     if not lock_held(home / "run" / "supervisor.lock"):
         if lock_held(home / "run" / "launcher.lock"):
             raise ManageError("An orphaned launcher still owns this installation; no code or data was removed")
@@ -689,10 +960,25 @@ def stop_runtime(home: Path, *, cancel: bool = False) -> dict:
     else:
         try:
             owned_health(state, record)
-        except OSError as error:
-            raise ManageError("Runtime is not ready; stop --cancel explicitly cancels only this owned launch") from error
-        request_json(f"http://127.0.0.1:{state['ports']['app']}/api/local-runtime/stop",
-                     payload={"instance_id": record["instance_id"]}, headers={"X-DocPin-Control": record["control_token"]}, timeout=45)
+        except (OSError, http.client.HTTPException, ValueError) as error:
+            raise ResponseUnavailable("Runtime health could not be confirmed; no stop was sent") from error
+        try:
+            request_json(f"http://127.0.0.1:{state['ports']['app']}/api/local-runtime/stop",
+                         payload=handoff or {"instance_id": record["instance_id"]},
+                         headers={"X-DocPin-Control": record["control_token"]}, timeout=45)
+        except (OSError, ValueError, http.client.HTTPException):
+            # Only an unconfirmed candidate may be stopped here on worker
+            # timeout. If its ACK vanished, drain its own locks before rollback.
+            if handoff or not pending_activation(home, state):
+                raise
+            deadline = time.monotonic() + 30
+            while lock_held(home / "run/supervisor.lock") or lock_held(home / "run/launcher.lock"):
+                if not same_launch(home, record) or time.monotonic() >= deadline:
+                    raise
+                time.sleep(.1)
+            if (installation(home) != state or not same_launch(home, record)
+                    or status(home)["state"] != "stopped"):
+                raise
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         if not lock_held(home / "run" / "supervisor.lock") and not lock_held(home / "run" / "launcher.lock"):
@@ -747,7 +1033,9 @@ def supervise(home: Path, instance: str) -> int:
                         owned_health(state, record)
                         record["state"] = "running"
                         write_json(home / "run" / "runtime.json", record)
-                    except (OSError, ValueError, ManageError):
+                    except (OSError, ValueError, ManageError, http.client.HTTPException):
+                        # A lost probe says nothing about the child. Leave it
+                        # starting; the next poll must confirm the same owner.
                         pass
                 time.sleep(0.2)
         finally:

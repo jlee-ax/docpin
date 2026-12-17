@@ -16,7 +16,8 @@ RUNNERS = {"ubuntu-latest": ("Linux", "X64"), "macos-latest": ("macOS", "ARM64")
            "windows-latest": ("Windows", "X64")}
 TESTS = {"Verify sources", "Release tests", "Answer delivery", "Installer tests", "Suggestion submission",
          "Suggestion handoff", "Build distribution", "Review tests", "Verify archive",
-         "History archive tests", "Policy tests", "Stable update recovery", "Record verified package"}
+         "History archive tests", "Policy tests", "Stable update recovery", "Record verified package",
+         "Automatic updates", "In-flight submissions"}
 
 
 def receipt_name(label, attempt, digest):
@@ -35,7 +36,7 @@ def matrix_passed(jobs, commit, *, main=False):
             return False
         required = set(TESTS)
         if label == "ubuntu-latest":
-            required.add("Workspace browser tests")
+            required.update({"Workspace browser tests", "Update and submission browser tests"})
         if main:
             required.add("Upload main receipt")
         passed = {step["name"] for step in job["steps"] if step["conclusion"] == "success"}
@@ -125,7 +126,7 @@ def main():
         if tag and source.isdecimal() and env["VERIFY_RESULT"] == "skipped" and env["PROOF_RESULT"] == "success":
             print("Verified tag via main run", source, commit)
             return
-        if env["PROOF_RESULT"] == "failure":
+        if (tag and env["PROOF_RESULT"] != "success") or env["PROOF_RESULT"] == "failure":
             raise SystemExit("Tag verification failed")
         if env["VERIFY_RESULT"] != "success" or not matrix_passed(
                 records(repo, env["GITHUB_RUN_ID"], "jobs"), env.get("PR_HEAD") or commit,

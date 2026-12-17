@@ -493,6 +493,13 @@ class HistoryEnrichmentQueue:
             "last_owner_turn": state.get("last_owner_turn", ""),
         }
 
+    def has_live_claim(self, *, now: datetime | None = None) -> bool:
+        """Read-only restart check. Recovery and retry accounting belong to the queue."""
+        instant = _utc(now)
+        with _WRITE_LOCK:
+            return any(item["status"] == "claimed" and not _lease_expired(item, instant)
+                       for item in self._load_shared()["jobs"])
+
     def provider_active(self, *, now: datetime | None = None) -> bool:
         """Check only the live provider reservation when claiming foreground work."""
         instant = _utc(now)

@@ -2,6 +2,10 @@
 
 <p align="center"><a href="README.md">DocPin</a> · <strong>English</strong> · <a href="CHANGELOG.ko.md" lang="ko">한국어</a> · <a href="CHANGELOG.zh-CN.md" lang="zh-CN">简体中文</a> · <a href="CHANGELOG.ja.md" lang="ja">日本語</a></p>
 
+## 0.1.50 - Release candidate
+
+DocPin can now check for updates in the app, notify you of a new release, or install it automatically when idle. The updater waits for active requests, unsaved drafts and Research Vault transfers.
+
 ## 0.1.49 - Release candidate
 
 - Citation cards preserve equation numbers and inline math in their original context.

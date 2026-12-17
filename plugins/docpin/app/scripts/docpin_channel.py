@@ -84,6 +84,8 @@ def dispatch(home: Path, action: str, token: str | None) -> dict:
     result = json.loads(lines[-1].decode("utf-8"))
     if not isinstance(result, dict) or (completed.returncode == 0) != (result.get("ok") is True):
         raise ManageError("Unconfirmed update outcome; check the installed app status")
+    if action == "update" and result.get("running_version"):
+        manager.start_updates(home)
     return result
 
 

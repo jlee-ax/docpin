@@ -54,7 +54,7 @@
 
 ## インストール
 
-DocPin は **Apple シリコン搭載の Mac と x64 版 Windows PC** で動作します。この手順では [v0.1.49](https://github.com/jlee-ax/docpin/releases/tag/v0.1.49) を使用します。バージョンごとの変更点は[変更履歴](CHANGELOG.ja.md)をご覧ください。
+DocPin は **Apple シリコン搭載の Mac と x64 版 Windows PC** で動作します。この手順では [v0.1.50](https://github.com/jlee-ax/docpin/releases/tag/v0.1.50) を使用します。バージョンごとの変更点は[変更履歴](CHANGELOG.ja.md)をご覧ください。
 
 **<img src="docs/images/badges/step-register.png" width="43" height="22" alt="手順 1"> プラグインを登録** → **<img src="docs/images/badges/step-launch.png" width="43" height="22" alt="手順 2"> DocPin をインストールして開く**
 
@@ -66,7 +66,7 @@ DocPin は **Apple シリコン搭載の Mac と x64 版 Windows PC** で動作�
 macOS ではターミナル、Windows では PowerShell で次のコマンドを実行します。
 
 ```sh
-codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.49
+codex plugin marketplace add https://github.com/jlee-ax/docpin --ref v0.1.50
 codex plugin add docpin@docpin
 ```
 
@@ -95,7 +95,7 @@ Install DocPin and open it.
 
 [インストールガイド](docs/INSTALL.ja.md) · [トラブルシューティング](docs/TROUBLESHOOTING.ja.md) · [インストールと復旧の検証記録](docs/evaluation/installation.ja.md)
 
-> <sub>**アップデート** · DocPin プラグインは Codex が自動で更新します。DocPin アプリはユーザーの承認後に更新されます。</sub><br><sub>0.1.48 から正式に対応しています。以前のバージョンをお使いの場合は、[最新版に更新してください。](docs/MANAGEMENT.ja.md#github-安定チャネルで更新する)</sub>
+> <sub>**アップデート** · `stable` では Codex がプラグインを自動更新します。0.1.50 からは、アプリも作業がないときに自動更新できます。 [アップデートの設定](docs/MANAGEMENT.ja.md#github-安定チャネルで更新する)</sub>
 
 ## データの取り扱い
 
@@ -282,7 +282,7 @@ Evidence と History の記録には **1,031 件のリクエスト**があり、
 
 ## 利用条件
 
-[**DocPin Source-Available License 1.1**](docs/license.ja.md) は、個人利用、研究、社内業務を含む組織内での利用と非公開の改変を認めています。公式リリースをそのまま使う場合は、外部向けの無料 Web サービスを運営できます。改変版を無料でホスティングする場合や、複製物を組織外に別途配布する場合は、事前に書面で許諾を得てください。原版・改変版の販売と、外部利用者に料金を課すホスティングは禁止されています。詳しい条件は [v0.1.49 に同梱のライセンス](https://github.com/jlee-ax/docpin/blob/v0.1.49/LICENSE) をご覧ください。
+[**DocPin Source-Available License 1.1**](docs/license.ja.md) は、個人利用、研究、社内業務を含む組織内での利用と非公開の改変を認めています。公式リリースをそのまま使う場合は、外部向けの無料 Web サービスを運営できます。改変版を無料でホスティングする場合や、複製物を組織外に別途配布する場合は、事前に書面で許諾を得てください。原版・改変版の販売と、外部利用者に料金を課すホスティングは禁止されています。詳しい条件は [v0.1.50 に同梱のライセンス](https://github.com/jlee-ax/docpin/blob/v0.1.50/LICENSE) をご覧ください。
 
 不具合や改善案は [GitHub Issues](https://github.com/jlee-ax/docpin/issues) で、コードや文書の変更はフォークからのプルリクエスト（PR）で受け付けています。著作権は貢献者に帰属します。PR の提出時に、GitHub の公式リリースおよびプラグインマーケットでの配布に同意してください。`main` へのマージはメンテナーが判断します。
 

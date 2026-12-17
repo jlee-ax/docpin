@@ -23,7 +23,7 @@ class DistributionChecks(unittest.TestCase):
         for number, label in enumerate(p.RUNNERS):
             tests = p.TESTS | {"Upload main receipt"}
             if label == "ubuntu-latest":
-                tests.add("Workspace browser tests")
+                tests.update({"Workspace browser tests", "Update and submission browser tests"})
             self.jobs.append(dict(name=f"verify ({label})", head_sha=self.commit, runner_id=100+number,
                                   labels=[label], conclusion="success",
                                   steps=[dict(name=t, conclusion="success") for t in tests]))
@@ -89,6 +89,18 @@ class DistributionChecks(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 p.main()
 
+    def test_tag_gate_requires_proof_even_with_successful_os_checks(self):
+        env = dict(GITHUB_REPOSITORY=self.repo, GITHUB_SHA=self.commit,
+                   GITHUB_REF=f"refs/tags/v{p.VERSION}", GITHUB_EVENT_NAME="push",
+                   VERIFY_RESULT="success", PROOF_RESULT="success", GITHUB_RUN_ID="12")
+        with patch.dict(p.os.environ, env, clear=True), patch.object(p.sys, "argv", ["policy", "gate"]), \
+                patch.object(p, "records", return_value=self.jobs):
+            p.main()
+            for status in ("skipped", "cancelled", "failure", ""):
+                p.os.environ["PROOF_RESULT"] = status
+                with self.subTest(status=status), self.assertRaises(SystemExit):
+                    p.main()
+
     def test_invalid_distribution_blocks_receipt_creation_and_tag_reuse(self):
         env = dict(GITHUB_REPOSITORY=self.repo, GITHUB_SHA=self.commit, GITHUB_EVENT_NAME="push")
         for action, ref in (("resolve", f"refs/tags/v{p.VERSION}"), ("record", "refs/heads/main")):
@@ -106,14 +118,56 @@ class DistributionChecks(unittest.TestCase):
                 lookup.assert_not_called()
                 output.assert_not_called()
 
-    def test_workflow_keeps_required_steps(self):
-        workflow = (p.ROOT / p.WORKFLOW).read_text(encoding="utf8")
-        for item in p.TESTS | {"Workspace browser tests", "Upload main receipt"}:
+    def test_update_checks_cannot_be_skipped_or_removed(self):
+        for index, label in enumerate(p.RUNNERS):
+            checks = ["Automatic updates", "In-flight submissions"]
+            if label == "ubuntu-latest":
+                checks.append("Update and submission browser tests")
+            for name in checks:
+                for conclusion in ("skipped", "failure", None):
+                    with self.subTest(label=label, step=name, conclusion=conclusion):
+                        jobs = deepcopy(self.jobs)
+                        steps = jobs[index]["steps"]
+                        steps[:] = [step for step in steps if step["name"] != name]
+                        if conclusion:
+                            steps.append({"name": name, "conclusion": conclusion})
+                        self.assertFalse(p.matrix_passed(jobs, self.commit))
+                        self.assertFalse(self.eligible(jobs=jobs))
+
+    def check_required_steps(self, workflow):
+        for item in p.TESTS | {"Workspace browser tests", "Update and submission browser tests",
+                              "Upload main receipt"}:
             self.assertEqual(workflow.count("- name: "+item+"\n"), 1)
+        self.assertTrue((p.ROOT / "tools/test_stable_update_idle.py").is_file())
+        # Pin the whole step: YAML folds indented continuations into the
+        # command, so matching just the run: line can hide a filtered suite.
+        for name, body in {
+            "Stable update recovery": "run: python -B -m unittest discover -s tools -p 'test_stable*.py'",
+            "Automatic updates": "working-directory: tools\n        run: python -B -m unittest -v test_app_updates",
+            "In-flight submissions": "working-directory: tools\n        run: python -B -m unittest -v test_update_submissions",
+            "Update and submission browser tests": (
+                "if: runner.os == 'Linux'\n        env:\n          PLAYWRIGHT_BROWSER_CHANNEL: chrome\n"
+                '        run: PLAYWRIGHT_MODULE="$PWD/tools/browser/node_modules/playwright-core" '
+                'node tools/test_suggestion_submit_browser.mjs'
+            ),
+        }.items():
+            self.assertIn(f"\n      - name: {name}\n        {body}\n      - name: ", workflow)
         self.assertIn("os: [ubuntu-latest, macos-latest, windows-latest]", workflow)
         self.assertIn("cancel-in-progress: " + "$" + "{{ github.event_name == 'pull_request' }}", workflow)
         self.assertIn("needs: [tag-proof, verify]", workflow)
         self.assertNotIn("continue-on-error:", workflow)
+
+    def test_workflow_keeps_required_steps(self):
+        self.check_required_steps((p.ROOT / p.WORKFLOW).read_text(encoding="utf8"))
+
+    def test_reject_partial_or_ignored_update_runs(self):
+        workflow = (p.ROOT / p.WORKFLOW).read_text(encoding="utf8")
+        command = "node tools/test_suggestion_submit_browser.mjs"
+        for substitute in ("echo " + command, command + " --case selected",
+                           command + "\n          --case late-startup-after-library",
+                           command + "\n          || echo skipped"):
+            with self.subTest(command=substitute), self.assertRaises(AssertionError):
+                self.check_required_steps(workflow.replace(command, substitute))
 
 
 if __name__ == "__main__":

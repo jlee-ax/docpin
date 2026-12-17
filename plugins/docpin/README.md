@@ -5,9 +5,9 @@ Windows x64 are supported. This desktop-only plugin uses setup/manage skills,
 not lifecycle hooks or a remote hosted service.
 
 [Overview](https://github.com/jlee-ax/docpin)
-· [Installation](https://github.com/jlee-ax/docpin/blob/v0.1.49/docs/INSTALL.md)
-· [한국어 설치](https://github.com/jlee-ax/docpin/blob/v0.1.49/docs/INSTALL.ko.md)
-· [Management](https://github.com/jlee-ax/docpin/blob/v0.1.49/docs/MANAGEMENT.md)
+· [Installation](https://github.com/jlee-ax/docpin/blob/v0.1.50/docs/INSTALL.md)
+· [한국어 설치](https://github.com/jlee-ax/docpin/blob/v0.1.50/docs/INSTALL.ko.md)
+· [Management](https://github.com/jlee-ax/docpin/blob/v0.1.50/docs/MANAGEMENT.md)
 
 ## Setup
 
@@ -34,8 +34,13 @@ Use the manage skill for `status`, `doctor`, `start`, `stop`, `rollback`
 or `uninstall`. `install` prepares/installs without starting; `prepare` only
 prepares dependencies. Respect active work; cancellation is an explicit choice.
 
-To follow GitHub releases, opt in once with `channel` from this verified
-package. Codex CLI and Git are required. Use `check-update` to refresh the
+For a GitHub stable installation, open **DocPin updates** beside the theme
+button. Manual is the default. Choose automatic checks with a notification or
+automatic installation when idle. Changes take effect when saved. The app
+checks while running, not as a login service. It defers switching during research.
+
+For a pinned installation, first opt in with `channel` from this verified
+package. Codex CLI and Git are required. On the CLI, use `check-update` to refresh the
 plugin and inspect the stable release. Only after approval, run `update` with
 `--approve <value>` or `-Approve <value>` from that check. Existing installations
 open their saved app until an approved switch. If the first start is interrupted,
