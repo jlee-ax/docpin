@@ -106,7 +106,7 @@ With **Notify me when updates are available**, DocPin checks for updates automat
   <tbody>
     <tr>
       <td align="center">
-        <a href="docs/images/automatic-update-settings.png"><img src="docs/images/automatic-update-settings.png" width="472" alt="DocPin 0.1.50 with Automatically update selected and release details expanded for the 0.1.51 test build" title="The 0.1.51 build shown here was used to test updates."></a>
+        <a href="docs/images/automatic-update-settings.png"><img src="docs/images/automatic-update-settings.png" width="400" alt="DocPin 0.1.50 shows “Up to date” with “Automatically update” selected."></a>
       </td>
     </tr>
   </tbody>

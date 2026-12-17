@@ -106,7 +106,7 @@ DocPin 0.1.50 からは、**Automatically update** を一度有効にすると�
   <tbody>
     <tr>
       <td align="center">
-        <a href="docs/images/automatic-update-settings.png"><img src="docs/images/automatic-update-settings.png" width="472" alt="DocPin 0.1.50 で Automatically update を選び、テスト版 0.1.51 のリリース情報を展開した画面" title="画面の 0.1.51 は更新の検証に使用したテスト版です。"></a>
+        <a href="docs/images/automatic-update-settings.png"><img src="docs/images/automatic-update-settings.png" width="400" alt="DocPin 0.1.50 で「Up to date」と表示され、「Automatically update」が選択されている画面"></a>
       </td>
     </tr>
   </tbody>
