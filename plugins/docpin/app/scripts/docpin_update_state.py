@@ -168,7 +168,10 @@ class LocalUpdates:
         self.lock = threading.Lock()
         self.tabs = {}
         self.drafts = {}
+        self.departed = {}
+        self.overflow = {}
         self.stream_count = 0
+        self.dedicated_count = 0
         self.group_count = 0
         self.drain = None
         self.stopping = False
@@ -195,21 +198,36 @@ class LocalUpdates:
         return view(state, self.instance, self.version, manager.lock_held(self.home / "run/app-monitor.lock"))
 
     @contextmanager
-    def watch_draft(self, body):
+    def watch_draft(self, body, *, upgraded=False):
         """Tie a draft to a live loopback stream, independent of JS timers."""
         if (set(body) != {"action", "client", "instance"} or body["action"] not in ("watch-draft", "watch-editors")
+                or upgraded and body["action"] != "watch-draft"
                 or not re.fullmatch(r"[a-f0-9]{32}", body["client"])):
             raise ValueError("Invalid draft watch")
         shared = body["action"] == "watch-editors"
+        dedicated = not shared and not upgraded
         key = shared, body["client"]
         watch = object()
         with self.lock:
-            if self.stopping or body["instance"] != self.instance:
+            self.prune()
+            if self.stopping or body["instance"] != self.instance or body["client"] in self.departed:
                 raise Changed("App restarted")
-            if (self.stream_count >= MAX_UPDATE_CLIENTS
-                    or not shared and self.stream_count - self.group_count >= MAX_DRAFT_STREAMS):
+            if upgraded and body["client"] not in self.overflow:
+                raise Changed("No pending draft fallback")
+            if dedicated and self.dedicated_count >= MAX_DRAFT_STREAMS:
+                # Also recognize a pending pin from an older page. It is
+                # protected by the cohort until the last HTTP watch ends.
+                client = body["client"]
+                if client in self.overflow or len(self.overflow) < MAX_UPDATE_CLIENTS:
+                    self.overflow[client] = time.monotonic()
+                    previous = self.tabs.get(client)
+                    if previous and previous.sequence and previous.pinned:
+                        self.tabs[client] = previous._replace(pinned=False)
+                raise Changed("No draft stream available")
+            if self.stream_count >= MAX_UPDATE_CLIENTS:
                 raise Changed("No draft stream available")
             self.stream_count += 1
+            self.dedicated_count += int(dedicated)
             self.group_count += int(shared)
             self.drafts[key] = watch
             self.drain = None
@@ -218,14 +236,20 @@ class LocalUpdates:
         finally:
             with self.lock:
                 self.stream_count -= 1
+                self.dedicated_count -= int(dedicated)
                 self.group_count -= int(shared)
+                now = time.monotonic()
+                if dedicated and not self.dedicated_count:
+                    for client in self.overflow:
+                        self.overflow[client] = now
+                        if client in self.tabs:
+                            self.tabs[client] = self.tabs[client]._replace(updated=now)
                 # A late disconnect must not release a newer edit.
                 if self.drafts.get(key) is watch:
                     del self.drafts[key]
-                    now = time.monotonic()
                     for client, tab in self.tabs.items():
                         if tab.watcher(client) == key or (shared and not self.group_count and tab.group):
-                            self.tabs[client] = tab._replace(updated=now)
+                            self.tabs[client] = tab._replace(updated=now, pinned=tab.pinned and not tab.sequence)
 
     def receive(self, body):
         if not isinstance(body, dict):
@@ -250,6 +274,10 @@ class LocalUpdates:
                         or body["ticket"] is not None and not re.fullmatch(r"[a-f0-9]{32}", body["ticket"])):
                     raise ValueError("Invalid presence")
                 self.prune()
+                if body["client"] in self.departed:
+                    return self.status()
+                if not legacy and body["client"] in self.overflow:
+                    pinned = False
                 if len(self.tabs) >= MAX_UPDATE_CLIENTS and body["client"] not in self.tabs:
                     raise ValueError("Too many clients")
                 previous = self.tabs.get(body["client"])
@@ -262,6 +290,12 @@ class LocalUpdates:
             elif (body.get("action") == "leave" and set(body) == {"action", "client"}
                   and re.fullmatch(r"[a-f0-9]{32}", body["client"])):
                 self.tabs.pop(body["client"], None)
+                self.overflow.pop(body["client"], None)
+                # A bfcache return uses a fresh identity. A keepalive leave
+                # may overtake a presence POST sent before pagehide.
+                if len(self.departed) >= MAX_UPDATE_CLIENTS:
+                    self.departed.pop(next(iter(self.departed)))
+                self.departed[body["client"]] = time.monotonic()
             else:
                 if not self.status()["online"]:
                     raise Changed("Update manager unavailable")
@@ -277,8 +311,12 @@ class LocalUpdates:
         # After leader loss a suspended document may still name the old
         # connection. Preserve its reconnect grace across that handover.
         now = time.monotonic()
+        self.departed = {k: t for k, t in self.departed.items() if now - t < TAB_GRACE_SECONDS}
+        self.overflow = {k: t for k, t in self.overflow.items()
+                         if self.dedicated_count or now - t < TAB_GRACE_SECONDS}
         self.tabs = {k: v for k, v in self.tabs.items()
-                     if v.pinned or (v.group and self.group_count) or v.watcher(k) in self.drafts
+                     if v.pinned or (v.busy and k in self.overflow)
+                     or (v.group and self.group_count) or v.watcher(k) in self.drafts
                      or now - v.updated < TAB_GRACE_SECONDS}
 
     def busy(self, ticket):

@@ -1,5 +1,6 @@
 """Local update policy, ownership and recovery. No network or personal profile."""
 from pathlib import Path
+from contextlib import nullcontext
 import sys
 import tempfile
 import unittest
@@ -126,12 +127,26 @@ class Settings(unittest.TestCase):
         stale = self.saved()
         self.send("policy", mode="manual")
         with patch.object(self.host, "enrollment"), patch.object(self.host, "live", return_value=True), \
-                patch.object(updater, "discover", return_value=OFFER), self.assertRaises(prefs.Changed):
+                patch.object(updater, "discover", return_value=OFFER) as discover, self.assertRaises(prefs.Changed):
             self.host.step(stale)
+        discover.assert_not_called()
         self.assertEqual(self.saved()["mode"], "manual")
         self.assertIsNone(self.saved()["offer"])
         with self.assertRaises(prefs.Changed):
             self.send("policy", mode="auto", revision=stale["revision"])
+
+    def test_rediscovering_a_failed_candidate_preserves_backoff(self):
+        self.send("policy", mode="auto")
+        self.offer()
+        self.host.failure_count = 2
+        with prefs.edit(self.home, OWNER) as state:
+            state.update(phase="checking", issue=None)
+        self.offer()
+        self.assertEqual(self.host.failure_count, 2)
+        with prefs.edit(self.home, OWNER) as state:
+            state.update(phase="checking", offer=None)
+        self.offer()
+        self.assertEqual(self.host.failure_count, 0)
 
     def test_no_url_or_untrusted_remote_command(self):
         initial = self.saved()
@@ -230,6 +245,64 @@ class Settings(unittest.TestCase):
         self.activity(2, busy=False)
         self.activity(1, busy=False, ticket=None)
         self.app.begin(TICKET)
+
+    def test_overflow_stream_protects_a_frozen_editor_but_not_a_crashed_browser(self):
+        self.waiting()
+        other, third = "e" * 32, "f" * 32
+        with patch.object(prefs.time, "monotonic", return_value=1) as clock:
+            with self.draft(), self.draft(other):
+                with self.assertRaises(prefs.Changed), self.draft(third):
+                    self.fail("HTTP watch capacity is still bounded")
+                self.activity(1, pinned=True, client=third)
+                stream = self.app.watch_draft(dict(instance=INSTANCE, action="watch-draft", client=third),
+                                              upgraded=True)
+                stream.__enter__()
+            try:
+                clock.return_value += 86400
+                self.assertTrue(self.app.busy(TICKET))
+            finally:
+                stream.__exit__(None, None, None)
+            self.assertTrue(self.app.busy(TICKET))
+            clock.return_value += prefs.TAB_GRACE_SECONDS
+            self.assertFalse(self.app.busy(TICKET))
+            self.app.begin(TICKET)
+
+    def test_saturation_then_crash_before_fallback_handshake(self):
+        self.waiting()
+        third = "f" * 32
+        with patch.object(prefs.time, "monotonic", return_value=1) as clock:
+            with self.draft(), self.draft("e" * 32):
+                with self.assertRaises(prefs.Changed), self.draft(third):
+                    self.fail("third dedicated HTTP stream")
+                self.activity(1, pinned=True, client=third)
+                clock.return_value += 86400
+                self.assertTrue(self.app.busy(TICKET))
+            self.assertTrue(self.app.busy(TICKET))
+            clock.return_value += prefs.TAB_GRACE_SECONDS
+            self.assertFalse(self.app.busy(TICKET))
+
+    def test_early_pin_is_released_after_saturation_and_crash(self):
+        self.waiting()
+        with patch.object(prefs.time, "monotonic", return_value=10) as clock:
+            with self.draft("e" * 32), self.draft("f" * 32):
+                self.activity(1, pinned=True)
+                with self.assertRaises(prefs.Changed), self.draft():
+                    self.fail("third dedicated HTTP stream")
+                clock.return_value += 86400
+                self.assertTrue(self.app.busy(TICKET))
+            self.assertTrue(self.app.busy(TICKET))
+            clock.return_value += prefs.TAB_GRACE_SECONDS
+            self.assertFalse(self.app.busy(TICKET))
+
+    def test_delayed_draft_or_leave_cannot_revive_closed_tab(self):
+        self.waiting()
+        self.activity(2)
+        self.app.receive(dict(instance=INSTANCE, action="leave", client=TAB))
+        self.activity(3, pinned=True)
+        self.assertFalse(self.app.busy(TICKET))
+        self.activity(4, client="e"*32)
+        self.app.receive(dict(instance=INSTANCE, action="leave", client=TAB))
+        self.assertTrue(self.app.busy(TICKET))
         with self.assertRaises(prefs.Changed), self.draft():
             self.fail("watch on stopped app")
 
@@ -321,6 +394,39 @@ class Settings(unittest.TestCase):
         self.assertFalse(prefs.authorized(self.saved()))
         self.assertFalse(self.app.stopping)
 
+    def test_pi_changed_after_successful_preparation_never_installs(self):
+        self.send("policy", mode="auto")
+        self.offer()
+        host = self.host
+        host.installation = {"ports": {}}
+        release = dict(**OFFER, data_schema=1, pi_version="0.87.1", payload_sha256="b" * 64,
+                       package_sha256="2" * 64, license_sha256=updater.LICENSE_SHA256)
+        runtime = self.home / "data/.pi-agent-runtime.json"
+        runtime.parent.mkdir()
+        manager.write_json(runtime, {"version": "0.87.1"})
+
+        def prepared(*args, **kwargs):
+            pin = updater.setup.selected_pi(self.home, release["pi_version"])
+            manager.write_json(runtime, {"version": "0.87.2"})
+            return {"release": release, "pi_version": pin}
+
+        with (patch.object(host, "live", return_value=True),
+              patch.object(host, "ready", return_value=None),
+              patch.object(host, "enrollment"),
+              patch.object(manager, "installation", return_value=host.installation),
+              patch.object(updater.registry, "inspect", return_value=(self.home, release)),
+              patch.object(updater.registry, "recheck"),
+              patch.object(updater.first_setup, "activation_bundle", return_value=nullcontext(self.home)),
+              patch.object(updater.first_setup, "verified_package", return_value=release),
+              patch.object(updater.setup, "prepare_install", side_effect=prepared),
+              patch.object(manager, "install", return_value={"release_key": NEW["key"]}) as install,
+              patch.object(manager, "start_runtime") as start):
+            with self.assertRaises(updater.Unavailable):
+                host.prepare(self.saved())
+            install.assert_not_called()
+            start.assert_not_called()
+            self.assertEqual(manager.read_json(runtime)["version"], "0.87.2")
+
     def test_stop_conflict_never_reuses_revoked_consent(self):
         self.waiting()
         host = self.host
@@ -339,6 +445,7 @@ class Settings(unittest.TestCase):
               self.assertRaises(prefs.Changed)):
             host.wait_and_apply(OFFER, {**package, "pi_version": "pin"}, NEW, self.home, TICKET, "pin")
         install.assert_called_once()
+        self.assertEqual(install.call_args.kwargs["handoff"]["prepared_pi"], "pin")
         start.assert_not_called()
         self.assertEqual(self.saved()["mode"], "manual")
         self.assertFalse(prefs.authorized(self.saved()))

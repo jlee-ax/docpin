@@ -118,7 +118,7 @@ def prepare_install(home: Path, bundle: Path, python_archive: Path | None, *, ch
             if selected_pi(home, release["pi_version"]) != version:
                 raise manager.ManageError("Pi selection changed during setup; rerun setup without modifying the selection")
             checkpoint("prepared", docker=docker)
-            return {"env": env, "journal": root / "setup.json", "release": release}
+            return {"env": env, "journal": root / "setup.json", "release": release, "pi_version": version}
         except BaseException:
             journal["failed_phase"] = journal["phase"]
             journal["phase"] = "interrupted"

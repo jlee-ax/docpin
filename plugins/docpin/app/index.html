@@ -20179,12 +20179,20 @@
       const view = chatViewForState(state);
       const existing = chatTurns.find(turn => turn.requestId === state.request_id && turn.role === "assistant");
       if (existing) {
-        // A later head can arrive before the old poller observed completion.
-        if (beforeRequestId && existing.kind === "pending" && view.terminal) {
+        // Receipt recovery can see the completed head before its poller.
+        // Keep an active Quick poller's one-shot viewer execution intact.
+        if (existing.kind === "pending" && view.terminal && (beforeRequestId
+          || activeStatusRequestId !== state.request_id || !viewerExecutions.has(state.request_id))) {
           viewerExecutions.delete(state.request_id);
           if (activeStatusRequestId === state.request_id) activeStatusRequestId = "";
           updateChatTurn(existing.id, { ...view, completedAt: state.completed_at || state.updated_at,
             waitingCompanionVisible: false });
+          if (!beforeRequestId) {
+            terminalStatusRequestId = state.request_id;
+            setStatus(view.status, view.statusKind);
+            void loadResearchSuggestions(existing.id);
+            syncChatComposerState();
+          }
         }
         return;
       }
@@ -20310,8 +20318,11 @@
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...body, conversation_context: conversationContextForRequest() })
       });
-      if (!sameSubmissionDraft(draft)) throw new Error("The draft changed before submission.");
-      if (!appConfig?.submission_receipts) return post(payload);
+      // History can be ready while the initial public configuration read is
+      // still in flight. Unknown receipt support is not a legacy server.
+      const config = appConfig || await readAppConfig();
+      if (!sameSubmissionDraft(draft) || appRestarting) throw new Error("The draft changed before submission.");
+      if (!config.submission_receipts) return post(payload);
       const id = crypto.randomUUID().replaceAll("-", "");
       const current = await readSubmission(id);
       const visible = lastChatRequestId();
@@ -20329,11 +20340,11 @@
       }
       const pending = { ticket, draft };
       uncertainSubmission = pending;
+      let result;
+      let confirmedHead = "";
       try {
-        const result = await post({ ...payload, submission: ticket });
+        result = await post({ ...payload, submission: ticket });
         if (!validRequestId(result?.request_id)) throw new Error("Request confirmation is unavailable.");
-        uncertainSubmission = null;
-        return result;
       } catch (error) {
         // A 409 on this fresh operation is a refusal, not a lost response.
         // Still honor a positive receipt and never retry across research scopes.
@@ -20341,12 +20352,25 @@
         const saved = await readSubmission(id).catch(() => null);
         if (!saved || saved.scope !== ticket.scope
           || (!saved.request_id && !pending.conflict && saved.head !== ticket.parent)) throw error;
-        if (saved.request_id && saved.head !== saved.request_id
-          && !await restoreLatestChatTurn(saved.request_id, saved.head, ticket.parent)) throw error;
-        uncertainSubmission = null;
-        if (!saved.request_id) throw error;
-        return { request_id: saved.request_id };
+        if (!saved.request_id) {
+          uncertainSubmission = null;
+          throw error;
+        }
+        result = { request_id: saved.request_id };
+        confirmedHead = saved.head;
       }
+      // A different tab may already own a newer head. Insert this accepted
+      // turn in server order, including any edits, never after its successor.
+      const shown = lastChatRequestId();
+      if ((confirmedHead && confirmedHead !== result.request_id)
+        || (shown && shown !== visible && shown !== result.request_id
+          && !replacedChatRequests.has(result.request_id) && draft.source === chatSourceId)) {
+        if (!await restoreLatestChatTurn(result.request_id, confirmedHead, ticket.parent)) {
+          throw new Error("Check the conversation in the original document.");
+        }
+      }
+      uncertainSubmission = null;
+      return result;
     }
 
     async function submitInlineRequest(suggestion = null, inline = false) {
@@ -20407,7 +20431,7 @@
         // A tab which already acknowledged an idle handoff must reacquire
         // the server before clearing a draft or displaying a submitted turn.
         if (reserveDuringUpdate && !await reserveDuringUpdate()) {
-          if (!suggestion) activeStatusRequestId = "";
+          if (activeStatusRequestId === "submitting") activeStatusRequestId = "";
           return;
         }
         const historyRequest = chatMode === "history";
@@ -20566,9 +20590,13 @@
         if (assistantTurnId) {
           updateChatTurn(assistantTurnId, { text: error.message, kind: "error", waitingCompanionVisible: false });
         }
-        setStatus(error.message, "error");
-        activeStatusRequestId = "";
-        terminalStatusRequestId = "local-error";
+        // Re-entering History may already have transferred status ownership
+        // to the archived turn while this POST was awaiting its receipt.
+        if (!activeStatusRequestId || activeStatusRequestId === "submitting") {
+          setStatus(error.message, "error");
+          activeStatusRequestId = "";
+          terminalStatusRequestId = "local-error";
+        }
       } finally {
         isSubmitting = false;
         syncChatComposerState();
@@ -20648,8 +20676,25 @@
       }, 160);
     }
 
+    let configRead = null;
+    function readAppConfig() {
+      if (!configRead) {
+        configRead = fetch("/api/config", { cache: "no-store", signal: AbortSignal.timeout(8000) })
+          .then(async response => {
+            const data = response.ok && await response.json();
+            if (!data || (typeof data.auth_required !== "boolean" && typeof data.submission_receipts !== "boolean")
+              || ("submission_receipts" in data && typeof data.submission_receipts !== "boolean")) {
+              throw new Error("Couldn’t confirm submission settings. Please try again.");
+            }
+            appConfig = data;
+            return data;
+          }).finally(() => { configRead = null; });
+      }
+      return configRead;
+    }
+
     async function initialize() {
-      appConfig = await fetch("/api/config").then((response) => response.json());
+      await readAppConfig();
       privateApiAvailable = true;
       setAgentStatus("active");
       setStatus("", "");
@@ -20767,6 +20812,7 @@
     });
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
+        if (document.querySelector("#app-updates-dialog[open]")) return;
         if (!arxivSearchPanel.hidden) {
           setArxivSearchOpen(false);
           arxivSearchToggle.focus({ preventScroll: true });
@@ -20782,6 +20828,7 @@
       }
     });
     document.addEventListener("pointerdown", (event) => {
+      if (event.target.closest?.("#app-updates-toggle, #app-updates-dialog, #app-updates-toast")) return;
       if (documentSurface.contains(event.target)) pdfViewportInteractionVersion += 1;
       if (event.button === 0 && event.isPrimary !== false && viewerHighlightState.requests.length
           && (documentSurface.contains(event.target) || event.target === surfaceScroll)) clearViewerHighlights();
@@ -21331,7 +21378,7 @@
         },
         hasDraft: () => Boolean(chatInput.value || (!inlineCommand.hidden && taskInput.value) || chatRevisionDraft
           || (sourceUrlInput.value && sourceUrlInput.value !== displayedSourceUrl)
-          || historyBatchDrafts.length || activeSelection.rects?.length || activeSelection.text
+          || historyBatchDrafts.length || historyBatchUrl.value.trim() || activeSelection.rects?.length || activeSelection.text
           || !document.querySelector("#pdf-note-editor").hidden),
         busy: () => Boolean(isSubmitting || revisionSubmitting || activeStatusRequestId || isOpeningSource || researchVaultBusy
           || arxivSearchState.loading || arxivSearchState.importingId || arxivSearchState.previewingId

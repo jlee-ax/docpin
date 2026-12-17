@@ -110,6 +110,8 @@ class Monitor:
 
     def check(self, state):
         self.enrollment()
+        if load(self.home, self.owner)["revision"] != state["revision"]:
+            raise Changed("Update settings changed")
         offer = discover(self.root, self.current)
         if not self.live():
             raise Changed()
@@ -121,7 +123,9 @@ class Monitor:
                 value.update(offer=None, phase="idle")
             elif authorized(value):
                 value["phase"] = "preparing"
-        self.failure_count = 0
+        # Rediscovery of a repeatedly failing installation is not a recovery.
+        if value["phase"] != "preparing" or offer != state["offer"]:
+            self.failure_count = 0
 
     def authorized(self, offer, revision):
         state = load(self.home, self.owner)
@@ -161,10 +165,11 @@ class Monitor:
                 raise
             except ERRORS as error:
                 raise Unavailable("prepare") from error
-            if manager.release_identity(prepared["release"]) != target:
+            pin = prepared["pi_version"]
+            if (manager.release_identity(prepared["release"]) != target
+                    or setup.selected_pi(self.home, release["pi_version"]) != pin):
                 raise Unavailable("verification")
             check()
-            pin = setup.selected_pi(self.home, release["pi_version"])
             ticket = secrets.token_hex(16)
             with edit(self.home, self.owner, revision) as value:
                 value.update(phase="waiting", ticket=ticket, target=target["key"], reason="checking")
@@ -215,7 +220,7 @@ class Monitor:
                 approval = {"installation_id": self.owner, "from": self.current, "to": target}
                 try:
                     result = manager.install(self.home, frozen, ports=self.installation["ports"],
-                                             update=True, approval=approval, handoff=handoff)
+                                             update=True, approval=approval, handoff={**handoff, "prepared_pi": pin})
                 except manager.ManageError as error:
                     # Work can finish between the stop conflict and another
                     # probe. Recheck consent and ownership on the next pass.

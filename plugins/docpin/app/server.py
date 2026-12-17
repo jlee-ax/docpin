@@ -13468,6 +13468,9 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 return
             raise AppError(HTTPStatus.NOT_FOUND, "app updates are unavailable")
         try:
+            if method == "GET" and self.headers.get("Upgrade", "").lower() == "websocket":
+                self.watch_overflow_draft(updates)
+                return
             if method == "GET":
                 result = updates.status()
             elif method == "POST":
@@ -13491,6 +13494,37 @@ class ViewerHandler(BaseHTTPRequestHandler):
         except (app_updates.manager.ManageError, OSError) as error:
             raise AppError(HTTPStatus.SERVICE_UNAVAILABLE, "app update settings unavailable") from error
         self.send_json(result, private=True)
+
+    def watch_overflow_draft(self, updates) -> None:
+        # A passive, same-origin socket keeps a suspended editor alive without
+        # using another slot in the browser's limited HTTP/1 connection pool.
+        # No application messages (in particular no draft content) are accepted.
+        protocol = self.headers.get("Sec-WebSocket-Protocol", "")
+        match = re.fullmatch(r"docpin-draft\.([a-f0-9]{32})\.([a-f0-9]{32})", protocol)
+        key = self.headers.get("Sec-WebSocket-Key", "")
+        if (not self.headers.get("Origin") or not self.origin_allowed()
+                or self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin"):
+            raise AppError(HTTPStatus.FORBIDDEN, "same-origin app settings required")
+        if (not match or not re.fullmatch(r"[A-Za-z0-9+/]{22}==", key)
+                or self.headers.get("Sec-WebSocket-Version") != "13"
+                or "upgrade" not in {s.strip().lower() for s in self.headers.get("Connection", "").split(",")}):
+            raise AppError(HTTPStatus.BAD_REQUEST, "invalid draft watch")
+        body = dict(action="watch-draft", instance=match[1], client=match[2])
+        with updates.watch_draft(body, upgraded=True):
+            digest = hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode("ascii"),
+                                  usedforsecurity=False).digest()
+            self.close_connection = True
+            self.protocol_version = "HTTP/1.1"
+            self.send_response(HTTPStatus.SWITCHING_PROTOCOLS)
+            self.send_header("Connection", "Upgrade")
+            self.send_header("Upgrade", "websocket")
+            self.send_header("Sec-WebSocket-Protocol", protocol)
+            self.send_header("Sec-WebSocket-Accept", base64.b64encode(digest).decode("ascii"))
+            self.end_headers()
+            # The first frame or EOF ends this lease; never parse a payload.
+            with contextlib.suppress(OSError):
+                select.select([self.connection], [], [])
+                self.wfile.write(b"\x88\x00")
 
     def watch_update_draft(self) -> None:
         # No runtime or preference lock is held. A crashed browser closes
@@ -13540,6 +13574,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
             raise AppError(HTTPStatus.FORBIDDEN, "invalid local runtime control")
         data = self.read_json_body()
         ticket = data.pop("update_ticket", None)
+        prepared_pi = data.pop("prepared_pi", None) if ticket is not None and not probe else None
         if data != {"instance_id": instance}:
             raise AppError(HTTPStatus.CONFLICT, "local runtime instance changed")
         updates = getattr(self.server, "app_updates", None)
@@ -13595,6 +13630,11 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 if ticket is not None:
                     try:
                         app_updates.manager.ensure_delivery_idle(updates.home)
+                        # A Pi change can complete during staging, after the
+                        # monitor's last probe. Its writer is now excluded.
+                        pin = app_updates.manager.read_json(updates.home / "data/.pi-agent-runtime.json")
+                        if not prepared_pi or prepared_pi != pin.get("version"):
+                            raise AppError(HTTPStatus.CONFLICT, "Pi selection changed during preparation")
                         updates.begin(ticket)
                     except (app_updates.manager.ManageError, OSError, ValueError) as error:
                         raise AppError(HTTPStatus.CONFLICT, "automatic restart deferred") from error

@@ -448,7 +448,24 @@ async function holdDraft(instance, client, signal, connected) {
     } catch { /* Restricted browser contexts can still use a dedicated watch. */ }
   }
   if (!signal.aborted) {
-    await request({ action: "watch-draft", instance, client }, { signal, connected: () => connected(null) });
+    try {
+      await request({ action: "watch-draft", instance, client }, { signal, connected: () => connected(null) });
+    } catch (error) {
+      if (signal.aborted || error.message !== "409") throw error;
+      // More dedicated HTTP streams would starve document requests. A
+      // passive socket survives timer suspension and closes with the tab.
+      await new Promise(resolve => {
+        const socket = new WebSocket("ws://" + location.host + "/api/app-updates",
+          "docpin-draft." + instance + "." + client);
+        const close = () => socket.close();
+        signal.addEventListener("abort", close, { once: true });
+        socket.onopen = () => connected(null);
+        socket.onclose = () => {
+          signal.removeEventListener("abort", close);
+          resolve();
+        };
+      });
+    }
   }
 }
 
@@ -481,7 +498,7 @@ export async function mountUpdates({ button, busy, hasDraft, handoff }) {
   if (!data?.enabled) return;
   const { dialog, toast } = shell();
   const illuminate = dopinLight(dialog);
-  const client = token();
+  let client = token();
   const find = query => dialog.querySelector(query);
   const radios = Array.from(dialog.querySelectorAll('input[name="update-mode"]'));
   const stateBox = find(".updates-state");
@@ -493,6 +510,7 @@ export async function mountUpdates({ button, busy, hasDraft, handoff }) {
   let changed = false;
   let submitting = false;
   let reconnecting = false;
+  let readerOnline = false;
   let showingRestart = false;
   let sleeping = false;
   let lastInput = 0;
@@ -500,7 +518,7 @@ export async function mountUpdates({ button, busy, hasDraft, handoff }) {
   let serial = 0;
   let lastBusy;
   let sequence = 0;
-  let watch, editorGroup = null, pinDraft = false, retryWatchAt = 0;
+  let watch, editorGroup = null, retryWatchAt = 0;
   button.hidden = false;
   button.setAttribute("aria-controls", dialog.id);
 
@@ -541,7 +559,7 @@ export async function mountUpdates({ button, busy, hasDraft, handoff }) {
     const offer = data.offer;
     const ready = Boolean(offer && (phase === "available" || phase === "restored"));
     const pending = phase === "preparing" || phase === "waiting";
-    const restarting = phase === "switching" || (pending && reconnecting);
+    const restarting = phase === "switching" || (pending && reconnecting && !readerOnline);
     handoff(restarting, data.ticket ? reserveWork : null, syncDraft);
     const locked = reconnecting || phase === "switching" || !data.online;
     // The new API can answer before its update manager is online.
@@ -617,14 +635,13 @@ export async function mountUpdates({ button, busy, hasDraft, handoff }) {
     watch?.abort();
     watch = null;
     editorGroup = null;
-    pinDraft = false;
     retryWatchAt = 0;
   }
 
   function syncDraft() {
     if (sleeping) return;
     if (!changed && !hasDraft()) {
-      if (watch || pinDraft) {
+      if (watch || retryWatchAt) {
         stopWatch();
         schedule(0);
       }
@@ -633,18 +650,18 @@ export async function mountUpdates({ button, busy, hasDraft, handoff }) {
     if (watch || Date.now() < retryWatchAt) return;
     const current = watch = new AbortController();
     // Keep real edits protected even in a suspended background tab.
-    // If streaming is unavailable, fall back to the old non-expiring pin.
+    // While reconnecting, renew busy presence instead of permanently
+    // pinning a tab that may already have disappeared.
     holdDraft(data.instance, client, current.signal, group => {
       if (watch !== current) return;
       editorGroup = group;
-      pinDraft = false;
+      retryWatchAt = 0;
       schedule(0);
     })
       .catch(() => {}).finally(() => {
         if (watch !== current) return;
         watch = null;
         editorGroup = null;
-        pinDraft = true;
         retryWatchAt = Date.now() + 12000;
         schedule(0);
       });
@@ -653,10 +670,22 @@ export async function mountUpdates({ button, busy, hasDraft, handoff }) {
 
   function presence(reserving = false) {
     syncDraft();
-    const work = reserving || !!watch || pinDraft || submitting || busy() || Date.now() - lastInput < 20000;
-    return { action: "presence", instance: data.instance, client, busy: work, pinned: pinDraft,
+    const work = reserving || !!watch || !!retryWatchAt || submitting || busy() || Date.now() - lastInput < 20000;
+    return { action: "presence", instance: data.instance, client, busy: work, pinned: false,
       ...(editorGroup ? { group: editorGroup } : {}),
       ticket: data.ticket, sequence: ++sequence };
+  }
+
+  // The optional settings endpoint can fail while the original reader is
+  // healthy. A different process, even on the same port, is not that reader.
+  async function sameReader(instance) {
+    try {
+      const response = await fetch("/healthz", { cache: "no-store", signal: AbortSignal.timeout(2500) });
+      const health = response.ok && await response.json();
+      return health?.ok === true && health.runtime?.instance_id === instance;
+    } catch {
+      return false;
+    }
   }
 
   async function reserveWork() {
@@ -664,11 +693,16 @@ export async function mountUpdates({ button, busy, hasDraft, handoff }) {
     try {
       const next = await request(presence(true));
       return next.instance === instance && next.phase !== "switching";
-    } catch {
+    } catch (error) {
+      // A rejected reservation is authoritative. On a service outage the
+      // request itself still passes the server's restart and ownership gate.
+      const available = error.message !== "409" && await sameReader(instance);
+      if (data.instance !== instance || data.phase === "switching") return false;
+      readerOnline = available;
       reconnecting = true;
       render();
       schedule(0);
-      return false;
+      return available;
     }
   }
 
@@ -705,10 +739,16 @@ export async function mountUpdates({ button, busy, hasDraft, handoff }) {
       if (rejoined || lostGroup) stopWatch();
       data = next;
       reconnecting = false;
+      readerOnline = false;
+      button.hidden = false;
       render(rejoined);
       schedule(rejoined || lostGroup || !body ? 0 : dialog.open || data.ticket || data.phase === "preparing" ? 1200 : 12000);
-    } catch {
-      if (id !== serial) return;
+    } catch (error) {
+      if (id !== serial || sleeping) return;
+      const available = (data.phase === "waiting" || data.phase === "preparing")
+        && error.message !== "409" && await sameReader(data.instance);
+      if (id !== serial || sleeping) return;
+      readerOnline = available;
       reconnecting = true;
       render();
       schedule(1800);
@@ -797,6 +837,7 @@ export async function mountUpdates({ button, busy, hasDraft, handoff }) {
     request({ action: "leave", instance: data.instance, client }).catch(() => {});
   });
   window.addEventListener("pageshow", () => {
+    if (sleeping) client = token();
     sleeping = false;
     schedule(0);
   });

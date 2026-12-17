@@ -75,10 +75,12 @@ jobs:
         run: python -B -m unittest discover -s tools -p 'test_first_setup*.py'
       - name: Stable update recovery
         run: python -B -m unittest discover -s tools -p 'test_stable*.py'
-      - name: Automatic updates and in-flight submissions
-        run: |
-          python -B -m unittest discover -s tools -p 'test_app_updates.py'
-          python -B -m unittest discover -s tools -p 'test_update_submissions.py'
+      - name: Automatic updates
+        working-directory: tools
+        run: python -B -m unittest -v test_app_updates
+      - name: In-flight submissions
+        working-directory: tools
+        run: python -B -m unittest -v test_update_submissions
       - name: Suggestion submission
         run: python -B tools/test_suggestion_submit.py
       - name: Suggestion handoff
@@ -100,6 +102,11 @@ jobs:
         run: |
           npm ci --prefix tools/browser --no-audit --no-fund --ignore-scripts
           PLAYWRIGHT_MODULE="$PWD/tools/browser/node_modules/playwright-core" node tools/test_workspace_browser.mjs
+      - name: Update and submission browser tests
+        if: runner.os == 'Linux'
+        env:
+          PLAYWRIGHT_BROWSER_CHANNEL: chrome
+        run: PLAYWRIGHT_MODULE="$PWD/tools/browser/node_modules/playwright-core" node tools/test_suggestion_submit_browser.mjs
       - name: Record verified package
         id: receipt
         env:

@@ -23,7 +23,7 @@ class DistributionChecks(unittest.TestCase):
         for number, label in enumerate(p.RUNNERS):
             tests = p.TESTS | {"Upload main receipt"}
             if label == "ubuntu-latest":
-                tests.add("Workspace browser tests")
+                tests.update({"Workspace browser tests", "Update and submission browser tests"})
             self.jobs.append(dict(name=f"verify ({label})", head_sha=self.commit, runner_id=100+number,
                                   labels=[label], conclusion="success",
                                   steps=[dict(name=t, conclusion="success") for t in tests]))
@@ -106,9 +106,26 @@ class DistributionChecks(unittest.TestCase):
                 lookup.assert_not_called()
                 output.assert_not_called()
 
+    def test_update_checks_cannot_be_skipped_or_removed(self):
+        for index, label in enumerate(p.RUNNERS):
+            checks = ["Automatic updates", "In-flight submissions"]
+            if label == "ubuntu-latest":
+                checks.append("Update and submission browser tests")
+            for name in checks:
+                for conclusion in ("skipped", "failure", None):
+                    with self.subTest(label=label, step=name, conclusion=conclusion):
+                        jobs = deepcopy(self.jobs)
+                        steps = jobs[index]["steps"]
+                        steps[:] = [step for step in steps if step["name"] != name]
+                        if conclusion:
+                            steps.append({"name": name, "conclusion": conclusion})
+                        self.assertFalse(p.matrix_passed(jobs, self.commit))
+                        self.assertFalse(self.eligible(jobs=jobs))
+
     def test_workflow_keeps_required_steps(self):
         workflow = (p.ROOT / p.WORKFLOW).read_text(encoding="utf8")
-        for item in p.TESTS | {"Workspace browser tests", "Upload main receipt"}:
+        for item in p.TESTS | {"Workspace browser tests", "Update and submission browser tests",
+                              "Upload main receipt"}:
             self.assertEqual(workflow.count("- name: "+item+"\n"), 1)
         self.assertIn("os: [ubuntu-latest, macos-latest, windows-latest]", workflow)
         self.assertIn("cancel-in-progress: " + "$" + "{{ github.event_name == 'pull_request' }}", workflow)

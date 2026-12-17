@@ -1,5 +1,7 @@
 """An accepted submission survives a dropped HTTP response, not a second claim."""
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+import http.client
 import json
 import os
 from pathlib import Path
@@ -12,6 +14,66 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugins/docpin/app"))
 import server
+
+
+class OverflowWatch(unittest.TestCase):
+    def test_only_live_same_origin_overflow_clients_can_hold_a_socket(self):
+        closed = threading.Event()
+
+        class Handler(server.ViewerHandler):
+            def log_message(self, *args):
+                pass
+
+            def watch_overflow_draft(self, updates):
+                super().watch_overflow_draft(updates)
+                closed.set()
+
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        httpd = self.enterContext(server.DocPinHTTPServer(("127.0.0.1", 0), Handler))
+        host, port = httpd.server_address
+        with patch.dict(os.environ, {"DATA_DIR": str(home / "data")}, clear=True):
+            Handler.config = replace(server.load_config(load_history=False), port=port)
+        instance, client = "a" * 32, "b" * 32
+        updates = httpd.app_updates = server.app_updates.LocalUpdates(home, "c" * 32, instance, "0.1.50")
+        thread = threading.Thread(target=httpd.serve_forever, args=(0.05,), daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 3)
+        self.addCleanup(httpd.shutdown)
+        protocol = f"docpin-draft.{instance}.{client}"
+
+        def handshake(expected, **overrides):
+            headers = {"Origin": f"http://{host}:{port}", "Connection": "Upgrade", "Upgrade": "websocket",
+                       "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==", "Sec-WebSocket-Version": "13",
+                       "Sec-WebSocket-Protocol": protocol, **overrides}
+            connection = http.client.HTTPConnection(host, port, timeout=5)
+            try:
+                connection.request("GET", "/api/app-updates", headers=headers)
+                reply = connection.getresponse()
+                with reply:
+                    self.assertEqual(reply.status, expected)
+                    if expected == 101:
+                        self.assertEqual(reply.getheader("Sec-WebSocket-Accept"), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=")
+                        self.assertEqual(reply.getheader("Sec-WebSocket-Protocol"), protocol)
+                        self.assertTrue(updates.busy(None))
+            finally:
+                connection.close()
+
+        def watch(key):
+            return updates.watch_draft(dict(instance=instance, client=key, action="watch-draft"))
+
+        handshake(409)
+        with watch("d" * 32), watch("e" * 32):
+            with self.assertRaises(server.app_updates.Changed), watch(client):
+                self.fail("HTTP capacity should be full")
+        handshake(403, Origin="https://example.org")
+        handshake(403, **{"Sec-Fetch-Site": "cross-site"})
+        handshake(400, **{"Sec-WebSocket-Protocol": "other"})
+        handshake(409, **{"Sec-WebSocket-Protocol": f"docpin-draft.{client}.{client}"})
+        self.assertEqual(updates.stream_count, 0)
+        handshake(101)
+        self.assertTrue(closed.wait(3))
+        self.assertFalse(updates.busy(None))
+        self.assertEqual(updates.stream_count, 0)
 
 
 class SubmissionReceipts(unittest.TestCase):

@@ -64,10 +64,10 @@ const pdf = fixturePdf();
 const mime = {'.html': 'text/html', '.js': 'application/javascript', '.mjs': 'application/javascript', '.css': 'text/css',
   '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.wasm': 'application/wasm'};
 
-async function browserContext(browser) {
+async function browserContext(browser, mode = 'evidence') {
   const ctx = await browser.newContext({serviceWorkers: 'block', viewport: {width: 1440, height: 900}});
-  await ctx.addInitScript(() => {
-    localStorage.setItem('pdf_annotation_chat_mode', 'evidence');
+  await ctx.addInitScript(initialMode => {
+    localStorage.setItem('pdf_annotation_chat_mode', initialMode);
     // A value written and cleared in one event loop turn is still a composer leak.
     window.composerWrites = [];
     for (const type of [HTMLTextAreaElement, HTMLInputElement]) {
@@ -77,7 +77,7 @@ async function browserContext(browser) {
         desc.set.call(this, value);
       }});
     }
-  });
+  }, mode);
   return ctx;
 }
 
@@ -96,12 +96,18 @@ const noComposerLeak = async (page, question) => assert.equal(await composerCont
 const settle = async () => new Promise(resolve => setTimeout(resolve, 180));
 
 async function fixture(browser, exercise, origin, serveAsset) {
-  const ctx = await browserContext(browser);
+  if (exercise.managed) origin = 'http://127.0.0.1:39171';
+  const ctx = await browserContext(browser, exercise.history ? 'history' : 'evidence');
   const page = await ctx.newPage();
-  page.setDefaultTimeout(3800);
+  page.setDefaultTimeout(exercise.managed ? 8000 : 3800);
   const faults = [];
   page.on('pageerror', error => faults.push(String(error.stack || error).slice(0, 1000)));
   const reads = [], writes = [], apiReads = new Set();
+  const updater = {enabled: true, instance: 'a'.repeat(32), version: '0.1.50', mode: 'auto', selected: true,
+    revision: 1, online: true, phase: 'preparing', ticket: null,
+    offer: {version: '0.1.51', commit: 'b'.repeat(40), zip_sha256: 'c'.repeat(64)}};
+  const activity = [];
+  let configAvailable = !exercise.configFails;
   let current = source;
   let missedLookup = false;
   let refresh = null;
@@ -118,6 +124,21 @@ async function fixture(browser, exercise, origin, serveAsset) {
     if (u.origin !== origin) return route.abort();
     const p = u.pathname;
     const json = (body, status = 200) => route.fulfill({status, json: body});
+    if (p === '/api/app-updates') {
+      const body = req.postDataJSON();
+      if (body?.action?.startsWith('watch-')) return route.abort();
+      if (body) activity.push(body);
+      return updater.error ? json({}, updater.error) : json(updater);
+    }
+    if (p === '/healthz') return json({ok: true, runtime: {instance_id: updater.instance}});
+    if (exercise.history) {
+      if (p === '/api/history') return json({ok: true, snapshot: 's1', sources: [],
+        graph: {revision: 1, nodes: [{id: 'a', kind: 'concept', label: 'Study', source_ids: [source.source_id]}],
+          edges: [], main_node_id: 'a'}});
+      if (p === '/api/history/status') return json({ok: true, snapshot: 's1'});
+      if (p === '/api/chat-latest') return json({ok: true, chat: null});
+      if (p === '/api/config' && !configAvailable) return json({error: 'unavailable'}, 503);
+    }
     if (req.method() === 'POST' && p === '/api/request') {
       const body = req.postDataJSON();
       const ordinal = writes.push(body);
@@ -135,7 +156,7 @@ async function fixture(browser, exercise, origin, serveAsset) {
     if (p.startsWith('/api/')) apiReads.add(p);
     if (p === '/api/state') return json({ok: true, source: current});
     if (p === '/api/config') return json({auth_required: false, max_pdf_bytes: 83886080,
-      submission_receipts: Boolean(exercise.lostReceipt || exercise.receipts)});
+      submission_receipts: Boolean(exercise.lostReceipt || exercise.receipts || exercise.managed)});
     if (p === '/api/request-receipt') {
       if (writes.length && !missedLookup) {
         missedLookup = true;
@@ -199,9 +220,14 @@ async function fixture(browser, exercise, origin, serveAsset) {
   };
   try {
     await page.goto(origin, {waitUntil: 'domcontentloaded'});
-    await button(page).waitFor();
+    if (exercise.history) await page.waitForFunction(() =>
+      document.querySelector('#chat-mode-history').getAttribute('aria-pressed') === 'true'
+      && !document.querySelector('#chat-input').disabled);
+    else await button(page).waitFor();
+    if (exercise.managed) await page.locator('#app-updates-toggle').waitFor();
     assert.equal(await composer(page).inputValue(), '');
     await exercise.run({page, getReads: () => reads.length, writes, startGet, verifyPosted, verifyRefused,
+      updater, activity, hold, restoreConfig: () => { configAvailable = true; },
       holdPost: () => (heldPost = hold()).release, async openPeer() {
         const peer = await ctx.newPage();
         peer.setDefaultTimeout(3800);
@@ -233,7 +259,154 @@ async function pendingInputs(page) {
   await composer(page).dispatchEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true});
 }
 
+const first = {ok: true, chat_mode: 'history', delivery_mode: 'queue', status: 'complete', request_id: accepted,
+  user_message: 'Question one', assistant_message: 'Completed answer one.'};
+const second = {...first, request_id: '20261202T010102Z-000000000222',
+  user_message: 'Question two', assistant_message: 'Completed answer two.'};
+const pulse = page => page.evaluate(() => window.dispatchEvent(new Event('online')));
+
 const cases = [
+  ...[true, false].map(drop => ({
+    name: drop ? 'restored-poll-outlives-lost-receipt' : 'late-post-behind-peer-head',
+    managed: true, history: true, async run({page, writes, holdPost, hold}) {
+      let latest = null;
+      let miss = drop;
+      const poll = hold();
+      await page.route('**/api/request-receipt', route => {
+        if (writes.length && miss) {
+          miss = false;
+          return route.abort();
+        }
+        const id = route.request().headers()['x-docpin-submission'];
+        return route.fulfill({json: {scope: 'a'.repeat(32), head: latest?.request_id || '',
+          request_id: id && id === writes[0]?.submission?.operation_id ? accepted : ''}});
+      });
+      await page.route('**/api/chat-latest', route => route.fulfill({json: {ok: true, chat: latest, answer_count: 1}}));
+      await page.route('**/api/chat-turn?request_id=' + accepted, async route => {
+        await poll.promise;
+        return route.fulfill({json: first});
+      });
+      const release = holdPost();
+      const sent = page.waitForRequest(r => matches(r, 'POST', '/api/request'));
+      await composer(page).fill(first.user_message);
+      await composer(page).press('Enter');
+      await sent;
+      latest = drop ? {...first, status: 'pending', assistant_message: ''} : second;
+      await page.locator('#chat-mode-quick').click();
+      await page.locator('#chat-mode-history').click();
+      await shownQuestion(page, latest.user_message).waitFor();
+      const missed = drop && page.waitForEvent('requestfailed', r => matches(r, 'GET', '/api/request-receipt'));
+      release();
+      if (drop) {
+        await missed;
+        latest = first;
+      }
+      poll.release();
+      await page.locator('.chat-turn[data-role=assistant]').filter({hasText: first.assistant_message}).waitFor();
+      if (drop) await composer(page).press('Enter');
+      await page.waitForFunction(() => !document.querySelector('#chat-input').value);
+      assert.equal(writes.length, 1);
+      const follow = page.waitForRequest(r => matches(r, 'POST', '/api/request'));
+      await composer(page).fill('Follow up');
+      await composer(page).press('Enter');
+      const body = (await follow).postDataJSON();
+      assert.equal(body.submission.parent, latest.request_id);
+      assert.deepEqual(body.conversation_context.map(t => t.text),
+        (drop ? [first] : [first, second]).flatMap(t => [t.user_message, t.assistant_message]));
+    }, lostReceipt: drop
+  })),
+  {name: 'history-config-outage', managed: true, history: true, configFails: true,
+    async run({page, writes, restoreConfig}) {
+      await page.route('**/api/request-receipt', route => route.fulfill({json: {
+        scope: 'a'.repeat(32), head: '', request_id: ''}}));
+      await composer(page).fill(draftQuestion);
+      await composer(page).press('Enter');
+      await settle();
+      assert.equal(writes.length, 0);
+      assert.equal(await composer(page).inputValue(), draftQuestion);
+      restoreConfig();
+      await composer(page).press('Enter');
+      await shownQuestion(page, draftQuestion).waitFor();
+      assert.match(writes[0].submission.operation_id, /^[a-f0-9]{32}$/);
+      assert.equal(writes.length, 1);
+    }},
+  {name: 'inline-while-checking-for-updates', managed: true, async run({page, activity, writes}) {
+    const span = page.locator('.text-layer span').filter({hasText: 'Cohort B'}).first();
+    await span.waitFor();
+    await page.locator('#textMode').click();
+    const b = await span.boundingBox();
+    await page.mouse.move(b.x + 1, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width - 2, b.y + b.height / 2, {steps: 15});
+    await page.mouse.up();
+    const field = page.locator('#task-input');
+    await field.fill(draftQuestion);
+    for (const escape of [false, true]) {
+      await page.locator('#app-updates-toggle').click();
+      await page.locator('#app-updates-dialog').waitFor();
+      if (escape) await page.keyboard.press('Escape');
+      else await page.locator('#app-updates-dialog [data-action=close]').click();
+      await page.locator('#app-updates-dialog').waitFor({state: 'hidden'});
+      assert.ok(await field.isVisible());
+      assert.equal(await field.inputValue(), draftQuestion);
+    }
+    await page.clock.setFixedTime(new Date(Date.now() + 25000));
+    const fresh = page.waitForResponse(r => matches(r.request(), 'POST', '/api/app-updates')
+      && r.request().postDataJSON()?.action === 'presence');
+    await pulse(page);
+    await fresh;
+    assert.equal(activity.at(-1).busy, true);
+    assert.ok(!JSON.stringify(activity).includes(draftQuestion));
+    await field.press('Enter');
+    await shownQuestion(page, draftQuestion).waitFor();
+    assert.equal(writes.length, 1);
+    assert.match(writes[0].selected_text, /Cohort B/);
+  }},
+  ...['preparing', 'waiting'].map(phase => ({
+    name: 'reader-during-update-outage-' + phase, managed: true, async run({page, updater, writes}) {
+      Object.assign(updater, {phase, ticket: phase === 'waiting' ? 'd'.repeat(32) : null});
+      await pulse(page);
+      await settle();
+      await composer(page).fill(draftQuestion);
+      updater.error = 503;
+      const failed = page.waitForResponse(r => r.url().endsWith('/api/app-updates') && r.status() === 503);
+      await pulse(page);
+      await failed;
+      await settle();
+      assert.ok(await send(page).isEnabled());
+      await composer(page).press('Enter');
+      await shownQuestion(page, draftQuestion).waitFor();
+      assert.equal(writes.length, 1);
+      assert.equal(writes[0].submission.parent, head);
+    }
+  })),
+  ...['conflict', 'different-instance', 'switching'].map(block => ({
+    name: 'draft-during-restart-' + block, managed: true, async run({page, updater, writes}) {
+      const original = updater.instance;
+      await composer(page).fill(draftQuestion);
+      await settle();
+      if (block === 'switching') updater.phase = 'switching';
+      else if (block === 'conflict') updater.error = 409;
+      else {
+        updater.instance = 'd'.repeat(32);
+        updater.error = 503;
+      }
+      await pulse(page);
+      await page.waitForFunction(() => document.querySelector('[data-testid="chat-send"]').disabled);
+      await composer(page).dispatchEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true});
+      await settle();
+      assert.equal(writes.length, 0);
+      assert.equal(await composer(page).inputValue(), draftQuestion);
+      Object.assign(updater, {instance: original, phase: 'current', error: null});
+      await pulse(page);
+      await page.waitForFunction(() => !document.querySelector('[data-testid="chat-send"]').disabled);
+      assert.equal(writes.length, 0);
+      await composer(page).press('Enter');
+      await shownQuestion(page, draftQuestion).waitFor();
+      assert.equal(writes.length, 1);
+      assert.equal(writes[0].task, draftQuestion);
+    }
+  })),
   {name: 'unconfirmed-generation-then-recovered-result', async run({page, startGet, writes}) {
     const refresh = () => page.evaluate(() => window.dispatchEvent(new Event('online')));
     const unknown = await startGet(refresh, {...suggestion, status: 'unconfirmed', items: []});

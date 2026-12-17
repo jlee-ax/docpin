@@ -16,7 +16,8 @@ RUNNERS = {"ubuntu-latest": ("Linux", "X64"), "macos-latest": ("macOS", "ARM64")
            "windows-latest": ("Windows", "X64")}
 TESTS = {"Verify sources", "Release tests", "Answer delivery", "Installer tests", "Suggestion submission",
          "Suggestion handoff", "Build distribution", "Review tests", "Verify archive",
-         "History archive tests", "Policy tests", "Stable update recovery", "Record verified package"}
+         "History archive tests", "Policy tests", "Stable update recovery", "Record verified package",
+         "Automatic updates", "In-flight submissions"}
 
 
 def receipt_name(label, attempt, digest):
@@ -35,7 +36,7 @@ def matrix_passed(jobs, commit, *, main=False):
             return False
         required = set(TESTS)
         if label == "ubuntu-latest":
-            required.add("Workspace browser tests")
+            required.update({"Workspace browser tests", "Update and submission browser tests"})
         if main:
             required.add("Upload main receipt")
         passed = {step["name"] for step in job["steps"] if step["conclusion"] == "success"}

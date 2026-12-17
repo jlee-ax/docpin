@@ -23,6 +23,7 @@ class UpdateIdle(unittest.TestCase):
                                                     DOCPIN_INSTALL_ID="lab", DOCPIN_INSTANCE_ID="one"), clear=True))
         cfg = self.config = server.load_config(load_history=False)
         cfg.requests_dir.mkdir(parents=True)
+        server.atomic_write_json(cfg.data_dir / ".pi-agent-runtime.json", {"version": "0.87.1"})
         cfg.sources_dir.mkdir()
         self.real_background = server.research_export_background_active
         self.background = self.enterContext(patch.object(server, "research_export_background_active", return_value=False))
@@ -40,7 +41,8 @@ class UpdateIdle(unittest.TestCase):
 
     def stop(self, *, probe=False, rollback=False):
         h = self.handler
-        h.read_json_body = lambda: {"instance_id": "one", **({} if rollback else {"update_ticket": "a"*32})}
+        h.read_json_body = lambda: {"instance_id": "one", **({} if rollback else {"update_ticket": "a"*32}),
+                                    **({} if probe or rollback else {"prepared_pi": "0.87.1"})}
         h.stop_local_runtime(probe=probe)
         return h.send_json.call_args.args[0]
 
@@ -50,6 +52,14 @@ class UpdateIdle(unittest.TestCase):
         self.assertEqual(refused.exception.status, 409)
         self.handler.server.app_updates.begin.assert_not_called()
         self.handler.server.shutdown.assert_not_called()
+
+    def test_pi_selection_change_between_probe_and_stop(self):
+        self.assertTrue(self.stop(probe=True)["ready"])
+        pin = self.config.data_dir / ".pi-agent-runtime.json"
+        server.atomic_write_json(pin, {"version": "0.87.2"})
+        self.assert_deferred()
+        server.atomic_write_json(pin, {"version": "0.87.1"})
+        self.assertTrue(self.stop()["stopping"])
 
     def test_token_to_stream_and_expiry(self):
         folder = server.research_export_root(self.config)
