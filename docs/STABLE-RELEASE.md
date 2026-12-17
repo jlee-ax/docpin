@@ -66,6 +66,13 @@ for the standard three-runner distribution matrix. A changed package or native
 driver invalidates the record. The tag workflow checks native evidence before
 CI reuse. The published-release workflow only reads the assets.
 
+Reader-only guide and media changes on pull requests to main and main pushes
+run the offline documentation, link and package checks on Ubuntu. They issue
+no OS receipts. Tag the release commit with the full main matrix, not a later
+documentation-only commit. Changes to plugin Markdown, CI, native evidence or
+any unrecognized path still require all three runners. Manual dispatch always
+runs the full matrix; it cannot replace a main push for promotion.
+
 ## Publisher controls
 
 Configure enforced restrictions on creating, updating, deleting and force
