@@ -20128,7 +20128,8 @@
       if (state.request_id === confirmedId && pending && pending.kind === state.chat_mode
         && (pending.kind === "history" || (pending.epoch === conversationEpoch && pending.source === state.source_id))) return true;
       // Opening a Library document can keep the previous document's rail.
-      // Only an already visible turn can anchor a revision across that boundary.
+      // Only a visible turn or the exact receipted submission can anchor
+      // a revision across that boundary.
       if (chatTurns.some(t => t.role === "user" && t.requestId === state.request_id && t.chatMode === state.chat_mode
         && (t.chatMode === "history" || t.sourceId === state.source_id))) return true;
       return state.chat_mode === "history"
@@ -20165,7 +20166,7 @@
         const state = latest.chat;
         if (latest.ok !== true || !validRequestId(state?.request_id) || state.replaced_by
           || (expectedHead && expectedHead !== state.request_id)) return;
-        if (!restorableChatState(state, expectedId) && !(visible && state.revision?.parent_id)) {
+        if (!restorableChatState(state, expectedId) && !((visible || expectedId) && state.revision?.parent_id)) {
           // A fresh PDF may legitimately have an empty rail and a different
           // document's global head. Never import its text into this document.
           if (!visible && !expectedId && (state.source_id || state.chat_mode === "history")) {
@@ -20191,8 +20192,9 @@
       }
       const state = latest.chat;
       const current = lastChatRequestId();
-      const replacesVisible = revisions.some(prior => prior.anchor === visible && prior.turn === state);
-      if (source !== submissionSource() || mode !== chatModeTransition || (!replacesVisible && !restorableChatState(state, expectedId))
+      // currentChatRevision validates both links and the source/mode at each hop.
+      const replacesKnownTurn = revisions.some(prior => prior.turn === state);
+      if (source !== submissionSource() || mode !== chatModeTransition || (!replacesKnownTurn && !restorableChatState(state, expectedId))
         || (current !== visible && current !== state.request_id)
         || chatRevisionDraft || revisionSubmitting || replacedChatRequests.has(state.request_id)) return;
       if (revisions.some(prior => replacedChatRequests.has(prior.turn.request_id))) return;

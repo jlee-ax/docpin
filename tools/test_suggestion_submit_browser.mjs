@@ -372,14 +372,19 @@ const cases = [
       assert.equal(writes.length, 0);
     }
   })),
-  ...[false,true].map(navigateFirst => ({
-    name: navigateFirst ? 'library-before-receipt' : 'inline-recovery-other-composer-edit',
+  ...[false,true].flatMap(navigateFirst => [false,true].map(revised => ({
+    name: (navigateFirst ? 'library-before-receipt' : 'inline-recovery-other-composer-edit') + (revised ? '-revised' : ''),
     managed:true, installation:'c'.repeat(32), async run({page, writes, hold}) {
     const owner = {submission_scope:'a'.repeat(32), submission_installation:'c'.repeat(32)};
     const deferred = hold();
     let lost = false;
     const acceptedTurn = {...chat, request_id:accepted, revision:null,
       user_message:draftQuestion, assistant_message:'Answered only for the first PDF.'};
+    const currentTurn = revised ? {...chat, request_id:'20261202T010101Z-000000000099',
+      user_message:'Revised Q1.', assistant_message:'Revised answer for the first PDF.',
+      revision:{parent_id:accepted, root_id:accepted, action:'edit', operation_id:'d'.repeat(32),
+        previous_answer_id:accepted, previous_answer_count:1}} : acceptedTurn;
+    if (revised) acceptedTurn.replaced_by = currentTurn.request_id;
     await page.route('**/api/request', async r => {
       writes.push(r.request().postDataJSON());
       if (writes.length === 2) return r.fulfill({status:201,json:{request_id:second.request_id}});
@@ -388,10 +393,12 @@ const cases = [
     });
     await page.route('**/api/request-receipt', r => {
       if (writes.length && !lost) {lost = true; return r.abort();}
-      return r.fulfill({json:{scope:owner.submission_scope, installation:owner.submission_installation, head: lost ? accepted : head,
+      return r.fulfill({json:{scope:owner.submission_scope, installation:owner.submission_installation, head: lost ? currentTurn.request_id : head,
         request_id: lost && r.request().headers()['x-docpin-submission'] === writes[0].submission.operation_id ? accepted : ''}});
     });
-    await page.route('**/api/chat-latest', r => r.fulfill({json:{ok:true,chat:lost ? acceptedTurn : chat}}));
+    await page.route('**/api/chat-turn?request_id='+accepted, r => r.fulfill({json:acceptedTurn}));
+    await page.route('**/api/chat-latest', r => r.fulfill({json:{ok:true,chat:lost ? currentTurn : chat,
+      previous_answer:lost && revised ? acceptedTurn : null, is_latest:true, answer_count:lost && revised ? 2 : 1}}));
     await page.route('**/api/history', r => r.fulfill({json:{ok:true, ...owner, snapshot:'b',
       library:[{...alternateSource,studied:true,reader_available:true,ready:true}],
       graph:{revision:1,nodes:[{id:'b',kind:'concept',label:'Study',source_ids:[alternateSource.source_id]}],edges:[],main_node_id:'b'}}}));
@@ -404,7 +411,10 @@ const cases = [
     const post = page.waitForRequest('**/api/request');
     await field.press('Enter');
     await post;
+    const priorHead = page.waitForResponse('**/api/chat-latest');
     await page.locator('#chat-mode-history').click();
+    await (await priorHead).finished();
+    await settle();
     const missed = page.waitForEvent('requestfailed', req => matches(req, 'GET', '/api/request-receipt'));
     deferred.release();
     await missed;
@@ -412,7 +422,7 @@ const cases = [
     const recover = async () => {
       await composer(page).press('Enter');
       await settle();
-      assert.equal(await page.getByText(acceptedTurn.assistant_message,{exact:true}).count(),1);
+      assert.equal(await page.getByText(currentTurn.assistant_message,{exact:true}).count(),1);
     };
     if (!navigateFirst) await recover();
     await page.locator('#history-library-toggle').click();
@@ -427,11 +437,14 @@ const cases = [
     await send(page).click();
     await settle();
     assert.deepEqual(writes.map(r => r.task),[draftQuestion,changedDraft]);
-    assert.equal(writes[1].submission.parent,accepted);
+    assert.equal(writes[1].submission.parent,currentTurn.request_id);
+    assert.notEqual(writes[0].submission.operation_id,writes[1].submission.operation_id);
     assert.equal(writes[1].source_id,alternateSource.source_id);
     assert.match(writes[1].selected_text,/72 members/);
-    assert.equal(writes[1].conversation_context.at(-1).text,acceptedTurn.assistant_message);
-  }})),
+    assert.deepEqual(writes[1].conversation_context,[
+      {role:'user',text:chat.user_message},{role:'assistant',text:answer},
+      {role:'user',text:currentTurn.user_message},{role:'assistant',text:currentTurn.assistant_message}]);
+  }}))),
   {name: 'batch-installation-binding', history: true, managed: true, installation: 'c'.repeat(32),
     async run({page}) {
       const calls = [];

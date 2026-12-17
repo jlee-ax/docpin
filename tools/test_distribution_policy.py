@@ -134,26 +134,40 @@ class DistributionChecks(unittest.TestCase):
                         self.assertFalse(p.matrix_passed(jobs, self.commit))
                         self.assertFalse(self.eligible(jobs=jobs))
 
-    def test_workflow_keeps_required_steps(self):
-        workflow = (p.ROOT / p.WORKFLOW).read_text(encoding="utf8")
+    def check_required_steps(self, workflow):
         for item in p.TESTS | {"Workspace browser tests", "Update and submission browser tests",
                               "Upload main receipt"}:
             self.assertEqual(workflow.count("- name: "+item+"\n"), 1)
         self.assertTrue((p.ROOT / "tools/test_stable_update_idle.py").is_file())
-        for name, command in {
-            "Stable update recovery": "python -B -m unittest discover -s tools -p 'test_stable*.py'",
-            "Automatic updates": "python -B -m unittest -v test_app_updates",
-            "In-flight submissions": "python -B -m unittest -v test_update_submissions",
-            "Update and submission browser tests": 'PLAYWRIGHT_MODULE="$PWD/tools/browser/node_modules/playwright-core" '
-                                                   'node tools/test_suggestion_submit_browser.mjs',
+        # Pin the whole step: YAML folds indented continuations into the
+        # command, so matching just the run: line can hide a filtered suite.
+        for name, body in {
+            "Stable update recovery": "run: python -B -m unittest discover -s tools -p 'test_stable*.py'",
+            "Automatic updates": "working-directory: tools\n        run: python -B -m unittest -v test_app_updates",
+            "In-flight submissions": "working-directory: tools\n        run: python -B -m unittest -v test_update_submissions",
+            "Update and submission browser tests": (
+                "if: runner.os == 'Linux'\n        env:\n          PLAYWRIGHT_BROWSER_CHANNEL: chrome\n"
+                '        run: PLAYWRIGHT_MODULE="$PWD/tools/browser/node_modules/playwright-core" '
+                'node tools/test_suggestion_submit_browser.mjs'
+            ),
         }.items():
-            step = workflow.split("- name: " + name + "\n", 1)[1].split("- name:", 1)[0]
-            self.assertEqual([line.strip() for line in step.splitlines() if line.strip().startswith("run:")],
-                             ["run: " + command], name)
+            self.assertIn(f"\n      - name: {name}\n        {body}\n      - name: ", workflow)
         self.assertIn("os: [ubuntu-latest, macos-latest, windows-latest]", workflow)
         self.assertIn("cancel-in-progress: " + "$" + "{{ github.event_name == 'pull_request' }}", workflow)
         self.assertIn("needs: [tag-proof, verify]", workflow)
         self.assertNotIn("continue-on-error:", workflow)
+
+    def test_workflow_keeps_required_steps(self):
+        self.check_required_steps((p.ROOT / p.WORKFLOW).read_text(encoding="utf8"))
+
+    def test_reject_partial_or_ignored_update_runs(self):
+        workflow = (p.ROOT / p.WORKFLOW).read_text(encoding="utf8")
+        command = "node tools/test_suggestion_submit_browser.mjs"
+        for substitute in ("echo " + command, command + " --case selected",
+                           command + "\n          --case late-startup-after-library",
+                           command + "\n          || echo skipped"):
+            with self.subTest(command=substitute), self.assertRaises(AssertionError):
+                self.check_required_steps(workflow.replace(command, substitute))
 
 
 if __name__ == "__main__":
