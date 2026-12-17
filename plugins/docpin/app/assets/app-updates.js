@@ -395,6 +395,11 @@ async function request(body, watch) {
   return response.json();
 }
 
+function draftSocket(instance, client) {
+  return new WebSocket("ws://" + location.host + "/api/app-updates",
+    "docpin-draft." + instance + "." + client);
+}
+
 async function holdDraft(instance, client, signal, connected) {
   if (navigator.locks && typeof Worker === "function" && typeof BroadcastChannel === "function") {
     const lock = token();
@@ -403,7 +408,20 @@ async function holdDraft(instance, client, signal, connected) {
         if (signal.aborted) return;
         const startup = new AbortController();
         const path = "/assets/app-draft-watch.js";
-        let shared, standby, timer;
+        let shared, standby, timer, suspended;
+        // A frozen renderer cannot take over the shared stream if the
+        // leader crashes. Hold a passive lease only for the suspension.
+        function suspend() {
+          if (!suspended && !signal.aborted && typeof WebSocket === "function") {
+            try { suspended = draftSocket(instance, client); } catch { /* Keep the group watch. */ }
+          }
+        }
+        function resume() {
+          suspended?.close();
+          suspended = null;
+        }
+        document.addEventListener("freeze", suspend, { signal });
+        document.addEventListener("resume", resume, { signal });
         try {
           await new Promise(resolve => {
             signal.addEventListener("abort", resolve, { once: true });
@@ -438,6 +456,9 @@ async function holdDraft(instance, client, signal, connected) {
             standby.postMessage(lock);
           });
         } finally {
+          resume();
+          document.removeEventListener("freeze", suspend);
+          document.removeEventListener("resume", resume);
           clearTimeout(timer);
           startup.abort();
           shared?.port.close();
@@ -451,8 +472,7 @@ async function holdDraft(instance, client, signal, connected) {
   // establish a second lease. Start its passive socket in the edit event.
   if (!signal.aborted && typeof WebSocket === "function") {
     const opened = await new Promise(resolve => {
-      const socket = new WebSocket("ws://" + location.host + "/api/app-updates",
-        "docpin-draft." + instance + "." + client);
+      const socket = draftSocket(instance, client);
       let ready = false;
       const close = () => socket.close();
       signal.addEventListener("abort", close, { once: true });

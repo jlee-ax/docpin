@@ -250,6 +250,31 @@ class Monitor:
                 with edit(self.home, self.owner, state["revision"]) as value:
                     value.update(phase="checking", issue=None, approved=None, requested=False, notice=None)
 
+    def record_failure(self, attempt, issue):
+        count = min(self.failure_count + 1, 7)
+        retry_at = int(time.time()) + min(CHECK_SECONDS, 300 * 2 ** (count - 1))
+        revision, pause = None, 2
+        # A sharing violation can block both handoff and reporting. Retry
+        # only this journal write, never staging or the stop request.
+        while self.live():
+            try:
+                with edit(self.home, self.owner, revision) as state:
+                    if state["instance"] != self.instance:
+                        return
+                    if not (state["revision"] == attempt["revision"] and state["phase"] in {"checking", "preparing"}
+                            or state["phase"] == "waiting" and state["offer"] == attempt["offer"]):
+                        return
+                    revision = state["revision"]
+                    state.update(phase="error", issue=issue, ticket=None, approved=None, reason=None,
+                                 requested=False, next_check=retry_at)
+                self.failure_count = count
+                return
+            except Changed:
+                return  # A newer preference or a different handoff owns the journal.
+            except OSError:
+                time.sleep(pause)
+                pause = min(30, pause * 2)
+
     def run(self):
         if not self.live() or manager.pending_activation(self.home, self.installation):
             return
@@ -273,15 +298,7 @@ class Monitor:
                 # Errors never authorize a second install. A later check can
                 # rediscover the same verified candidate after a transient outage.
                 issue = error.issue if isinstance(error, Unavailable) else "check"
-                with edit(self.home, self.owner) as state:
-                    if state["instance"] != self.instance:
-                        return
-                    if (state["revision"] == attempt["revision"] and state["phase"] in {"checking", "preparing"}
-                            or state["phase"] == "waiting" and state["offer"] == attempt["offer"]):
-                        self.failure_count = min(self.failure_count + 1, 7)
-                        delay = min(CHECK_SECONDS, 300 * 2 ** (self.failure_count - 1))
-                        state.update(phase="error", issue=issue, ticket=None, approved=None, reason=None, requested=False,
-                                     next_check=int(time.time()) + delay)
+                self.record_failure(attempt, issue)
             if self.live():
                 time.sleep(2)
 

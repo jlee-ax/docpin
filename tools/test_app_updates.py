@@ -339,6 +339,23 @@ class Settings(unittest.TestCase):
             clock.return_value += prefs.TAB_GRACE_SECONDS
             self.app.begin(TICKET)
 
+    def test_frozen_editor_survives_group_crash_then_returns_to_finite_grace(self):
+        self.waiting()
+        group = dict(instance=INSTANCE, action="watch-editors", client="1"*32)
+        direct = dict(instance=INSTANCE, action="watch-draft", client=TAB)
+        with patch.object(prefs.time, "monotonic", return_value=1) as clock:
+            with self.app.watch_draft(direct, upgraded=True):
+                with self.app.watch_draft(group):
+                    self.app.receive(dict(instance=INSTANCE, client=TAB, action="presence", group=group["client"],
+                                          sequence=1, pinned=False, busy=True, ticket=TICKET))
+                clock.return_value += 3600
+                with self.assertRaises(prefs.Changed):
+                    self.app.begin(TICKET)
+                self.assertIn(TAB, self.app.tabs)
+            self.assertTrue(self.app.busy(TICKET))
+            clock.return_value += prefs.TAB_GRACE_SECONDS
+            self.app.begin(TICKET)
+
     def test_drain_only_with_matching_approval_and_live_monitor(self):
         self.waiting()
         self.assertFalse(self.app.defer_background_claim())
@@ -508,6 +525,61 @@ class Settings(unittest.TestCase):
             self.app.begin(TICKET)
         self.assertFalse(self.app.stopping)
         self.assertEqual(self.saved()["phase"], "waiting")
+
+    def test_failure_reporting_survives_two_denied_writes(self):
+        self.check_journal_recovery(cancel=False)
+
+    def test_delayed_failure_record_cannot_override_manual_mode(self):
+        self.check_journal_recovery(cancel=True)
+
+    def check_journal_recovery(self, cancel):
+        self.send("policy", mode="auto")
+        self.offer()
+        host = self.host
+        host.profile, host.installation, host.failure_count = PROFILE, {"ports": {}}, 0
+        write, failures, pauses = manager.write_json, [], []
+
+        def blocked(path, data):
+            if data["phase"] in {"switching", "error"} and len(failures) < 2:
+                failures.append(data["phase"])
+                raise PermissionError("temporary write conflict")
+            write(path, data)
+
+        def attempt(state):
+            with prefs.edit(self.home, OWNER, state["revision"]) as value:
+                value.update(phase="waiting", ticket=TICKET, target=NEW["key"])
+            self.app.begin(TICKET)
+
+        def clock(seconds):
+            if self.saved()["phase"] != "waiting":
+                raise StopIteration
+            self.assertFalse(pauses)
+            self.assertTrue(self.app.status()["online"])
+            pauses.append(seconds)
+            if cancel:
+                self.send("policy", mode="manual")
+
+        with (patch.object(host, "live", return_value=True),
+              patch.object(manager, "pending_activation", return_value=False),
+              patch.object(manager, "runtime_record", return_value={}),
+              patch.object(manager, "owned_health"), patch.object(manager, "write_json", blocked),
+              patch.object(host, "prepare", side_effect=attempt) as prepare,
+              patch.object(updater.time, "time", return_value=1000),
+              patch.object(updater.time, "sleep", side_effect=clock),
+              self.assertRaises(StopIteration)):
+            host.run()
+        prepare.assert_called_once()
+        self.assertEqual(failures, ["switching", "error"])
+        self.assertEqual(len(pauses), 1)
+        self.assertGreater(pauses[0], 0)
+        self.assertFalse(self.app.stopping)
+        state = self.saved()
+        self.assertIsNone(state["ticket"])
+        if cancel:
+            self.assertEqual((state["mode"], state["phase"]), ("manual", "idle"))
+        else:
+            self.assertEqual((state["phase"], state["next_check"]), ("error", 1300))
+            self.assertEqual(host.failure_count, 1)
 
     def test_restored_digest_is_quarantined_but_new_release_is_not(self):
         self.waiting()

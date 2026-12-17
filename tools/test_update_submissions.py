@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 import http.client
+import io
 import json
 import os
 from pathlib import Path
@@ -184,12 +185,41 @@ class SubmissionReceipts(unittest.TestCase):
         self.assertNotEqual(self.lookup(self.op)["scope"], self.scope)
         self.assertEqual(self.post(self.op), (409, None))
 
+    def test_first_pdf_after_startup_failure_uses_persisted_scope_not_ingest_fields(self):
+        handler = self.handler()
+        handler.server.app_updates = SimpleNamespace(owner="d" * 32)
+        handler.path = "/api/paper?filename=Study.pdf"
+        body = b"%PDF-1.4\n%%EOF"
+        handler.headers = {"Content-Length": str(len(body))}
+        result = []
+        handler.send_json = lambda data, status, **opts: result.append((data, int(status), opts["private"]))
+        for existing in (False, True):
+            handler.rfile = io.BytesIO(body)
+            with patch.object(server, "ingest_pdf_source", return_value=({"source_id": "study-a"}, existing)):
+                handler.handle_post("/api/paper")
+            payload, status, private = result[-1]
+            self.assertEqual((status, private), (201, True))
+            self.assertEqual(payload.get("deduplicated", False), existing)
+            self.assertEqual(payload["submission_scope"], self.scope)
+            self.assertEqual(payload["submission_installation"], handler.server.app_updates.owner)
+
+    def test_replacement_research_cannot_accept_pdf_or_request(self):
+        handler = self.handler()
+        handler.server.app_updates = SimpleNamespace(owner="a" * 32)
+        handler.headers = {"X-DocPin-Installation": "a" * 32, "X-DocPin-Research": "d" * 32}
+        for path in ("/api/paper", "/api/source-url", "/api/source-url-commit", "/api/history/open",
+                     "/api/arxiv/promote", "/api/request", "/api/request-retry", "/api/request-revise"):
+            with self.subTest(path=path), self.assertRaises(server.AppError) as error:
+                handler.handle_post(path)
+            self.assertEqual(error.exception.status, 409)
+
     def test_replacement_installation_between_lookup_and_commit_is_rejected(self):
         handler = self.handler()
         handler.headers = {"X-DocPin-Installation": "a" * 32}
         for replacement in (None, SimpleNamespace(owner="b" * 32, accepting_requests=lambda: True)):
             handler.server.app_updates = replacement
-            for path in ("/api/request", "/api/request-retry", "/api/request-revise"):
+            for path in ("/api/request", "/api/request-retry", "/api/request-revise", "/api/paper",
+                         "/api/source-url", "/api/source-url-commit", "/api/history/open", "/api/arxiv/promote"):
                 with self.subTest(path=path), self.assertRaises(server.AppError) as error:
                     handler.handle_post(path)
                 self.assertEqual(error.exception.status, 409)

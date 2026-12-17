@@ -137,7 +137,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<PLUGIN_ROOT>\docpin.ps
 
 릴리스의 **Assets**에서 소스 코드 압축 파일이 아닌 [docpin-0.1.50.zip](https://github.com/jlee-ax/docpin/releases/download/v0.1.50/docpin-0.1.50.zip)을 내려받으세요. 사용 중인 운영체제에 맞는 명령을 실행하고 결과를 다음 SHA-256과 대조하세요.
 
-`194176a9449e810aabe073c9a48a1303c50bcf6243621d93cec4ae5028b20e8d`
+`0fea884de00384140c067758fb65828241d889ede751bb28f6cdbfde39e6f1c0`
 
 [체크섬 파일](https://github.com/jlee-ax/docpin/releases/download/v0.1.50/docpin-0.1.50.zip.sha256) · [배포 파일 목록](https://github.com/jlee-ax/docpin/blob/v0.1.50/release-inventory.json) · [DocPin Source-Available License 1.1](https://github.com/jlee-ax/docpin/blob/v0.1.50/LICENSE)
 

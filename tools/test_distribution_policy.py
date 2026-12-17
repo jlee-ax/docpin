@@ -136,6 +136,10 @@ class DistributionChecks(unittest.TestCase):
 
     def test_workflow_keeps_required_steps(self):
         workflow = (p.ROOT / p.WORKFLOW).read_text(encoding="utf8")
+        self.assertIn("python -B -m unittest discover -s tools -p 'test_stable*.py'", workflow)
+        self.assertTrue((p.ROOT / "tools/test_stable_update_idle.py").is_file())
+        for suite in ("test_app_updates", "test_update_submissions"):
+            self.assertIn("python -B -m unittest -v " + suite + "\n", workflow)
         for item in p.TESTS | {"Workspace browser tests", "Update and submission browser tests",
                               "Upload main receipt"}:
             self.assertEqual(workflow.count("- name: "+item+"\n"), 1)

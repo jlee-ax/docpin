@@ -151,7 +151,8 @@ async function fixture(browser, exercise, origin, serveAsset) {
     }
     if (req.method() === 'POST' && p === '/api/paper') {
       current = alternateSource;
-      return json({ok: true, source: current}, 201);
+      return json({ok: true, source: current, submission_installation: exercise.installation,
+        submission_scope: exercise.managed ? 'a'.repeat(32) : undefined}, 201);
     }
     if (!['GET', 'HEAD'].includes(req.method())) return route.abort();
     if (p.startsWith('/api/')) apiReads.add(p);
@@ -267,7 +268,168 @@ const second = {...first, request_id: '20261202T010102Z-000000000222',
   user_message: 'Question two', assistant_message: 'Completed answer two.'};
 const pulse = page => page.evaluate(() => window.dispatchEvent(new Event('online')));
 
+async function selectCohort(page) {
+  const span = page.locator('.text-layer span').filter({hasText: 'Cohort B'}).first();
+  await span.waitFor();
+  await page.locator('#textMode').click();
+  const b = await span.boundingBox();
+  await page.mouse.move(b.x + 1, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width - 2, b.y + b.height / 2, {steps: 15});
+  await page.mouse.up();
+}
+
 const cases = [
+  {name: 'frozen-editor-lease', managed: true, async run({page}) {
+    await page.evaluate(() => {
+      window.leases = [];
+      window.WebSocket = class {
+        constructor(url, protocol) { window.leases.push({url, protocol, closed: false}); }
+        close() { window.leases.at(-1).closed = true; }
+      };
+      document.dispatchEvent(new Event('freeze'));
+      document.dispatchEvent(new Event('resume'));
+    });
+    await composer(page).fill(draftQuestion);
+    await settle();
+    assert.equal(await page.evaluate(() => window.leases.length), 0);
+    const opened = await page.evaluate(() => {
+      document.dispatchEvent(new Event('freeze'));
+      document.dispatchEvent(new Event('freeze'));
+      return window.leases;
+    });
+    assert.equal(opened.length, 1);
+    assert.equal(opened[0].url, 'ws://127.0.0.1:39171/api/app-updates');
+    assert.match(opened[0].protocol, /^docpin-draft\.a{32}\.[a-f0-9]{32}$/);
+    assert.equal(opened[0].closed, false);
+    assert.equal(await page.evaluate(() => {
+      document.dispatchEvent(new Event('resume'));
+      return window.leases[0].closed;
+    }), true);
+    assert.equal(await composer(page).inputValue(), draftQuestion);
+  }},
+  ...[true, false].map(reciprocal => ({
+    name: reciprocal ? 'edited-history-while-quick' : 'unrelated-history-while-quick',
+    managed: true, history: true, async run({page, writes}) {
+      let latest = null;
+      await page.route('**/api/request-receipt', r => r.fulfill({json: {
+        scope: 'a'.repeat(32), head: latest?.request_id || '', request_id: ''
+      }}));
+      await page.route('**/api/chat-latest', r => r.fulfill({json: {ok: !!latest, chat: latest}}));
+      await page.route('**/api/chat-turn?request_id=' + accepted, r => r.fulfill({json: {
+        ...first, replaced_by: reciprocal && latest ? second.request_id : ''
+      }}));
+      await composer(page).fill(first.user_message);
+      await composer(page).press('Enter');
+      await page.getByText(first.assistant_message, {exact: true}).first().waitFor();
+      await page.locator('#chat-mode-quick').click();
+      await page.waitForFunction(() => !document.querySelector('#chat-input').disabled);
+      latest = {...second, revision: {action: 'edit', parent_id: accepted, root_id: accepted}};
+      await composer(page).fill(draftQuestion);
+      await send(page).click();
+      await settle();
+      assert.equal(await composer(page).inputValue(), draftQuestion);
+      assert.equal(writes.length, 1);
+      assert.equal(await shownQuestion(page, second.user_message).count(), reciprocal ? 1 : 0);
+      if (reciprocal) {
+        await send(page).click();
+        await settle();
+        assert.equal(writes.length, 2);
+        assert.deepEqual(writes[1].conversation_context, [{role:'user',text: second.user_message},
+          {role:'assistant',text: second.assistant_message}]);
+      }
+    }
+  })),
+  ...['config', 'state', 'unchanged', 'new-installation', 'unmanaged'].map(which => ({
+    name: ['config', 'state'].includes(which) ? 'selection-' + which + '-scope' : 'selection-upload-' + which,
+    managed: true, installation: 'c'.repeat(32), async run({page, writes}) {
+      const api = '**/api/' + (which === 'state' ? 'state' : 'config');
+      await page.route(api, r => r.fulfill({status: 503, json: {error: 'unavailable'}}), {times: 1});
+      const failed = page.waitForResponse(api);
+      await page.reload({waitUntil: 'domcontentloaded'});
+      assert.equal((await failed).status(), 503);
+      await page.getByTestId('source-upload-input').setInputFiles({name: alternateSource.name, mimeType: 'application/pdf', buffer: pdf});
+      await page.waitForFunction(() => !document.querySelector('#chat-input').disabled);
+      await selectCohort(page);
+      const field = page.locator('#task-input');
+      await field.fill(draftQuestion);
+      if (which === 'unmanaged') await page.route('**/api/config', r => r.fulfill({json: {auth_required: false}}));
+      await page.route('**/api/request-receipt', r => r.fulfill({json: {
+        scope: (['config', 'state'].includes(which) ? 'b' : 'a').repeat(32),
+        installation: (which === 'new-installation' ? 'd' : 'c').repeat(32), head: '', request_id: ''
+      }}));
+      await field.press('Enter');
+      await settle();
+      assert.equal(writes.length, which === 'unchanged' ? 1 : 0);
+      if (writes.length) assert.match(writes[0].selected_text, /Cohort B/);
+      else assert.equal(await field.inputValue(), draftQuestion);
+    }
+  })),
+  ...[true, false].map(inline => ({
+    name: inline ? 'selection-post-before-history' : 'chat-post-before-history',
+    managed: true, async run({page, writes, holdPost}) {
+      const turn = {...chat, request_id: accepted, revision: null, user_message: draftQuestion,
+        assistant_message: 'Selected text answered.'};
+      let latest = chat;
+      await page.route('**/api/request-receipt', r => r.fulfill({json: {
+        scope: 'a'.repeat(32), head: latest.request_id, request_id: ''
+      }}));
+      await page.route('**/api/chat-latest', r => r.fulfill({json: {ok: true, chat: latest, is_latest: true}}));
+      await page.route('**/api/chat-turn?request_id=' + accepted, r => r.fulfill({json: turn}));
+      if (!inline) await composer(page).fill(draftQuestion);
+      await selectCohort(page);
+      const field = inline ? page.locator('#task-input') : composer(page);
+      const release = holdPost();
+      const sent = page.waitForRequest('**/api/request');
+      if (inline) {
+        await field.fill(draftQuestion);
+        await field.press('Enter');
+      } else await send(page).click();
+      await sent;
+      await page.locator('#chat-mode-history').click();
+      await settle();
+      latest = turn;
+      release();
+      await page.getByText(turn.assistant_message, {exact: true}).first().waitFor();
+      await page.locator('#chat-mode-evidence').click();
+      await settle();
+      if (inline) await selectCohort(page);
+      assert.equal(await field.inputValue(), '');
+      assert.equal(writes.length, 1);
+      assert.match(writes[0].selected_text, /Cohort B/);
+    }
+  })),
+  {name: 'library-peer-head', managed: true, async run({page, writes}) {
+    let latest = chat;
+    await page.route('**/api/request-receipt', r => r.fulfill({json: {scope: 'a'.repeat(32), head: latest.request_id, request_id: ''}}));
+    await page.route('**/api/chat-latest', r => r.fulfill({json: {ok: true, chat: latest}}));
+    await page.route('**/api/chat-turn?request_id=' + head, r => r.fulfill({json: chat}));
+    await page.route('**/api/history', r => r.fulfill({json: {snapshot: 'b', submission_scope: 'a'.repeat(32),
+      library: [{...alternateSource, studied: true, reader_available: true, ready: true}],
+      graph: {revision: 1, nodes: [{id: 'b', kind: 'concept', label: 'Study', source_ids: [alternateSource.source_id]}],
+        edges: [], main_node_id: 'b'}}}));
+    await page.route('**/api/history/open', r => r.fulfill({json: {ok: true, source: alternateSource}}));
+    await page.route('**/api/paper', r => r.fulfill({body: pdf, contentType: 'application/pdf',
+      headers: {'X-DocPin-Source-Id': alternateSource.source_id}}));
+    await page.locator('#chat-mode-history').click();
+    await page.locator('#history-library-toggle').click();
+    await page.locator('#history-library-list [data-open-history-source-id]').click();
+    await page.waitForFunction(() => document.querySelector('#chat-mode-evidence').getAttribute('aria-pressed') === 'true'
+      && !document.querySelector('#chat-input').disabled);
+    latest = {...second, chat_mode: 'evidence', ...alternateSource};
+    await composer(page).fill(draftQuestion);
+    await composer(page).press('Enter');
+    await settle();
+    assert.equal(writes.length, 0);
+    assert.equal(await composer(page).inputValue(), draftQuestion);
+    assert.equal(await shownQuestion(page, second.user_message).count(), 1);
+    await composer(page).press('Enter');
+    await settle();
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0].source_id, alternateSource.source_id);
+    assert.equal(writes[0].submission.parent, second.request_id);
+    assert.equal(writes[0].conversation_context.at(-1).text, second.assistant_message);
+  }},
   {name: 'retry-after-library-document-change', managed: true, async run({page, writes}) {
     await page.route('**/api/request-receipt', r =>
       r.fulfill({json: {scope: 'a'.repeat(32), head, request_id: ''}}));
@@ -610,14 +772,7 @@ const cases = [
     }},
   ...['inline-while-checking-for-updates', 'inline-chat-enter', 'inline-chat-button', 'inline-chat-scroll'].map(name => ({
     name, managed: true, async run({page, activity, writes}) {
-    const span = page.locator('.text-layer span').filter({hasText: 'Cohort B'}).first();
-    await span.waitFor();
-    await page.locator('#textMode').click();
-    const b = await span.boundingBox();
-    await page.mouse.move(b.x + 1, b.y + b.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(b.x + b.width - 2, b.y + b.height / 2, {steps: 15});
-    await page.mouse.up();
+    await selectCohort(page);
     const field = page.locator('#task-input');
     await field.fill(draftQuestion);
     for (const escape of [false, true]) {

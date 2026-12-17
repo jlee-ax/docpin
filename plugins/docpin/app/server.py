@@ -13153,6 +13153,16 @@ class ViewerHandler(BaseHTTPRequestHandler):
         self.send_problem(HTTPStatus.NOT_FOUND, "not found")
 
     def handle_post(self, path: str) -> None:
+        if path in {"/api/request", "/api/request-retry", "/api/request-revise", "/api/history/open",
+                    "/api/paper", "/api/source-url", "/api/source-url-commit", "/api/arxiv/promote"}:
+            updates = getattr(self.server, "app_updates", None)
+            headers = getattr(self, "headers", {})
+            owner = headers.get("X-DocPin-Installation")
+            if owner is not None and (not updates or owner != updates.owner):
+                raise AppError(HTTPStatus.CONFLICT, "The DocPin installation changed. Please reopen the document.")
+            scope = headers.get("X-DocPin-Research")
+            if scope is not None and scope != research_scope_id(read_state(self.config)):
+                raise AppError(HTTPStatus.CONFLICT, "The active research changed. Please reopen the document.")
         if path in {"/api/agent-settings", "/api/agent-control", "/api/agent-control/worker"}:
             data = self.read_json_body()
             manager = self.server.agent_settings
@@ -13277,9 +13287,6 @@ class ViewerHandler(BaseHTTPRequestHandler):
             return
         if path in {"/api/request", "/api/request-retry", "/api/request-revise"}:
             updates = getattr(self.server, "app_updates", None)
-            owner = self.headers.get("X-DocPin-Installation")
-            if owner is not None and (not updates or owner != updates.owner):
-                raise AppError(HTTPStatus.CONFLICT, "The DocPin installation changed. Please reopen the document.")
             if updates and not updates.accepting_requests():
                 raise AppError(HTTPStatus.CONFLICT, "Wait for DocPin to finish restarting and send again.")
         if path == "/api/request":
@@ -15322,7 +15329,18 @@ class ViewerHandler(BaseHTTPRequestHandler):
         source_file_path(self.config, state)
         state["updated_at"] = utc_now()
         write_state(self.config, state)
-        self.send_json({"ok": True, "source": api_source(state)}, private=True)
+        self.send_json(self.reader_source(state), private=True)
+
+    def reader_source(self, state: JsonObject, deduplicated: bool = False) -> JsonObject:
+        payload: JsonObject = {"ok": True, "source": api_source(state)}
+        if deduplicated:
+            payload["deduplicated"] = True
+        # Ingest can return just the PDF fields. The persisted research owns
+        # the submission scope, even when the reader's initial state GET failed.
+        if updates := getattr(self.server, "app_updates", None):
+            payload.update(submission_scope=research_scope_id(read_state(self.config)),
+                           submission_installation=updates.owner)
+        return payload
 
     def receive_pdf(self) -> None:
         length = self.content_length(MAX_PDF_BYTES)
@@ -15331,14 +15349,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
         query = parse_qs(urlparse(self.path).query)
         filename = safe_pdf_name(query.get("filename", ["paper.pdf"])[0])
         state, deduplicated = ingest_pdf_source(self.config, body, filename)
-        if deduplicated:
-            self.send_json(
-                {"ok": True, "source": api_source(state), "deduplicated": True},
-                HTTPStatus.CREATED,
-                private=True,
-            )
-            return
-        self.send_json({"ok": True, "source": api_source(state)}, HTTPStatus.CREATED, private=True)
+        self.send_json(self.reader_source(state, deduplicated), HTTPStatus.CREATED, private=True)
 
     def receive_history_batch_file(self) -> None:
         length = self.content_length(MAX_PDF_BYTES)
@@ -16468,14 +16479,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
             source_url=source_url.display_url,
             source_url_redacted=source_url.redacted,
         )
-        if deduplicated:
-            self.send_json(
-                {"ok": True, "source": api_source(state), "deduplicated": True},
-                HTTPStatus.CREATED,
-                private=True,
-            )
-            return
-        self.send_json({"ok": True, "source": api_source(state)}, HTTPStatus.CREATED, private=True)
+        self.send_json(self.reader_source(state, deduplicated), HTTPStatus.CREATED, private=True)
 
     def receive_source_url_stage(self) -> None:
         data = self.read_json_body()
@@ -16531,9 +16535,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
                     source_url=stage.source_url.display_url,
                     source_url_redacted=stage.source_url.redacted,
                 )
-                payload: JsonObject = {"ok": True, "source": api_source(state)}
-                if deduplicated:
-                    payload["deduplicated"] = True
+                payload = self.reader_source(state, deduplicated)
             else:
                 try:
                     state, deduplicated, job_id = ingest_history_batch_pdf(

@@ -246,7 +246,8 @@ class LocalUpdates:
                 if self.drafts.get(key) is watch:
                     del self.drafts[key]
                     for client, tab in self.tabs.items():
-                        if tab.watcher(client) == key or (shared and not self.group_count and tab.group):
+                        if tab.watcher(client) == key or (shared and not self.group_count and tab.group) or (
+                                upgraded and client == body["client"]):
                             self.tabs[client] = tab._replace(updated=now, pinned=tab.pinned and not tab.sequence)
 
     def receive(self, body):
@@ -314,7 +315,7 @@ class LocalUpdates:
                          if self.dedicated_count or now - t < TAB_GRACE_SECONDS}
         self.tabs = {k: v for k, v in self.tabs.items()
                      if v.pinned or (v.busy and k in self.overflow)
-                     or (v.group and self.group_count) or v.watcher(k) in self.drafts
+                     or (v.group and self.group_count) or v.watcher(k) in self.drafts or (False, k) in self.drafts
                      or now - v.updated < TAB_GRACE_SECONDS}
 
     def busy(self, ticket):

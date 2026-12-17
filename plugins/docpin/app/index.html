@@ -11412,6 +11412,7 @@
           ?? shouldShowWaitingCompanion({ kind, createdAt, waitingStartedAt }),
         pollSignature: options.pollSignature || "",
         requestId: options.requestId || "",
+        sourceId: options.sourceId ?? currentSource?.source_id ?? "",
         contextCards: options.contextCards || [],
         activityEvents: options.activityEvents || [],
         evidenceTrace: options.evidenceTrace || null,
@@ -16349,10 +16350,14 @@
       return privateApiAvailable;
     }
 
+    const readerSourcePaths = new Set(["/api/paper", "/api/history/open", "/api/source-url", "/api/source-url-commit", "/api/arxiv/promote"]);
+
     async function apiFetch(path, options = {}) {
-      if (submissionInstallation && ["/api/request", "/api/request-revise", "/api/request-retry"].includes(path)) {
+      if (submissionInstallation && options.method === "POST" && (readerSourcePaths.has(path.split("?")[0])
+        || ["/api/request", "/api/request-revise", "/api/request-retry"].includes(path))) {
         const headers = new Headers(options.headers);
         headers.set("X-DocPin-Installation", submissionInstallation);
+        if (submissionScope) headers.set("X-DocPin-Research", submissionScope);
         options = { ...options, headers };
       }
       if (options.method === "POST" && ["/api/paper", "/api/source-url-commit", "/api/arxiv/promote", "/api/history/open", "/api/research-reset", "/api/research-vault/new", "/api/research-vault/open", "/api/research-vault/export"].includes(path.split("?")[0])) {
@@ -16376,6 +16381,9 @@
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw Object.assign(new Error(data.error || `HTTP ${response.status}`), { status: response.status });
+      }
+      if (options.method === "POST" && readerSourcePaths.has(path.split("?")[0]) && data?.source) {
+        bindSubmissionScope(data.submission_scope, data.submission_installation);
       }
       return data;
     }
@@ -16771,18 +16779,11 @@
         sha256: stage.digest
       };
       if (target === "history") body.submission_id = submissionId;
-      const response = await apiFetch("/api/arxiv/promote", {
+      return apiJson("/api/arxiv/promote", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body)
       });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        const error = new Error(data.error || `HTTP ${response.status}`);
-        error.status = response.status;
-        throw error;
-      }
-      return data;
     }
 
     async function promoteArxivStage(stage, result, target, submissionId = "") {
@@ -20109,10 +20110,14 @@
     }
 
     function restorableChatState(state, confirmedHistoryId = "") {
-      return validRequestId(state?.request_id) && (state.chat_mode === "history"
+      if (!validRequestId(state?.request_id)) return false;
+      // Opening a Library document can keep the previous document's rail.
+      // Only an already visible turn can anchor a revision across that boundary.
+      if (chatTurns.some(t => t.role === "user" && t.requestId === state.request_id && t.chatMode === state.chat_mode
+        && (t.chatMode === "history" || t.sourceId === state.source_id))) return true;
+      return state.chat_mode === "history"
         ? chatMode === "history" || state.request_id === confirmedHistoryId
-          || chatTurns.some(turn => turn.chatMode === "history" && turn.requestId === state.request_id)
-        : Boolean(state.source_id && state.source_id === currentSource?.source_id));
+        : Boolean(state.source_id && state.source_id === currentSource?.source_id);
     }
 
     // Only the head can be revised. Follow reciprocal links, not question
@@ -20147,7 +20152,7 @@
         const state = latest.chat;
         if (latest.ok !== true || !validRequestId(state?.request_id) || state.replaced_by
           || (expectedHead && expectedHead !== state.request_id)) return;
-        if (!restorableChatState(state, confirmedHistoryId)) {
+        if (!restorableChatState(state, confirmedHistoryId) && !(visible && state.revision?.parent_id)) {
           // A fresh PDF may legitimately have an empty rail and a different
           // document's global head. Never import its text into this document.
           if (!visible && !expectedId && (state.source_id || state.chat_mode === "history")) {
@@ -20173,7 +20178,8 @@
       }
       const state = latest.chat;
       const current = lastChatRequestId();
-      if (source !== submissionSource() || mode !== chatModeTransition || !restorableChatState(state, confirmedHistoryId)
+      const replacesVisible = revisions.some(prior => prior.anchor === visible && prior.turn === state);
+      if (source !== submissionSource() || mode !== chatModeTransition || (!replacesVisible && !restorableChatState(state, confirmedHistoryId))
         || (current !== visible && current !== state.request_id)
         || chatRevisionDraft || revisionSubmitting || replacedChatRequests.has(state.request_id)) return;
       if (revisions.some(prior => replacedChatRequests.has(prior.turn.request_id))) return;
@@ -20224,7 +20230,7 @@
         return;
       }
       const userTurnId = appendChatTurn("user", state.user_message || "Document request", "", {
-        requestId: state.request_id, beforeRequestId,
+        requestId: state.request_id, beforeRequestId, sourceId: state.source_id,
         deliveryMode: state.delivery_mode,
         chatMode: state.chat_mode,
         contextCards: state.context_cards || [],
@@ -20318,10 +20324,12 @@
     }
 
     function consumeDraft(draft) {
-      if (!sameSubmissionDraft(draft, true)) return;
+      // An accepted question still owns the unedited text if switching to
+      // History removed its selection. Never consume a newer edit or selection.
+      if (!sameComposerDraft(draft) || draft.source !== submissionSource(draft.kind)) return;
       if (!draft.inline || draft.suggestion) chatInput.value = "";
       if (draft.inline || draft.suggestion) taskInput.value = "";
-      if (chatMode !== "history" && !taskInput.value) resetSelection();
+      if (chatMode !== "history" && !taskInput.value && draft.selection === activeSelection) resetSelection();
       autosizeChatComposer();
       syncChatComposerState();
     }
