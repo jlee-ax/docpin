@@ -140,6 +140,9 @@ class DistributionChecks(unittest.TestCase):
         self.assertTrue((p.ROOT / "tools/test_stable_update_idle.py").is_file())
         for suite in ("test_app_updates", "test_update_submissions"):
             self.assertIn("python -B -m unittest -v " + suite + "\n", workflow)
+        browser_step = workflow.split("- name: Update and submission browser tests\n", 1)[1].split("- name:", 1)[0]
+        self.assertIn("node tools/test_suggestion_submit_browser.mjs\n", browser_step)
+        self.assertNotIn("--case", browser_step)
         for item in p.TESTS | {"Workspace browser tests", "Update and submission browser tests",
                               "Upload main receipt"}:
             self.assertEqual(workflow.count("- name: "+item+"\n"), 1)

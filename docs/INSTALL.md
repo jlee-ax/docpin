@@ -147,7 +147,7 @@ override applies only to that process.
 
 Download [docpin-0.1.50.zip](https://github.com/jlee-ax/docpin/releases/download/v0.1.50/docpin-0.1.50.zip) from **Assets**, not a source code archive. Run the command for your platform and compare the result with this SHA-256:
 
-`0fea884de00384140c067758fb65828241d889ede751bb28f6cdbfde39e6f1c0`
+`959c77dbbec15de085769ee1d7df68e721f1a7ceabd4ca50a01ea425fcdfdee6`
 
 [Checksum file](https://github.com/jlee-ax/docpin/releases/download/v0.1.50/docpin-0.1.50.zip.sha256) · [File inventory](https://github.com/jlee-ax/docpin/blob/v0.1.50/release-inventory.json) · [DocPin Source-Available License 1.1](https://github.com/jlee-ax/docpin/blob/v0.1.50/LICENSE)
 

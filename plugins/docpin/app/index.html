@@ -8676,7 +8676,7 @@
     const replacedChatRequests = new Set();
     let chatCopyFeedbackState = null;
     let chatRevisionDraft = null;
-    let composerEditVersion = 0;
+    let composerEditVersion = 0, chatEditVersion = 0, inlineEditVersion = 0;
     let revisionSubmitting = false;
     const citationReads = new Map();
     let historyOpenQueue = Promise.resolve();
@@ -10648,6 +10648,13 @@
 
     function sameComposerDraft(draft) {
       return draft.version === composerEditVersion && draft.input === chatInput.value && draft.task === taskInput.value;
+    }
+
+    function sameSubmittedText(draft) {
+      if (draft.suggestion) return sameComposerDraft(draft);
+      return draft.inline
+        ? draft.textVersion === inlineEditVersion && draft.task === taskInput.value
+        : draft.textVersion === chatEditVersion && draft.input === chatInput.value;
     }
 
     function chooseResearchSuggestion(turn, question, proposal, confirmation = null) {
@@ -16353,15 +16360,18 @@
     const readerSourcePaths = new Set(["/api/paper", "/api/history/open", "/api/source-url", "/api/source-url-commit", "/api/arxiv/promote"]);
 
     async function apiFetch(path, options = {}) {
-      if (submissionInstallation && options.method === "POST" && (readerSourcePaths.has(path.split("?")[0])
-        || ["/api/request", "/api/request-revise", "/api/request-retry"].includes(path))) {
+      const endpoint = path.split("?")[0];
+      if (options.method === "POST" && ["/api/paper", "/api/source-url-commit", "/api/arxiv/promote", "/api/history/open", "/api/research-reset", "/api/research-vault/new", "/api/research-vault/open", "/api/research-vault/export"].includes(endpoint)) {
+        await pdfAnnotations?.beforeTransition();
+      }
+      if (options.method === "POST" && submissionInstallation && (readerSourcePaths.has(endpoint)
+        || endpoint.startsWith("/api/history/batch/") || endpoint === "/api/source-url-stage"
+        || ["/api/request", "/api/request-revise", "/api/request-retry"].includes(endpoint))) {
+        if (appRestarting) throw new Error("Please reconnect to DocPin before submitting.");
         const headers = new Headers(options.headers);
         headers.set("X-DocPin-Installation", submissionInstallation);
         if (submissionScope) headers.set("X-DocPin-Research", submissionScope);
         options = { ...options, headers };
-      }
-      if (options.method === "POST" && ["/api/paper", "/api/source-url-commit", "/api/arxiv/promote", "/api/history/open", "/api/research-reset", "/api/research-vault/new", "/api/research-vault/open", "/api/research-vault/export"].includes(path.split("?")[0])) {
-        await pdfAnnotations?.beforeTransition();
       }
       const response = await fetch(path, options);
       if (response.status === 401) {
@@ -19506,6 +19516,8 @@
 
     async function loadState() {
       const state = await apiJson("/api/state");
+      // A Library selection or upload takes precedence over the startup read.
+      if (currentSource || isOpeningSource || arxivPreviewState.active) return;
       bindSubmissionScope(state.submission_scope, state.submission_installation);
       currentSource = state.source;
       resetPdfZoom();
@@ -20318,7 +20330,7 @@
     }
 
     function sameSubmissionDraft(draft, accepted = false) {
-      return sameComposerDraft(draft) && (accepted || draft.mode === chatModeTransition) && draft.source === submissionSource(draft.kind)
+      return sameSubmittedText(draft) && (accepted || draft.mode === chatModeTransition) && draft.source === submissionSource(draft.kind)
         && draft.selection === (hasActiveSelection() ? activeSelection : null)
         && draft.image === shouldIncludeSelectionImages();
     }
@@ -20326,10 +20338,11 @@
     function consumeDraft(draft) {
       // An accepted question still owns the unedited text if switching to
       // History removed its selection. Never consume a newer edit or selection.
-      if (!sameComposerDraft(draft) || draft.source !== submissionSource(draft.kind)) return;
+      if (!sameSubmittedText(draft)) return;
       if (!draft.inline || draft.suggestion) chatInput.value = "";
       if (draft.inline || draft.suggestion) taskInput.value = "";
-      if (chatMode !== "history" && !taskInput.value && draft.selection === activeSelection) resetSelection();
+      if (chatMode !== "history" && !taskInput.value && draft.source === submissionSource(draft.kind)
+        && draft.selection === activeSelection) resetSelection();
       autosizeChatComposer();
       syncChatComposerState();
     }
@@ -20342,7 +20355,7 @@
       if (receipt.scope !== pending.ticket.scope
         || (!receipt.request_id && !pending.conflict && receipt.head !== pending.ticket.parent)) {
         // An expired lookup or a different research capsule cannot prove non-acceptance.
-        if (sameComposerDraft(pending.draft)) throw new Error("Check the original conversation before resending.");
+        if (sameSubmittedText(pending.draft)) throw new Error("Check the original conversation before resending.");
         uncertainSubmission = null;
         return true;
       }
@@ -20357,8 +20370,9 @@
       // Always restore the archived selection and images, never the next
       // attempt's PDF context. Resolve even an expired recommendation first.
       if (pending.draft.source !== submissionSource(pending.draft.kind)) {
-        if (sameComposerDraft(pending.draft)) throw new Error("Check the conversation in the original document.");
+        if (!pending.draft.suggestion) consumeDraft(pending.draft);
         uncertainSubmission = null;
+        setStatus("Question received. Check the conversation in the original document.", "warning");
         return true;
       }
       const restored = await restoreLatestChatTurn(receipt.request_id, receipt.head, pending.ticket.parent);
@@ -20445,6 +20459,7 @@
       if (inline && (inlineCommand.hidden || !hasActiveSelection())) return;
       if (chatMode !== "history") syncWindowSelection();
       const draft = { input: chatInput.value, task: taskInput.value, version: composerEditVersion, inline,
+        textVersion: inline ? inlineEditVersion : chatEditVersion,
         suggestion: Boolean(suggestion), suggestedQuestion: suggestion?.question, kind: chatMode,
         mode: chatModeTransition, source: submissionSource(),
         selection: hasActiveSelection() ? activeSelection : null, image: shouldIncludeSelectionImages() };
@@ -20589,7 +20604,7 @@
         if (draft.source !== submissionSource(draft.kind)
           || (!historyRequest && currentSource?.source_id !== payload.source_id)) {
           if (activeStatusRequestId === "submitting") activeStatusRequestId = "";
-          if (sameComposerDraft(draft) && !suggestion) (inline ? taskInput : chatInput).value = "";
+          if (!suggestion) consumeDraft(draft);
           return;
         }
         // History can restore this request before the original POST returns.
@@ -20773,10 +20788,12 @@
       renderChatTurns();
       syncChatComposerState();
       try {
-        await loadState();
+        if (!currentSource && !isOpeningSource && !arxivPreviewState.active) await loadState();
       } catch (error) {
-        renderDropZone("Drop a PDF here", "The current document could not be opened. Release a PDF in this area or use the source controls above.");
-        setStatus(error.message, "error");
+        if (!(currentSource && pdfRenderReady) && !isOpeningSource && !arxivPreviewState.active) {
+          renderDropZone("Drop a PDF here", "The current document could not be opened. Release a PDF in this area or use the source controls above.");
+          setStatus(error.message, "error");
+        }
       }
       try {
         await loadHistoryBatchStatus();
@@ -20892,7 +20909,7 @@
         }
         if (!inlineCommand.hidden) {
           taskInput.value = "";
-          composerEditVersion++;
+          inlineEditVersion = ++composerEditVersion;
         }
         resetSelection();
         clearCitationFocus();
@@ -21431,10 +21448,10 @@
       sendComposerDraft();
     });
     chatInput.addEventListener("input", () => {
-      composerEditVersion += 1;
+      chatEditVersion = ++composerEditVersion;
       syncChatComposerState();
     });
-    taskInput.addEventListener("input", () => { composerEditVersion += 1; });
+    taskInput.addEventListener("input", () => { inlineEditVersion = ++composerEditVersion; });
     taskInput.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" || event.isComposing) return;
       event.preventDefault();
@@ -21444,6 +21461,7 @@
     if (["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)) {
       import("/assets/app-updates.js").then(({ mountUpdates }) => mountUpdates({
         button: document.querySelector("#app-updates-toggle"),
+        identify: installation => bindSubmissionScope(undefined, installation),
         handoff: (restarting, reserve, syncDraft, failed = false) => {
           reserveDuringUpdate = reserve;
           syncUpdateDraft = syncDraft;

@@ -71,7 +71,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<PLUGIN_ROOT>\docpin.ps
 
 请从发行版的 **Assets** 下载 [docpin-0.1.50.zip](https://github.com/jlee-ax/docpin/releases/download/v0.1.50/docpin-0.1.50.zip)，而非源码压缩包。运行适用于当前系统的命令，将输出与以下 SHA-256 值对照：
 
-`0fea884de00384140c067758fb65828241d889ede751bb28f6cdbfde39e6f1c0`
+`959c77dbbec15de085769ee1d7df68e721f1a7ceabd4ca50a01ea425fcdfdee6`
 
 [校验文件](https://github.com/jlee-ax/docpin/releases/download/v0.1.50/docpin-0.1.50.zip.sha256) · [文件清单](https://github.com/jlee-ax/docpin/blob/v0.1.50/release-inventory.json) · [DocPin Source-Available License 1.1](https://github.com/jlee-ax/docpin/blob/v0.1.50/LICENSE)
 

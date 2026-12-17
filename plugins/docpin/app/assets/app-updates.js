@@ -491,7 +491,7 @@ async function holdDraft(instance, client, signal, connected) {
   if (!signal.aborted) await request({ action: "watch-draft", instance, client }, { signal, connected: () => connected(null) });
 }
 
-export async function mountUpdates({ button, busy, hasDraft, handoff }) {
+export async function mountUpdates({ button, busy, hasDraft, handoff, identify }) {
   let data;
   // A restarting local API can be unavailable longer than the first page load.
   // Retry only this local read. Never resubmit an update command.
@@ -728,6 +728,12 @@ export async function mountUpdates({ button, busy, hasDraft, handoff }) {
     toast.querySelector("[data-open]").disabled = true;
     toastStatus.textContent = "Couldn’t reconnect to DocPin. Please reopen the document.";
     toast.hidden = false;
+  }
+
+  // This private response can arrive before the reader's first state GET.
+  // Pin its installation even when there is no pending update ticket.
+  if (data.installation && identify) {
+    try { identify(data.installation); } catch { return requireReopen(); }
   }
 
   async function reserveWork() {

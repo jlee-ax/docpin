@@ -46,8 +46,8 @@ const chat = {ok: true, request_id: head, status: 'complete', delivery_mode: 'qu
   ...source, user_message: 'Summarize the synthetic cohort.', assistant_message: answer,
   revision: {root_id: older, previous_answer_id: older}};
 
-function fixturePdf() {
-  const stream = 'BT /F1 12 Tf 20 200 Td (Cohort B: 20 members; 8 passed.) Tj ET\n';
+function fixturePdf(label = 'Cohort B: 20 members; 8 passed.') {
+  const stream = `BT /F1 12 Tf 20 200 Td (${label}) Tj ET\n`;
   const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
     '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 360 240] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
     `<< /Length ${stream.length} >>\nstream\n${stream}endstream`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
@@ -280,6 +280,130 @@ async function selectCohort(page) {
 }
 
 const cases = [
+  {name:'late-startup-after-library', managed:true, async run({page, hold, writes}) {
+    const initial = hold();
+    await page.route('**/api/state', async r => {
+      await initial.promise;
+      return r.fulfill({json:{ok:true, source, submission_scope:'a'.repeat(32)}});
+    });
+    const pending = page.waitForRequest('**/api/state');
+    await page.reload({waitUntil:'domcontentloaded'});
+    await pending;
+    await page.route('**/api/chat-latest', r => r.fulfill({json:{ok:true,chat:null}}));
+    await page.route('**/api/request-receipt', r => r.fulfill({json:{scope:'a'.repeat(32),head:'',request_id:''}}));
+    await page.route('**/api/history', r => r.fulfill({json:{ok:true, submission_scope:'a'.repeat(32), snapshot:'b',
+      library:[{...alternateSource,studied:true,reader_available:true,ready:true}],
+      graph:{revision:1,nodes:[{id:'b',kind:'concept',label:'Study',source_ids:[alternateSource.source_id]}],edges:[],main_node_id:'b'}}}));
+    await page.route('**/api/history/open', r => r.fulfill({json:{ok:true,source:alternateSource}}));
+    await page.route('**/api/paper?*', r => r.fulfill({body:fixturePdf('Cohort B: 72 members; 5 passed.'),
+      contentType:'application/pdf',headers:{'X-DocPin-Source-Id':alternateSource.source_id}}));
+    await page.locator('#chat-mode-history').click();
+    await page.locator('#history-library-toggle').click();
+    await page.locator('#history-library-list [data-open-history-source-id]').click();
+    await page.locator('.text-layer span').filter({hasText:'72 members'}).first().waitFor();
+    const reply = page.waitForResponse('**/api/state');
+    initial.release();
+    await (await reply).finished();
+    await settle();
+    await selectCohort(page);
+    await page.locator('#task-input').fill(draftQuestion);
+    await page.locator('#task-input').press('Enter');
+    await settle();
+    assert.equal(writes.length,1);
+    assert.equal(writes[0].source_id,alternateSource.source_id);
+    assert.match(writes[0].selected_text,/72 members/);
+  }},
+  ...['replacement','unmanaged','original'].map(target => ({
+    name: 'first-import-' + target, managed: true, installation: 'c'.repeat(32),
+    async run({page, updater, writes}) {
+      Object.assign(updater, {phase: 'current', offer: null, ticket: null});
+      await page.route('**/api/config', r => r.fulfill({status:503, json:{}}), {times:1});
+      const failed = page.waitForResponse('**/api/config');
+      await page.reload({waitUntil:'domcontentloaded'});
+      assert.equal((await failed).status(),503);
+      await page.locator('#app-updates-toggle').waitFor();
+      let originalHeader;
+      await page.route('**/api/paper?filename=*', r => {
+        originalHeader = r.request().headers()['x-docpin-installation'];
+        const receipt = target === 'unmanaged' ? {} : {submission_installation:
+          (target === 'original' ? 'c' : 'd').repeat(32), submission_scope:'a'.repeat(32)};
+        return r.fulfill({status:201, json:{...receipt, source:alternateSource}});
+      });
+      const receipt = page.waitForResponse('**/api/paper?filename=*');
+      await page.getByTestId('source-upload-input').setInputFiles({name:alternateSource.name, mimeType:'application/pdf', buffer:pdf});
+      await (await receipt).finished();
+      await settle();
+      assert.equal(originalHeader, 'c'.repeat(32));
+      if (target === 'original') await selectCohort(page);
+      else assert.equal(await page.locator('.text-layer span').count(), 0);
+      assert.equal(writes.length, 0);
+    }
+  })),
+  {name: 'inline-recovery-other-composer-edit', managed:true, async run({page, writes, hold}) {
+    const deferred = hold();
+    let lost = false;
+    const acceptedTurn = {...chat, request_id:accepted, revision:null,
+      user_message:draftQuestion, assistant_message:'Answered only for the first PDF.'};
+    await page.route('**/api/request', async r => {
+      writes.push(r.request().postDataJSON());
+      await deferred.promise;
+      return r.abort();
+    });
+    await page.route('**/api/request-receipt', r => {
+      if (writes.length && !lost) {lost = true; return r.abort();}
+      return r.fulfill({json:{scope:'a'.repeat(32), head: lost ? accepted : head,
+        request_id: lost && r.request().headers()['x-docpin-submission'] === writes[0].submission.operation_id ? accepted : ''}});
+    });
+    await page.route('**/api/chat-latest', r => r.fulfill({json:{ok:true,chat:lost ? acceptedTurn : chat}}));
+    await page.route('**/api/history', r => r.fulfill({json:{ok:true, submission_scope:'a'.repeat(32), snapshot:'b',
+      library:[{...alternateSource,studied:true,reader_available:true,ready:true}],
+      graph:{revision:1,nodes:[{id:'b',kind:'concept',label:'Study',source_ids:[alternateSource.source_id]}],edges:[],main_node_id:'b'}}}));
+    await page.route('**/api/history/open', r => r.fulfill({json:{ok:true,source:alternateSource}}));
+    await page.route('**/api/paper?*', r => r.fulfill({body:fixturePdf('Cohort B: 72 members; 5 passed.'),
+      contentType:'application/pdf',headers:{'X-DocPin-Source-Id':alternateSource.source_id}}));
+    await selectCohort(page);
+    const field = page.locator('#task-input');
+    await field.fill(draftQuestion);
+    const post = page.waitForRequest('**/api/request');
+    await field.press('Enter');
+    await post;
+    await page.locator('#chat-mode-history').click();
+    const missed = page.waitForEvent('requestfailed', req => matches(req, 'GET', '/api/request-receipt'));
+    deferred.release();
+    await missed;
+    await composer(page).fill(changedDraft);
+    await composer(page).press('Enter');
+    await page.getByText(acceptedTurn.assistant_message,{exact:true}).first().waitFor();
+    await page.locator('#history-library-toggle').click();
+    await page.locator('#history-library-list [data-open-history-source-id]').click();
+    await page.locator('.text-layer span').filter({hasText: '72 members'}).first().waitFor();
+    await selectCohort(page);
+    assert.equal(writes.length,1);
+    assert.match(writes[0].selected_text,/20 members/);
+    assert.equal(await composer(page).inputValue(),changedDraft);
+    assert.equal(await field.inputValue(),'');
+  }},
+  {name: 'batch-installation-binding', history: true, managed: true, installation: 'c'.repeat(32),
+    async run({page}) {
+      const calls = [];
+      await page.route('**/api/history/batch/**', route => {
+        const req = route.request();
+        const headers = req.headers();
+        const path = new URL(req.url()).pathname;
+        calls.push([path, headers['x-docpin-installation'], headers['x-docpin-research']]);
+        if (path.endsWith('/control')) return route.fulfill({json: {ok:true, paused:false, jobs:[]}});
+        if (calls.length === 2) return route.fulfill({status:201, json:{ok:true, job_id:'accepted'}});
+        return route.fulfill({status:409, json:{error:'Research changed.'}});
+      });
+      await page.locator('#history-batch-toggle').click();
+      await page.locator('#history-batch-files').setInputFiles([pdf, fixturePdf('Synthetic second paper')].map(
+        (buffer,i) => ({buffer, name:'Study-'+i+'.pdf', mimeType:'application/pdf'})));
+      const rejected = page.waitForResponse(r => r.url().includes('/api/history/batch/file?') && r.status() === 409);
+      await page.locator('#history-batch-start').click();
+      await rejected;
+      await settle();
+      assert.deepEqual(calls, ['control','file','file'].map(k => ['/api/history/batch/'+k, 'c'.repeat(32), 'a'.repeat(32)]));
+    }},
   {name: 'frozen-editor-lease', managed: true, async run({page}) {
     await page.evaluate(() => {
       window.leases = [];
@@ -409,13 +533,14 @@ const cases = [
       graph: {revision: 1, nodes: [{id: 'b', kind: 'concept', label: 'Study', source_ids: [alternateSource.source_id]}],
         edges: [], main_node_id: 'b'}}}));
     await page.route('**/api/history/open', r => r.fulfill({json: {ok: true, source: alternateSource}}));
-    await page.route('**/api/paper', r => r.fulfill({body: pdf, contentType: 'application/pdf',
+    await page.route('**/api/paper?*', r => r.fulfill({body: fixturePdf('Alternate study'), contentType: 'application/pdf',
       headers: {'X-DocPin-Source-Id': alternateSource.source_id}}));
     await page.locator('#chat-mode-history').click();
     await page.locator('#history-library-toggle').click();
     await page.locator('#history-library-list [data-open-history-source-id]').click();
     await page.waitForFunction(() => document.querySelector('#chat-mode-evidence').getAttribute('aria-pressed') === 'true'
       && !document.querySelector('#chat-input').disabled);
+    await page.locator('.text-layer span').filter({hasText: 'Alternate study'}).first().waitFor();
     latest = {...second, chat_mode: 'evidence', ...alternateSource};
     await composer(page).fill(draftQuestion);
     await composer(page).press('Enter');

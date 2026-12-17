@@ -208,7 +208,9 @@ class SubmissionReceipts(unittest.TestCase):
         handler.server.app_updates = SimpleNamespace(owner="a" * 32)
         handler.headers = {"X-DocPin-Installation": "a" * 32, "X-DocPin-Research": "d" * 32}
         for path in ("/api/paper", "/api/source-url", "/api/source-url-commit", "/api/history/open",
-                     "/api/arxiv/promote", "/api/request", "/api/request-retry", "/api/request-revise"):
+                     "/api/arxiv/promote", "/api/request", "/api/request-retry", "/api/request-revise",
+                     "/api/source-url-stage", "/api/history/batch/file", "/api/history/batch/url",
+                     "/api/history/batch/control"):
             with self.subTest(path=path), self.assertRaises(server.AppError) as error:
                 handler.handle_post(path)
             self.assertEqual(error.exception.status, 409)
@@ -219,7 +221,9 @@ class SubmissionReceipts(unittest.TestCase):
         for replacement in (None, SimpleNamespace(owner="b" * 32, accepting_requests=lambda: True)):
             handler.server.app_updates = replacement
             for path in ("/api/request", "/api/request-retry", "/api/request-revise", "/api/paper",
-                         "/api/source-url", "/api/source-url-commit", "/api/history/open", "/api/arxiv/promote"):
+                         "/api/source-url", "/api/source-url-commit", "/api/history/open", "/api/arxiv/promote",
+                         "/api/source-url-stage", "/api/history/batch/file", "/api/history/batch/url",
+                         "/api/history/batch/control"):
                 with self.subTest(path=path), self.assertRaises(server.AppError) as error:
                     handler.handle_post(path)
                 self.assertEqual(error.exception.status, 409)

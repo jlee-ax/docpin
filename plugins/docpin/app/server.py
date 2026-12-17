@@ -13154,7 +13154,9 @@ class ViewerHandler(BaseHTTPRequestHandler):
 
     def handle_post(self, path: str) -> None:
         if path in {"/api/request", "/api/request-retry", "/api/request-revise", "/api/history/open",
-                    "/api/paper", "/api/source-url", "/api/source-url-commit", "/api/arxiv/promote"}:
+                    "/api/paper", "/api/source-url", "/api/source-url-commit", "/api/arxiv/promote",
+                    "/api/source-url-stage", "/api/history/batch/file", "/api/history/batch/url",
+                    "/api/history/batch/control"}:
             updates = getattr(self.server, "app_updates", None)
             headers = getattr(self, "headers", {})
             owner = headers.get("X-DocPin-Installation")
