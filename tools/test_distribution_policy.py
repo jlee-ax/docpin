@@ -3,6 +3,9 @@ from copy import deepcopy
 from datetime import datetime, timezone, timedelta
 from io import BytesIO
 import json
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
@@ -72,6 +75,96 @@ class DistributionChecks(unittest.TestCase):
         self.bytes[1] = self.bytes[2]
         self.items[1].update(digest=self.items[2]["digest"], size_in_bytes=len(self.bytes[1]))
         self.assertFalse(self.eligible())
+
+    def test_docs_diff_checks_every_path_and_mode(self):
+        def row(path, modes=b"100644 100644", status=b"M"):
+            return b":" + modes + b" abc def " + status + b"\0" + path + b"\0"
+
+        docs = b"".join(row(path) for path in p.GUIDES) + row(b"docs/images/automatic-update-settings.png",
+                                                               b"000000 100644", b"A")
+        self.assertTrue(p.documentation_diff(docs))
+        self.assertTrue(p.documentation_diff(row(b"docs/images/old.png", b"100644 000000", b"D")))
+        self.assertFalse(p.documentation_diff(b""))
+        self.assertFalse(p.documentation_diff(docs[:-1]))
+        for path in (b"plugins/docpin/README.md", b"plugins/docpin/skills/manage/SKILL.md",
+                     b"docs/evaluation/stable-0.1.50.json", b".github/workflows/release-check.yml",
+                     b"LICENSE", b"AGENTS.md", b"docs/images/unknown.js", b"README.md\nother"):
+            with self.subTest(path=path):
+                self.assertFalse(p.documentation_diff(docs + row(path)))
+        for mode in (b"120000", b"100755", b"160000"):
+            self.assertFalse(p.documentation_diff(row(b"README.md", b"000000 " + mode, b"A")))
+        many = b"".join(row(f"docs/images/{i}.png".encode()) for i in range(301))
+        self.assertTrue(p.documentation_diff(many))
+        self.assertFalse(p.documentation_diff(many + row(b"tools/build_release.py")))
+
+    def test_scope_uses_complete_push_and_exact_pr_merge(self):
+        with TemporaryDirectory() as folder, patch.object(p, "ROOT", Path(folder)):
+            def git(*args):
+                return subprocess.check_output(["git", "-c", "user.name=CI", "-c", "user.email=ci@example.org",
+                                                "-c", "commit.gpgSign=false", *args], cwd=folder, text=True).strip()
+
+            def commit(name):
+                (p.ROOT / name).write_text("content", encoding="utf-8")
+                git("add", name)
+                git("commit", "-qm", name)
+                return git("rev-parse", "HEAD")
+
+            event = p.ROOT / "event.json"
+            env = dict(GITHUB_EVENT_NAME="push", GITHUB_REF="refs/heads/main", GITHUB_EVENT_PATH=str(event))
+
+            def classify(payload, sha):
+                event.write_text(json.dumps(payload), encoding="utf-8")
+                return p.documentation_only(dict(env, GITHUB_SHA=sha))
+
+            git("init", "-q")
+            start = commit("README.md")
+            base = commit("app.py")
+            head = commit("README.ko.md")
+            push = dict(before=base, after=head, forced=False)
+            self.assertTrue(classify(push, head))
+            self.assertFalse(classify(dict(push, before=start), head))
+            self.assertFalse(classify(dict(push, forced=True), head))
+            self.assertFalse(classify(dict(push, before="0"*40), head))
+            self.assertFalse(classify(dict(push, after=base), head))
+            self.assertFalse(classify(push, base))
+            for name, ref in (("workflow_dispatch", "refs/heads/main"), ("push", "refs/tags/v"+p.VERSION)):
+                env.update(GITHUB_EVENT_NAME=name, GITHUB_REF=ref)
+                self.assertFalse(classify(push, head))
+            env.update(GITHUB_EVENT_NAME="pull_request", GITHUB_REF="refs/pull/12/merge")
+            merge = git("commit-tree", "HEAD^{tree}", "-p", base, "-p", head, "-m", "PR")
+            git("update-ref", "HEAD", merge)
+            pr = dict(base=dict(ref="main", sha=base), head=dict(sha=head))
+            self.assertTrue(classify(dict(pull_request=pr), merge))
+            self.assertFalse(classify(dict(pull_request=dict(pr, head=dict(sha=start))), merge))
+            self.assertFalse(classify(dict(pull_request={}), merge))
+            git("mv", "app.py", "README.ja.md")
+            git("commit", "-qm", "move out of package")
+            end = git("rev-parse", "HEAD")
+            env.update(GITHUB_EVENT_NAME="push", GITHUB_REF="refs/heads/main")
+            self.assertFalse(classify(dict(before=merge, after=end, forced=False), end))
+
+    def test_docs_gate_rechecks_scope_and_propagates_validation_failure(self):
+        env = dict(GITHUB_REPOSITORY=self.repo, GITHUB_SHA=self.commit, GITHUB_REF="refs/heads/main",
+                   GITHUB_EVENT_NAME="push", VERIFY_RESULT="skipped", PROOF_RESULT="skipped",
+                   SCOPE_RESULT="success", DOCS_SHA=self.commit)
+        with (patch.dict(p.os.environ, env, clear=True), patch.object(p.sys, "argv", ["policy", "gate"]),
+              patch.object(p, "documentation_only", return_value=True) as scope,
+              patch.object(p.subprocess, "run") as verify, patch.object(p, "output") as output):
+            p.main()
+            verify.assert_called_once_with([p.sys.executable, "-B", "tools/verify_release.py"],
+                                           cwd=p.ROOT, check=True)
+            output.assert_not_called()
+            verify.side_effect = subprocess.CalledProcessError(1, "verify_release.py")
+            with self.assertRaises(subprocess.CalledProcessError):
+                p.main()
+            for changes in (dict(DOCS_SHA="a"*40), dict(SCOPE_RESULT="failure"),
+                            dict(VERIFY_RESULT="failure"), dict(PROOF_RESULT="success"), dict(REUSE_RUN="23")):
+                with self.subTest(changes=changes), patch.dict(p.os.environ, changes), self.assertRaises(SystemExit):
+                    p.main()
+            scope.return_value = False
+            with self.assertRaises(SystemExit):
+                p.main()
+        self.assertFalse(self.eligible(jobs=[{"name": "scope"}, {"name": "distribution-gate"}]))
 
     def test_gate_requires_os_success_and_never_accepts_pr_reuse(self):
         env = dict(GITHUB_REPOSITORY=self.repo, GITHUB_SHA="merge", GITHUB_REF="refs/pull/1/merge",
@@ -154,7 +247,12 @@ class DistributionChecks(unittest.TestCase):
             self.assertIn(f"\n      - name: {name}\n        {body}\n      - name: ", workflow)
         self.assertIn("os: [ubuntu-latest, macos-latest, windows-latest]", workflow)
         self.assertIn("cancel-in-progress: " + "$" + "{{ github.event_name == 'pull_request' }}", workflow)
-        self.assertIn("needs: [tag-proof, verify]", workflow)
+        self.assertIn("needs: [tag-proof, scope]", workflow)
+        self.assertIn("needs: [tag-proof, scope, verify]", workflow)
+        self.assertIn("(needs.scope.result != 'success' || needs.scope.outputs.docs_sha != github.sha) &&", workflow)
+        self.assertIn("run: python3 -B tools/distribution_policy.py scope\n", workflow)
+        self.assertIn("run: python3 -B tools/distribution_policy.py gate\n", workflow)
+        self.assertNotIn("paths-ignore:", workflow)
         self.assertNotIn("continue-on-error:", workflow)
 
     def test_workflow_keeps_required_steps(self):

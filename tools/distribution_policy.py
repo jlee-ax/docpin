@@ -9,6 +9,7 @@ import subprocess
 import sys
 import zipfile
 
+from release_docs import LOCALES
 from verify_release import ROOT, VERSION, sha, tree, verify_distribution, PLUGIN
 
 WORKFLOW = ".github/workflows/release-check.yml"
@@ -18,6 +19,68 @@ TESTS = {"Verify sources", "Release tests", "Answer delivery", "Installer tests"
          "Suggestion handoff", "Build distribution", "Review tests", "Verify archive",
          "History archive tests", "Policy tests", "Stable update recovery", "Record verified package",
          "Automatic updates", "In-flight submissions"}
+
+
+# Only reader-facing files outside the package. In particular, skills, CI and
+# native release evidence under docs/evaluation are not documentation changes.
+GUIDES = {
+    f"{name}{locale}.md".encode()
+    for name in ("README", "CHANGELOG", "PRIVACY", "SECURITY", "THIRD_PARTY_NOTICES",
+                 "docs/INSTALL", "docs/MANAGEMENT", "docs/SCREENSHOTS", "docs/TROUBLESHOOTING",
+                 "docs/VALIDATION", "docs/license", "docs/evaluation/citation-audit",
+                 "docs/evaluation/installation", "docs/evaluation/research-cases",
+                 "docs/evaluation/writing-time")
+    for locale in LOCALES
+}
+MEDIA = re.compile(rb"docs/(?:images/(?:badges/)?|evaluation/images/|media/(?:research-examples/)?)"
+                   rb"[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(?:png|jpg|jpeg|webp|svg|gif|avif)")
+
+
+def documentation_diff(raw):
+    # --raw -z --no-renames reports both sides of a move, without path quoting.
+    fields = raw.split(b"\0")
+    if len(fields) < 3 or len(fields) % 2 != 1 or fields[-1]:
+        return False
+    for meta, path in zip(fields[::2], fields[1::2]):
+        if not re.fullmatch(rb":(?:100644 100644|000000 100644|100644 000000) [0-9a-f]+ [0-9a-f]+ [AMD]", meta):
+            return False
+        if path not in GUIDES and not MEDIA.fullmatch(path):
+            return False
+    return True
+
+
+def documentation_only(env):
+    """Compare the exact CI tree against the event base, or require all OSes."""
+    def git(*args):
+        # A partial checkout must not fetch missing objects during classification.
+        return subprocess.check_output(["git", *args], cwd=ROOT, timeout=30,
+                                       env=dict(os.environ, GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL=""))
+
+    try:
+        commit, ref, event = env["GITHUB_SHA"], env["GITHUB_REF"], env["GITHUB_EVENT_NAME"]
+        with open(env["GITHUB_EVENT_PATH"], encoding="utf-8") as f:
+            payload = json.load(f)
+        if not re.fullmatch("[0-9a-f]{40}", commit) or git("rev-parse", "HEAD").strip() != commit.encode():
+            return False
+        if event == "pull_request" and re.fullmatch(r"refs/pull/[0-9]+/merge", ref):
+            pr = payload["pull_request"]
+            base = pr["base"]["sha"]
+            if (pr["base"]["ref"] != "main" or
+                    git("show", "-s", "--format=%P", "HEAD").decode().split() != [base, pr["head"]["sha"]]):
+                return False
+        elif event == "push" and ref == "refs/heads/main":
+            base = payload["before"]
+            if (payload["after"] != commit or payload["forced"] is not False or
+                    not re.fullmatch("[0-9a-f]{40}", base) or base == "0" * 40):
+                return False
+            git("merge-base", "--is-ancestor", base, commit)
+        else:
+            return False
+        return documentation_diff(git("diff-tree", "-r", "--raw", "-z", "--no-commit-id",
+                                      "--no-renames", "--ignore-submodules=none", base, commit, "--"))
+    except (OSError, KeyError, ValueError, TypeError, subprocess.SubprocessError) as exc:
+        print("Cannot establish documentation scope:", type(exc).__name__)
+        return False
 
 
 def receipt_name(label, attempt, digest):
@@ -115,14 +178,25 @@ def output(key, value):
 
 def main():
     args = argparse.ArgumentParser()
-    args.add_argument("action", choices=("record", "resolve", "gate"))
+    args.add_argument("action", choices=("scope", "record", "resolve", "gate"))
     args.add_argument("--label", choices=RUNNERS)
     opts = args.parse_args()
     env = os.environ
     repo, commit = env["GITHUB_REPOSITORY"], env["GITHUB_SHA"]
     tag = env["GITHUB_REF"] == f"refs/tags/v{VERSION}" and env["GITHUB_EVENT_NAME"] == "push"
+    if opts.action == "scope":
+        docs = documentation_only(env)
+        output("docs_sha", commit if docs else "")
+        print("Documentation only" if docs else "Full distribution checks required", commit)
+        return
     if opts.action == "gate":
         source = env.get("REUSE_RUN", "")
+        if (env["VERIFY_RESULT"] == "skipped" and env["PROOF_RESULT"] == "skipped" and not source
+                and env.get("SCOPE_RESULT") == "success" and env.get("DOCS_SHA") == commit
+                and documentation_only(env)):
+            subprocess.run([sys.executable, "-B", "tools/verify_release.py"], cwd=ROOT, check=True)
+            print("Documentation verified; no OS receipts issued", commit)
+            return
         if tag and source.isdecimal() and env["VERIFY_RESULT"] == "skipped" and env["PROOF_RESULT"] == "success":
             print("Verified tag via main run", source, commit)
             return
