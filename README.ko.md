@@ -94,9 +94,26 @@ DocPin을 설치하고 열어 주세요.
 
 </details>
 
-[상세 설치 안내](docs/INSTALL.ko.md) · [문제 해결](docs/TROUBLESHOOTING.ko.md) · [설치 및 복구 검증 기록](docs/evaluation/installation.ko.md)
+DocPin 0.1.50부터는 **Automatically update**를 한 번 설정하여 새 버전이 나올 때마다 별도의 승인 없이도 앱을 업데이트할 수 있습니다. DocPin은 진행 중인 연구 작업 상태를 고려하여 설치와 재시작 시점을 정합니다.
 
-> <sub>**업데이트** · `stable`에서 DocPin 플러그인은 Codex가 자동으로 갱신합니다. 0.1.50부터는 앱도 사용하지 않을 때 자동으로 업데이트하도록 설정할 수 있습니다. [업데이트 설정 방법](docs/MANAGEMENT.ko.md#github-안정-채널로-업데이트)</sub>
+**Notify me when updates are available**을 선택하면 새 버전 알림을 받고 설치 시점은 직접 정할 수 있습니다. 기본값인 **Manual updates**에서는 요청할 때만 새 버전을 확인합니다.
+
+<sub>**Automatically update** 옵션은 Apple Silicon Mac과 Windows x64에서 모두 검증되었으며, `stable`에 연결된 DocPin에서 사용할 수 있습니다.</sub>
+
+<table align="center">
+  <thead>
+    <tr><th align="center">Automatic Update Settings</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center">
+        <a href="docs/images/automatic-update-settings.png"><img src="docs/images/automatic-update-settings.png" width="472" alt="DocPin 0.1.50에서 Automatically update를 선택하고 시험용 0.1.51의 릴리스 정보를 펼친 화면" title="화면에 표시된 0.1.51은 업데이트 검증에 사용한 시험용 버전입니다."></a>
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+[상세 설치 안내](docs/INSTALL.ko.md) · [업데이트 설정 방법](docs/MANAGEMENT.ko.md#github-안정-채널로-업데이트) · [문제 해결](docs/TROUBLESHOOTING.ko.md) · [설치 및 복구 검증 기록](docs/evaluation/installation.ko.md)
 
 ## 데이터 처리
 

@@ -93,9 +93,26 @@ Install DocPin and open it.
 
 </details>
 
-[インストールガイド](docs/INSTALL.ja.md) · [トラブルシューティング](docs/TROUBLESHOOTING.ja.md) · [インストールと復旧の検証記録](docs/evaluation/installation.ja.md)
+DocPin 0.1.50 からは、**Automatically update** を一度有効にすると、新しい安定版が公開されるたびに承認を求められることなくアプリが更新されます。DocPin は研究作業の状況に応じて、インストールと再起動のタイミングを決めます。
 
-> <sub>**アップデート** · `stable` では Codex がプラグインを自動更新します。0.1.50 からは、アプリも作業がないときに自動更新できます。 [アップデートの設定](docs/MANAGEMENT.ja.md#github-安定チャネルで更新する)</sub>
+**Notify me when updates are available** を選ぶと、新しいバージョンの通知を受け取り、インストールのタイミングは自分で決められます。初期設定の **Manual updates** では、手動で操作したときだけ更新の有無を確認します。
+
+<sub>**Automatically update** は Apple シリコン搭載の Mac と x64 版 Windows PC の両方で動作を確認しています。`stable` に接続した DocPin で利用できます。</sub>
+
+<table align="center">
+  <thead>
+    <tr><th align="center">Automatic Update Settings</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center">
+        <a href="docs/images/automatic-update-settings.png"><img src="docs/images/automatic-update-settings.png" width="472" alt="DocPin 0.1.50 で Automatically update を選び、テスト版 0.1.51 のリリース情報を展開した画面" title="画面の 0.1.51 は更新の検証に使用したテスト版です。"></a>
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+[インストールガイド](docs/INSTALL.ja.md) · [アップデートの設定](docs/MANAGEMENT.ja.md#github-安定チャネルで更新する) · [トラブルシューティング](docs/TROUBLESHOOTING.ja.md) · [インストールと復旧の検証記録](docs/evaluation/installation.ja.md)
 
 ## データの取り扱い
 

@@ -93,9 +93,26 @@ Install DocPin and open it.
 
 </details>
 
-[Installation guide](docs/INSTALL.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Installation and recovery test results](docs/evaluation/installation.md)
+Starting with DocPin 0.1.50, you can enable **Automatically update** once to install new stable releases without approving each update. DocPin checks for ongoing research and waits until the app is idle before installing and restarting.
 
-> <sub>**Updates** · Codex refreshes the plugin on `stable`. From 0.1.50, you can also set the app to update automatically when idle. [Set up updates](docs/MANAGEMENT.md#stable-updates)</sub>
+With **Notify me when updates are available**, DocPin checks for updates automatically and lets you choose when to install them. With **Manual updates**, the default, DocPin checks only when you ask.
+
+<sub>The **Automatically update** option has been tested on Macs with Apple silicon and x64 Windows PCs. It is available when DocPin is connected to `stable`.</sub>
+
+<table align="center">
+  <thead>
+    <tr><th align="center">Automatic Update Settings</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center">
+        <a href="docs/images/automatic-update-settings.png"><img src="docs/images/automatic-update-settings.png" width="472" alt="DocPin 0.1.50 with Automatically update selected and release details expanded for the 0.1.51 test build" title="The 0.1.51 build shown here was used to test updates."></a>
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+[Installation guide](docs/INSTALL.md) · [Set up updates](docs/MANAGEMENT.md#stable-updates) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Installation and recovery test results](docs/evaluation/installation.md)
 
 ## Data handling
 

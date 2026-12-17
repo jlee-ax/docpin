@@ -93,9 +93,26 @@ Install DocPin and open it.
 
 </details>
 
-[安装指南](docs/INSTALL.zh-CN.md) · [故障排查](docs/TROUBLESHOOTING.zh-CN.md) · [安装与恢复验证记录](docs/evaluation/installation.zh-CN.md)
+从 DocPin 0.1.50 起，只需启用一次 **Automatically update**，应用就会自动安装后续稳定版，无需逐次确认。DocPin 会根据当前研究任务的状态安排安装和重启时间。
 
-> <sub>**更新** · 在 `stable` 上，Codex 会自动更新插件。从 0.1.50 起，您也可以将应用设为在空闲时自动更新。 [更新设置](docs/MANAGEMENT.zh-CN.md#通过-github-稳定通道更新)</sub>
+选择 **Notify me when updates are available** 后，DocPin 会自动检查更新并在有新版本时发出通知，安装时间由您决定。默认的 **Manual updates** 模式仅在您主动检查时查询新版本。
+
+<sub>**Automatically update** 已在搭载 Apple 芯片的 Mac 和 x64 架构的 Windows 电脑上通过验证。DocPin 连接到 `stable` 后即可使用此选项。</sub>
+
+<table align="center">
+  <thead>
+    <tr><th align="center">Automatic Update Settings</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center">
+        <a href="docs/images/automatic-update-settings.png"><img src="docs/images/automatic-update-settings.png" width="472" alt="DocPin 0.1.50 中已选中 Automatically update，并展开了测试版 0.1.51 的发行详情" title="图中的 0.1.51 是用于验证更新功能的测试版本。"></a>
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+[安装指南](docs/INSTALL.zh-CN.md) · [更新设置](docs/MANAGEMENT.zh-CN.md#通过-github-稳定通道更新) · [故障排查](docs/TROUBLESHOOTING.zh-CN.md) · [安装与恢复验证记录](docs/evaluation/installation.zh-CN.md)
 
 ## 数据处理
 
