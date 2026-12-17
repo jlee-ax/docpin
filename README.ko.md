@@ -107,7 +107,7 @@ DocPin 0.1.50부터는 **Automatically update**를 한 번 설정하여 새 버�
   <tbody>
     <tr>
       <td align="center">
-        <a href="docs/images/automatic-update-settings.png"><img src="docs/images/automatic-update-settings.png" width="472" alt="DocPin 0.1.50에서 Automatically update를 선택하고 시험용 0.1.51의 릴리스 정보를 펼친 화면" title="화면에 표시된 0.1.51은 업데이트 검증에 사용한 시험용 버전입니다."></a>
+        <a href="docs/images/automatic-update-settings.png"><img src="docs/images/automatic-update-settings.png" width="400" alt="DocPin 0.1.50에 ‘Up to date’가 표시되고 ‘Automatically update’가 선택된 화면"></a>
       </td>
     </tr>
   </tbody>

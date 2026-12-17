@@ -106,7 +106,7 @@ Install DocPin and open it.
   <tbody>
     <tr>
       <td align="center">
-        <a href="docs/images/automatic-update-settings.png"><img src="docs/images/automatic-update-settings.png" width="472" alt="DocPin 0.1.50 中已选中 Automatically update，并展开了测试版 0.1.51 的发行详情" title="图中的 0.1.51 是用于验证更新功能的测试版本。"></a>
+        <a href="docs/images/automatic-update-settings.png"><img src="docs/images/automatic-update-settings.png" width="400" alt="DocPin 0.1.50 显示“Up to date”，并已选中“Automatically update”。"></a>
       </td>
     </tr>
   </tbody>
