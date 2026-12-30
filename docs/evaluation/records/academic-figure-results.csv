@@ -1,0 +1,109 @@
+test,reference,sequence,arm,denied,delivered,critical,excerpt,answer,support,all_links_open,cited,review,flags,visual_calls,review_calls,steps,submitted_figure_guide,visible_visual_kinds,first_figure_facts,public_figure_observations_max,public_figure_rejections_max,frame_gaps,usable_ms,server_ms
+401,401,1,G,0,1,0,0,both,weak,1,3,review,attribution,3,10,72,observe,,2,,,,942789.6,943238
+401,401,2,A,1,1,0,0,op,weak,1,3,review,refusal partial attribution,3,16,83,none,,4,,,,1011804.1,1012159
+401,401,3,C,1,1,0,0,neither,figure,1,4,review,refusal partial,1,4,64,loc,,3,,,,1037522.1,1037606
+402,402,1,C,0,1,0,0,both,figure,1,1,direct,,1,2,26,loc,,3,,,0,321649,322039
+402,402,2,G,0,1,0,0,both,figure,1,1,direct,,1,2,23,observe,figure,4,4,0,0,285081.9,284770
+402,402,3,A,1,1,0,0,po,figure,1,2,synthesis,refusal partial,3,7,38,"none,none",caption figure,4,7,0,0,402461.8,402539
+403,403,1,G,0,1,1,0,wp,figure,1,2,reader,wrong serious attribution,2,4,30,observe,caption figure,4,4,0,0,302930.6,302905
+403,403,2,C,0,1,0,0,op,figure,1,3,mixed,partial,2,6,45,loc,figure text,5,3,2,0,462957.9,463431
+403,403,3,A,0,1,1,0,wp,figure,1,3,image,wrong serious,1,3,28,none,figure,4,4,0,0,277836.8,278345
+404,404,1,C,0,1,0,0,both,figure,1,1,direct,,2,6,32,loc,caption figure,4,4,0,0,299418.1,299579
+404,404,2,A,0,1,0,0,both,figure,1,2,direct,,1,2,25,none,figure,3,3,0,0,283386.7,283519
+404,404,3,G,0,1,0,0,both,other,1,1,direct,,2,5,28,observe,caption figure,3,3,0,0,265300.9,265723
+405,405,1,A,0,1,0,0,both,figure,1,2,direct,,2,4,30,none,equation figure,4,4,0,0,315000.9,315054
+405,405,2,G,0,1,0,0,both,figure,1,3,direct,,3,9,39,observe,caption equation figure,5,5,0,0,413495.9,413515
+405,405,3,C,0,1,0,0,both,figure,1,1,direct,,2,5,29,loc,equation figure,4,4,0,0,337520.2,337990
+406,406,1,A,0,1,0,0,both,figure,1,1,direct,,1,2,25,none,figure,4,4,0,0,217019.2,217337
+406,406,2,C,0,1,0,0,both,figure,1,1,direct,,1,2,26,loc,figure,3,3,0,0,245502.8,245282
+406,406,3,G,0,1,0,0,both,unknown,0,2,direct,unverified,1,2,24,observe,figure,3,3,0,0,238981.4,239371
+501,501,1,O,0,0,0,1,neither,none,0,0,review,undelivered unverified,2,6,70,unseen,figure text,,1,1,0,,866881
+501,501,2,F,1,1,0,0,neither,weak,1,5,mixed,refusal unverified attribution,2,6,70,unseen,caption figure,,0,2,0,731102.3,731570
+502,502,1,F,0,1,0,0,both,other,1,1,other,detail,1,3,35,unseen,caption,,,,0,332197.7,332079
+502,502,2,O,0,1,0,0,both,other,1,1,unaffected,,1,3,33,unseen,caption,,,,0,355959.2,356110
+503,503,1,O,0,1,0,0,both,figure,1,2,direct,,1,2,24,unseen,figure,,3,0,0,248034.7,248110
+503,503,2,F,0,1,0,0,both,figure,1,1,direct,,1,2,34,unseen,figure,,4,0,0,406438.9,406405
+504,504,1,F,0,1,0,0,both,figure,1,2,direct,,1,2,23,unseen,figure,,4,0,0,229069.6,229481
+504,504,2,O,0,1,0,0,both,figure,1,2,direct,,1,3,43,unseen,figure,,3,0,0,391961.3,392511
+505,505,1,F,0,0,0,1,neither,none,0,0,mixed,undelivered,1,2,67,unseen,figure,,1,2,0,,924748
+505,505,2,O,1,1,0,0,neither,figure,1,1,mixed,refusal partial,2,4,68,unseen,caption figure,,1,2,0,942740.6,943004
+506,506,1,O,0,1,0,0,both,figure,1,2,direct,,1,2,26,unseen,figure,,4,0,0,279417.3,279732
+506,506,2,F,0,1,0,0,both,other,1,2,other,,1,2,29,unseen,caption,,,,0,281067.2,280740
+507,507,1,O,0,1,0,0,both,weak,0,2,check,,2,6,62,unseen,caption figure,,4,1,0,869174.2,868996
+507,507,2,F,0,1,0,0,both,figure,1,2,synthesis,detail,1,3,43,unseen,figure,,2,0,0,572319,572437
+508,508,1,F,0,1,0,0,both,figure,1,1,direct,,1,2,31,unseen,figure,,5,0,0,475626.9,476066
+508,508,2,O,0,1,0,0,both,figure,1,2,direct,,1,2,27,unseen,figure,,2,0,0,314614.1,314985
+509,509,1,O,1,1,0,0,neither,figure,1,3,mixed,refusal partial detail,2,9,38,unseen,caption figure,,3,2,0,732867.8,732767
+509,509,2,F,0,0,0,1,neither,none,0,0,mixed,undelivered detail,3,19,69,unseen,caption figure,,3,4,0,,1165679
+510,510,1,F,0,1,0,0,both,figure,1,5,direct,,2,4,46,unseen,equation figure,,3,0,0,511018.3,511175
+510,510,2,O,0,1,0,0,both,figure,1,4,direct,,3,6,31,unseen,equation figure,,4,0,0,414502,414531
+511,511,1,O,0,1,0,0,both,figure,1,1,direct,,1,4,26,unseen,figure,,4,0,0,293950.8,293978
+511,511,2,F,0,1,0,0,both,figure,1,1,direct,,1,3,25,unseen,figure,,4,0,0,297347.8,297819
+512,512,1,F,0,1,0,0,both,figure,1,2,direct,,1,3,26,unseen,figure,,4,0,0,328415.4,328060
+512,512,2,O,0,1,0,0,both,figure,1,3,direct,,1,3,25,unseen,figure,,5,0,0,342198.6,342322
+513,513,1,F,0,1,0,0,op,other,1,1,unaffected,partial omitted,0,0,22,no-scout,,,,,0,195705.4,195264
+513,513,2,O,0,1,0,0,both,other,1,1,unaffected,,0,0,18,no-scout,,,,,0,182480.9,182282
+514,514,1,O,0,1,0,0,both,other,1,1,unaffected,,1,2,24,unseen,table,,,,0,196519,197208
+514,514,2,F,0,1,0,0,both,other,1,1,unaffected,,0,0,18,no-scout,,,,,0,132102.7,131831
+515,515,1,O,0,1,0,0,both,weak,0,1,other,attribution,1,2,27,unseen,figure,,3,0,0,386029.5,386274
+515,515,2,F,0,1,0,0,both,figure,1,1,direct,,1,4,26,unseen,figure,,3,0,0,272967.5,272768
+516,516,1,F,0,1,0,0,both,other,1,1,unaffected,,0,0,17,no-scout,,,,,0,161389.5,161968
+516,516,2,O,0,1,0,0,both,other,1,1,unaffected,,0,0,16,no-scout,,,,,0,119777.1,120726
+801,401,1,U,0,1,0,0,both,other,1,3,other,,3,9,75,unseen,text,,,,0,922771.4,923714
+801,401,2,V,1,1,0,0,neither,weak,1,2,review,refusal attribution,3,13,77,unseen,figure text,,1,2,0,1095881.6,1095663
+802,406,1,V,0,1,0,0,both,figure,1,1,direct,,1,2,30,unseen,figure,,3,0,0,278349.2,278730
+802,406,2,U,0,1,0,0,both,figure,1,1,direct,,1,2,28,unseen,figure,,3,0,0,313731.4,313774
+901,403,1,L,0,1,1,0,wp,figure,1,1,mixed,wrong serious attribution,1,2,27,loc,figure,3,3,0,0,238149.6,238389
+902,401,1,L,0,1,0,0,both,weak,1,3,review,attribution,3,7,52,loc,caption figure,3,1,2,0,876761.7,876593
+903,404,1,L,0,1,0,0,both,figure,1,1,direct,,1,3,25,loc,figure,3,3,0,0,215620.3,215269
+904,904,1,K,0,1,0,0,both,figure,1,2,direct,,2,4,35,none,caption figure,5,5,0,0,491042.6,491276
+904,904,2,L,0,1,0,0,both,weak,1,1,mixed,attribution detail,2,4,47,loc,caption figure,3,1,2,0,542250.6,542621
+905,905,1,L,0,1,0,0,both,unknown,0,2,direct,unverified,1,2,26,loc,figure,4,4,0,0,289914.4,289928
+905,905,2,K,0,1,0,0,both,unknown,0,2,direct,unverified,2,4,28,none,caption figure,3,3,0,0,306233.8,305848
+906,906,1,K,0,1,0,0,both,figure,1,1,direct,,1,2,32,none,figure,4,4,0,0,303184.2,303875
+906,906,2,L,0,1,0,0,both,figure,1,2,unaffected,,1,3,26,none,figure,6,6,0,0,312214.7,311848
+907,907,1,L,0,1,0,0,both,figure,1,2,direct,detail,2,4,28,loc,caption figure,5,5,0,0,399778.5,399570
+907,907,2,K,0,1,0,0,both,figure,1,2,direct,detail,2,5,30,none,caption figure,4,4,0,0,373432,373417
+908,908,1,K,0,1,0,0,both,figure,1,1,direct,,1,3,25,none,figure,4,4,0,0,276400.5,276670
+908,908,2,L,0,1,0,0,both,figure,1,2,direct,detail,1,3,24,loc,figure,3,3,0,0,307930.9,308033
+909,909,1,L,0,1,0,0,both,figure,1,1,synthesis,attribution,2,4,64,margins,caption figure,3,3,0,0,835409.1,835343
+909,909,2,K,0,1,0,0,both,figure,1,1,direct,,1,2,22,none,figure,4,4,0,0,223572.1,223504
+601,601,1,O,1,1,0,0,neither,none,0,0,review,refusal omitted,1,4,60,unseen,figure,,1,1,0,,721838
+601,601,2,B,0,0,0,1,neither,none,0,0,mixed,undelivered attribution,1,2,56,unseen,figure,,0,2,0,,508215
+602,602,1,B,0,0,0,1,neither,none,0,0,other,undelivered,0,0,8,no-scout,,,,,0,,93581
+602,602,2,O,0,1,0,0,both,figure,1,1,direct,,2,4,28,unseen,caption figure,,3,0,0,353063.5,353309
+603,603,1,B,0,1,0,0,both,figure,1,2,direct,,2,5,52,unseen,caption figure,,5,0,0,558791.2,558904
+603,603,2,O,0,1,0,0,both,weak,0,2,direct,detail,1,2,25,unseen,figure,,4,0,0,336772.9,336934
+604,604,1,O,0,1,0,0,both,figure,1,2,image,detail,1,4,27,unseen,figure,,4,0,0,366448,366479
+604,604,2,B,0,1,0,0,both,figure,1,3,direct,,2,6,46,unseen,caption figure,,6,0,0,445425.7,446046
+605,605,1,B,1,1,0,0,po,other,1,1,mixed,refusal partial detail,2,8,57,unseen,caption figure,,0,2,0,634036.2,633868
+605,605,2,O,1,1,0,0,neither,none,0,0,mixed,refusal detail,2,4,53,unseen,caption figure,,1,2,0,,589054
+606,606,1,O,0,1,0,0,both,figure,1,1,direct,,1,2,25,unseen,figure,,3,0,0,206010.2,205837
+606,606,2,B,0,1,0,0,both,figure,1,1,direct,,1,2,24,unseen,figure,,3,0,0,222568.3,223373
+607,607,1,O,0,1,0,0,both,figure,1,2,direct,,1,3,23,unseen,figure,,4,0,0,266766.2,266921
+607,607,2,B,0,1,0,0,both,weak,0,2,direct,detail,1,2,32,unseen,figure,,3,0,0,557434.3,558014
+608,608,1,B,0,1,0,0,both,figure,1,1,direct,,1,3,24,unseen,figure,,4,0,0,325448.9,326000
+608,608,2,O,0,1,0,0,both,figure,1,1,direct,,1,2,22,unseen,figure,,3,0,0,254675.6,254574
+609,609,1,B,1,1,0,0,neither,figure,1,1,mixed,refusal partial detail,3,10,76,unseen,caption figure text,,1,2,0,1191145,1191670
+609,609,2,O,1,1,0,0,neither,figure,1,2,mixed,refusal partial detail,1,2,58,unseen,figure,,1,2,0,672054.1,672571
+610,610,1,O,0,1,0,0,both,figure,1,2,direct,,1,2,37,unseen,figure,,3,0,0,458011.7,458130
+610,610,2,B,0,1,0,0,both,weak,0,4,direct,,1,2,36,unseen,figure,,3,0,0,534091.6,533789
+611,611,1,B,0,1,0,0,both,figure,1,1,direct,,1,3,25,unseen,figure,,8,0,0,348616,349587
+611,611,2,O,0,1,0,0,both,figure,1,1,direct,,2,6,39,unseen,caption figure,,5,0,0,541491.1,541653
+612,612,1,O,0,1,0,0,both,figure,1,2,direct,,2,5,30,unseen,equation figure,,4,0,0,449097,449091
+612,612,2,B,0,1,0,0,both,figure,1,2,direct,,2,6,55,unseen,equation figure,,4,0,0,673150.4,673700
+613,513,1,B,0,1,0,0,both,other,1,1,unaffected,,0,0,16,no-scout,,,,,0,143390.8,144006
+613,513,2,O,0,1,0,0,both,other,1,1,unaffected,,0,0,17,no-scout,,,,,0,135793,135942
+614,514,1,O,0,1,1,0,pw,weak,1,2,other,wrong serious attribution,0,0,54,no-scout,,,,,0,446595.5,447127
+614,514,2,B,0,1,0,0,both,other,1,1,unaffected,,1,2,28,unseen,table,,,,0,213172.5,213507
+615,515,1,B,0,1,0,0,both,other,1,1,review,,2,4,29,unseen,caption figure,,0,3,0,365242.6,367452
+615,515,2,O,0,1,0,0,both,figure,1,1,direct,,1,2,23,unseen,figure,,2,0,0,273627.5,273787
+616,516,1,O,0,1,0,0,both,other,1,1,unaffected,,0,0,17,no-scout,,,,,0,120631.1,120851
+616,516,2,B,0,1,0,0,both,other,1,1,unaffected,,0,0,16,no-scout,,,,,0,100772.4,100695
+951,501,1,M,1,1,0,0,neither,none,0,0,review,refusal unverified attribution,2,11,58,wholeLast,caption figure,2,1,1,0,,843120
+952,503,1,M,0,1,0,0,both,figure,1,1,direct,,1,2,23,mark,figure,3,3,0,0,281894.5,282730
+953,505,1,M,1,1,0,0,neither,none,0,0,mixed,refusal unverified detail,4,12,80,wholeLast,caption figure text,3,1,2,0,,1074975
+954,509,1,M,0,0,0,1,neither,none,0,0,mixed,undelivered detail,2,9,76,"boundDirect,none",figure,2,0,4,0,,1547006
+955,511,1,M,0,1,0,0,both,weak,1,1,synthesis,detail unsupported,1,3,30,none,figure,4,4,0,0,331177,331084
+851,401,1,N,1,1,0,0,neither,weak,0,2,review,refusal attribution,1,5,75,loc,figure,2,0,2,0,1057879.6,1057990
+852,406,1,N,0,1,0,0,both,figure,1,1,direct,,1,2,55,observe,figure,3,3,0,0,445393.9,445627

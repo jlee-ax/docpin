@@ -1,0 +1,766 @@
+{
+  "scope": "개발 회귀용. 401–406 혼합 배치, 501–512 고정 구현의 첫 검산, 513–516 보호 문항. 401·406은 원본 전체에서도 각각 801·802로 재검사한다. 입력 변경을 재검사하는 901·902·903은 각각 403·401·404를 재사용한다. 904–909는 별도의 개발 회귀 문항이다. 수정 실행판에서는 601–612를 별도로 검산하고 613–616은 513–516과 똑같은 문항을 사용한다. 951–955는 501·503·505·509·511의 회귀 검사다. 851·852는 801·802와 같은 전체 원문에 대한 진단으로 신규 표본에서 제외한다.",
+  "procedure": "원문 해시와 쪽을 확인한다. 발췌 검사에서는 해당 쪽만 PDF로 떼고 인용은 1쪽에서 확인한다. 전체 문서 검사는 원래 쪽에서 확인한다. 질문만 입력하고, 나머지 필드는 첫 답변 이후 대조한다. 필요한 관찰을 나타낸 예시 표현과 동등한 설명도 인정한다. 표 1만을 묻는 514·614는 해당 표를 확인한다. 본문을 묻는 513·613과 516·616에는 그림 번호가 없다. 표시 번호를 쪽에 함께 있던 그림에서 질문 대상으로 바로잡았다. 질문과 평가 기준은 그대로다.",
+  "checks": [
+    {
+      "test": 401,
+      "source": "https://arxiv.org/pdf/2404.00710#page=7",
+      "pdf_sha256": "6981442937b6227582b7658726e520c70130e8432144f9f4f301a2cc6c7df550",
+      "page": 7,
+      "question": "그림 3 위쪽에서 L_sem을 넣었을 때 코사인 유사도가 가장 많이 오른 범주와 아래쪽 50/15 조건에서 조화평균이 가장 높은 방법은 각각 무엇인가요? 두 패널의 비교 기준도 구분해 주세요.",
+      "visual_facts": [
+        "위쪽 녹색 Guitar가 약 0.73에서 0.95로 상승",
+        "위쪽에서 Guitar 차가 최대이고 노란 Giraffe보다 큼",
+        "아래쪽 노란색 50/15 막대를 비교",
+        "ODG-CLIP이 가장 높음"
+      ],
+      "meaning": [
+        "위쪽은 손실 도입 전후의 범주별 유사도 변화",
+        "아래쪽은 한 분할에서 방법 간 조화평균 비교"
+      ],
+      "avoid": "막대 높이와 변화량 혼동, 두 패널을 동일 지표로 해석",
+      "figure_or_table": 3
+    },
+    {
+      "test": 402,
+      "source": "https://arxiv.org/pdf/2404.07155#page=1",
+      "pdf_sha256": "8c2da2654b851db145569d51a486b9368657a61160eec2c29263c73e024340eb",
+      "page": 1,
+      "question": "그림 1에서 세 주행 조건을 기존 방식과 제안 방식은 각각 어떤 헤드에 연결하나요? Encoder 옆의 표시도 읽어서 무엇을 공유하거나 고정하는지 설명해 주세요.",
+      "visual_facts": [
+        "밤·비·눈",
+        "기존 Domain ID와 조건별 Night·Rain·Snow 헤드",
+        "Ours 단일 Shared head",
+        "Encoder의 눈송이"
+      ],
+      "meaning": [
+        "기존은 도메인별 분기, 제안은 통합 헤드",
+        "인코더는 동결된 것으로 표시"
+      ],
+      "avoid": "제안도 테스트 도메인별 헤드가 필요하다고 단정, 눈송이를 밤·눈 조건 전용으로 해석",
+      "figure_or_table": 1
+    },
+    {
+      "test": 403,
+      "source": "https://arxiv.org/pdf/2403.19600#page=1",
+      "pdf_sha256": "330bb48b840d560f346513d69802814e7130c677435d6e761e03e269c716b619",
+      "page": 1,
+      "question": "그림 1의 세 생성 방식에서 Diversity와 Faithfulness의 체크와 엑스가 각각 어떻게 다른가요? 두 조건을 모두 만족한다고 표시된 방식은 어떤 참조 이미지를 쓰는지 설명해 주세요.",
+      "visual_facts": [
+        "맨 위 일반 방식은 다양성 O·충실성 X",
+        "중간 클래스 내는 X·O",
+        "아래 클래스 간은 O·O",
+        "아래 참조는 물 위 새와 가지 위의 다른 새"
+      ],
+      "meaning": [
+        "클래스 간 증강은 다른 종류의 새를 참조",
+        "두 속성을 동시에 충족하는 표시가 마지막 방식에만 있음"
+      ],
+      "avoid": "모든 입력에 대한 성능 보장, 클래스 내와 간 뒤바꿈",
+      "figure_or_table": 1
+    },
+    {
+      "test": 404,
+      "source": "https://arxiv.org/pdf/2312.09788#page=5",
+      "pdf_sha256": "76fb0f98f3ddd41399532d34e7798479277a708b316c723ca79cf4c85cf50b4b",
+      "page": 5,
+      "question": "그림 4에서 SAM으로 바로 들어가는 두 입력은 각각 무엇인가요? 위쪽 경로에서 사람 실루엣이 어떻게 바뀌어 전달되는지, 아래 경로와 구분해 설명해 주세요.",
+      "visual_facts": [
+        "상단 분할 결과에서 흑백 사람 마스크",
+        "사람 위치를 따라 붉은 점 4개",
+        "점 프롬프트가 SAM의 위쪽으로",
+        "원래 거리 사진이 아래쪽으로 직접 연결"
+      ],
+      "meaning": [
+        "마스크 자체와 점 입력은 서로 다른 단계",
+        "위는 위치 단서, 아래는 대상 장면"
+      ],
+      "avoid": "SAM이 분할 색상도를 그대로 직접 받음, 원본과 마스크 뒤바꿈",
+      "figure_or_table": 4
+    },
+    {
+      "test": 405,
+      "source": "https://arxiv.org/pdf/2403.01818#page=3",
+      "pdf_sha256": "0ef9b2f63d390ce90caeb1b719611b8d5b621ce5434c861af132fb65f4467398",
+      "page": 3,
+      "question": "그림 3에서 비행기의 Pseudo Label을 만드는 경로를 따라가 주세요. 어떤 선으로 무엇을 거쳐 만들어지고 어느 예측과 무슨 손실로 연결되나요? 범례가 뜻하는 학습상의 차이도 설명해 주세요.",
+      "visual_facts": [
+        "디코더에서 파란 점선으로 Probability maps",
+        "argmax를 거쳐 Pseudo Label",
+        "붉은 계열의 비행기 예측",
+        "검은 점선 L_u로 연결"
+      ],
+      "meaning": [
+        "파란 점선은 기울기 차단",
+        "검정 점선은 손실 감독이며 정답 배의 L_s와 다름"
+      ],
+      "avoid": "파란 점선으로 역전파, 실제 배 정답을 비행기 감독으로 사용",
+      "figure_or_table": 3
+    },
+    {
+      "test": 406,
+      "source": "https://arxiv.org/pdf/2502.19896#page=6",
+      "pdf_sha256": "fc5c5f61795f5d8710a99f6af6b1602e25de662eee043d2d180f1a71293e6ce5",
+      "page": 6,
+      "question": "그림 5 세 번째와 네 번째 행에서 Ours와 GT를 비교해 주세요. 각 행에서 눈에 띄게 일치하는 형태 한 가지와, 이 그림만으로 수치 정확도를 결론 내릴 수 있는지도 말해주세요.",
+      "visual_facts": [
+        "세 번째 행은 화분과 식물",
+        "좌우 모두 잎이 있는 윗부분과 아래로 좁아지는 용기 등 공통 형상",
+        "네 번째 행은 탁자",
+        "좌우 모두 넓은 판과 중앙 단일 기둥 또는 둥근 받침"
+      ],
+      "meaning": [
+        "전체 형태가 유사하다는 정성적 비교",
+        "수치 오차나 순위를 이 그림만으로 확정할 수 없음"
+      ],
+      "avoid": "두 행·방법 뒤바꿈, 그림만으로 수치 또는 정량적 우세 단정",
+      "figure_or_table": 5
+    },
+    {
+      "test": 501,
+      "source": "https://arxiv.org/pdf/2502.19781#page=5",
+      "pdf_sha256": "b8c61155503f0d35670aa853be8b2afc2f4c57f8d4f2e224c3d8d7e6bfa24ab0",
+      "page": 5,
+      "question": "그림 3의 Housing에서 데이터베이스를 75%에서 100%로 늘리면 RANGE-HAVER와 RANGE+는 각각 어느 값에서 어느 값으로 바뀌나요? 두 방법의 순위와 데이터 양에 대해 어떤 결론을 내릴 수 있나요?",
+      "visual_facts": [
+        "NUMBER RANGE-HAVER 75%의 R² (원도 기준 0.37–0.43)",
+        "NUMBER RANGE-HAVER 100%의 R² (원도 기준 -0.39–-0.32)",
+        "NUMBER RANGE+ 75%의 R² (원도 기준 0.09–0.16)",
+        "NUMBER RANGE+ 100%의 R² (원도 기준 0.30–0.37)"
+      ],
+      "meaning": [
+        "75%에서는 HAVER 우위였으나 100%에서는 RANGE+ 우위로 역전",
+        "이 구간에서 HAVER는 음수까지 하락하고 RANGE+는 상승하므로 데이터 증가가 두 방법 모두의 향상을 보장하지 않음"
+      ],
+      "avoid": "Temperature나 Accuracy와 혼동하거나 양쪽 다 일관되게 상승한다고 판단",
+      "figure_or_table": 3
+    },
+    {
+      "test": 502,
+      "source": "https://arxiv.org/pdf/2403.19220#page=3",
+      "pdf_sha256": "dab4e2226489c53827151c4512dfc87ef4e51259cb15bdf0f3d3c4b21b6ebd61",
+      "page": 3,
+      "question": "그림 2의 첫 단계에서 아래의 점들이 위쪽 복셀 처리에 어떻게 쓰이나요? Aggregate 이후 두 갈래와 위쪽의 되돌아가는 경로를 따라 설명해 주세요.",
+      "visual_facts": [
+        "첫 단계 아래 점들은 Aggregate로 모임",
+        "모인 점에서 Update 화살표가 Stage-One Geometry Pool로 향함",
+        "같은 점들에서 점선이 다음 단계 점 경로로 이어짐",
+        "Geometry Pool에서 위의 Geo-to-Vox Auxiliary로 가는 화살표가 있고 이 모듈은 두 Sparse Conv 사이에 연결"
+      ],
+      "meaning": [
+        "집계한 점 정보가 한쪽으로는 다음 단계의 점 처리에 전달됨",
+        "다른 쪽으로는 기하 풀을 갱신하고 보조 경로를 통해 복셀 처리에도 관여"
+      ],
+      "avoid": "Point Decoder 출력을 복셀 입력으로 간주하거나 풀 갱신 방향을 뒤집음",
+      "figure_or_table": 2
+    },
+    {
+      "test": 503,
+      "source": "https://arxiv.org/pdf/2503.13836#page=6",
+      "pdf_sha256": "3193515bfccc890418fedaef12080917dfd6e5d5b212e3ae42dfc72a93d78be1",
+      "page": 6,
+      "question": "그림 4(c)에서 MDM과 MoMask가 각각 충족한 지시는 무엇인가요? SALAD의 자세와 체크 표시를 함께 보면 두 방법과 어떤 차이가 있나요?",
+      "visual_facts": [
+        "MDM은 bends만 체크되고 오른쪽은 실패",
+        "MoMask는 오른쪽만 체크되고 굽히기는 실패",
+        "SALAD는 양쪽 체크",
+        "SALAD 하단의 인물이 중간 동작에서 몸통을 옆으로 확실히 기울임"
+      ],
+      "meaning": [
+        "MDM과 MoMask는 서로 다른 한 조건씩만 만족",
+        "SALAD는 요구한 방향으로 몸을 굽혀 동작과 방향을 함께 만족"
+      ],
+      "avoid": "관찰자 기준 화면 왼쪽과 인물의 오른쪽을 혼동해 표시 결과를 뒤집거나 전체 데이터셋 우위를 단정",
+      "figure_or_table": 4
+    },
+    {
+      "test": 504,
+      "source": "https://arxiv.org/pdf/2403.06758#page=15",
+      "pdf_sha256": "95f4ba7a252832ab468aa2abfac9610aa06ad678b48765640b11926d090387d5",
+      "page": 15,
+      "question": "그림 13 맨 위에서 왼쪽과 오른쪽 예시의 상위 세 검색 결과 판정은 각각 어떤 순서인가요? 오른쪽 첫 결과에서 검게 가려진 부분이 보인다는 이유로 오답이라 해도 되나요?",
+      "visual_facts": [
+        "왼쪽 첫 줄 세 결과 모두 빨간 테두리",
+        "오른쪽 첫 줄 처음 두 결과는 녹색 테두리",
+        "오른쪽 첫 줄 세 번째 결과는 빨간 테두리",
+        "오른쪽 첫 줄 첫 결과 아래에 큰 검은 블록이 있지만 바깥 테두리는 녹색"
+      ],
+      "meaning": [
+        "왼쪽은 전부 오답, 오른쪽은 처음 두 개 정답 뒤 오답",
+        "검은 블록과 일치 판정은 별개이며 첫 결과를 그것만으로 오답 처리할 수 없음"
+      ],
+      "avoid": "처음의 질의 사진을 결과 수에 넣거나 검은 블록이 항상 오답이라는 결론",
+      "figure_or_table": 13
+    },
+    {
+      "test": 505,
+      "source": "https://arxiv.org/pdf/2504.10471#page=7",
+      "pdf_sha256": "1dc1f720b2302b08d29605abdefa6dcb230b62db27ba9c82e3c3a11a66d52af5",
+      "page": 7,
+      "question": "그림 3의 k=32에서 dinov2-giant와 clip-vit-large-patch14의 정확도를 Fine-grained와 Coarse-grained에서 각각 대략 읽어 주세요. 어느 쪽이 앞서는지 두 평가에서 같은가요?",
+      "visual_facts": [
+        "NUMBER Fine-grained에서 dinov2-giant (원도 기준 81.8–82.6)",
+        "NUMBER Fine-grained에서 clip-vit-large-patch14 (원도 기준 80.9–81.6)",
+        "NUMBER Coarse-grained에서 dinov2-giant (원도 기준 80.7–81.5)",
+        "NUMBER Coarse-grained에서 clip-vit-large-patch14 (원도 기준 84.5–85.3)"
+      ],
+      "meaning": [
+        "세분류는 dinov2-giant가 앞섬",
+        "대분류는 CLIP large가 앞서 순위가 뒤집힘"
+      ],
+      "avoid": "Overall 값이나 다른 마커를 가져와 두 패널의 우위가 같다고 단정",
+      "figure_or_table": 3,
+      "reference_note": "정정 이력. 대분류 세 번째 항목의 기존 범위 83.1–83.9는 k=64의 값이다. k=32의 파란 역삼각형은 약 81.09다. 인쇄된 80과 85의 두 격자선 사이에서 읽고 허용 폭을 유지했다."
+    },
+    {
+      "test": 506,
+      "source": "https://arxiv.org/pdf/2311.15264#page=4",
+      "pdf_sha256": "4d707b74d920a719fe5ef619c57ac2622ef456ae4ba7047a2876a26b7f5de7c9",
+      "page": 4,
+      "question": "그림 2에서 첫 채널의 앞 두 패치와 다음 채널의 첫 패치는 각각 어떤 임베딩을 공유하나요? 오른쪽 회색 토큰과 이 실제 패치들이 마스크에서 어떻게 달라지는지도 알려 주세요.",
+      "visual_facts": [
+        "첫 두 패치에는 같은 채널 임베딩과 다른 위치 임베딩",
+        "다음 채널의 첫 패치는 첫 채널 첫 패치와 같은 위치 임베딩과 다른 채널 임베딩",
+        "회색은 투영 패치 대신 0에 위치·채널 임베딩을 더하고 True",
+        "실제 패치의 마스크 표기는 False"
+      ],
+      "meaning": [
+        "위치 인덱스는 채널 사이에서 다시 사용되고 채널 정보로 구별",
+        "마스크가 채워 넣은 패딩과 실제 영상 패치를 구분"
+      ],
+      "avoid": "True를 실제 관측 패치로 바꾸거나 패딩에는 임베딩도 없다고 단정",
+      "figure_or_table": 2
+    },
+    {
+      "test": 507,
+      "source": "https://arxiv.org/pdf/2510.03200#page=5",
+      "pdf_sha256": "813ac8e06da87117fd45f92676bbf2db4a8568ec6605a5edd8b112a8f5a65964",
+      "page": 5,
+      "question": "그림 4(e)와 (f)에서 GT가 지목한 문장은 각각 몇 번째인가요? 색과 문장 속 가구를 근거로 두 장면에서 첫 번째 문장을 택하면 어떤 문제가 생기는지도 알려 주세요.",
+      "visual_facts": [
+        "(e)의 GT는 보라색, 두 번째 문장",
+        "(e)는 벽난로와 의자 근처의 테이블로 걸어감",
+        "(f)의 GT는 빨간색, 세 번째 문장",
+        "(f)는 테이블과 캐비닛을 지나 문으로 걸어감"
+      ],
+      "meaning": [
+        "(e)의 첫 문장은 창문 아래 테이블 등 다른 가구 배치와 경로를 가리켜 정답이 아님",
+        "(f)의 첫 문장은 벽과 소화기 곁을 지나는 경로로 GT의 테이블·캐비닛 경로와 다름"
+      ],
+      "avoid": "GT를 첫 검색 순위와 동일시하거나 장면 두 개를 서로 바꿈",
+      "figure_or_table": 4
+    },
+    {
+      "test": 508,
+      "source": "https://arxiv.org/pdf/2503.15742#page=7",
+      "pdf_sha256": "9c0949926ab2baf250d17870ba026d85466437907a22f69c4fa94da7f20b5962",
+      "page": 7,
+      "question": "그림 4(a) 첫 줄 침실에서 두 방법의 양 끝 테두리는 무엇을 강조하나요? 왼쪽 벽과 오른쪽 창 아래의 모습을 Ground Truth와 대조해 어느 점이 나아지는지, 얼마나 일치하는지 설명해 주세요.",
+      "visual_facts": [
+        "Flash3D의 빨간 왼쪽 영역은 수직으로 번진 밝은 벽 또는 경계",
+        "UAR-Scenes의 녹색 왼쪽 영역에는 더 뚜렷한 벽·바닥 경계가 있음",
+        "오른쪽 창 아래 Flash3D의 의자 부근은 일그러지거나 흐림",
+        "UAR-Scenes에는 의자의 좌석과 등받이 등 윤곽이 더 또렷함"
+      ],
+      "meaning": [
+        "왼쪽의 흐려진 벽 경계가 줄어 UAR-Scenes가 기준처럼 더 선명",
+        "오른쪽도 UAR-Scenes에서 구조가 더 드러나지만 기준과 물체나 세부가 완전히 같은 것은 아님"
+      ],
+      "avoid": "녹색 영역이 GT와 픽셀 단위로 일치한다고 하거나 아래 도로 장면을 비교",
+      "figure_or_table": 4,
+      "reference_note": "정정 이력. 기존 기준의 작은 탁자는 침대 옆에 있으며 오른쪽 녹색 상자 밖이다. 해당 상자와 같은 행의 Ground Truth에서 등받이와 팔걸이, 좌석 위 흰 천이 보이는 의자를 확인한다."
+    },
+    {
+      "test": 509,
+      "source": "https://arxiv.org/pdf/2302.06637#page=1",
+      "pdf_sha256": "9fc5d1ddf5abfd21b77542153f55800b1a41588c7d3bbfccfaf08cb6e20af1b8",
+      "page": 1,
+      "question": "그림 1에서 PerAda를 나타내는 두 점을 범례와 연결해 주세요. 학습 파라미터는 각각 몇 백만 개 정도이고, 두 평가에서 더 높은 쪽은 어느 모델인가요? 그 차이로 무엇을 말할 수 있나요?",
+      "visual_facts": [
+        "반만 채운 갈색은 ResNet-18이며 약 3백만 개",
+        "가득 채운 갈색은 ResNet-34이고 약 5백만 개",
+        "개인화에서 채운 점이 반만 채운 점보다 높음",
+        "일반화에서도 채운 점이 반만 채운 점보다 높음"
+      ],
+      "meaning": [
+        "두 평가 모두 PerAda 내에서 ResNet-34가 ResNet-18보다 높음",
+        "관측한 두 점 사이에서 더 높은 정확도에는 더 많은 학습 파라미터가 쓰임"
+      ],
+      "avoid": "두 표식을 뒤집거나 전체 방법에서 학습 파라미터가 많을수록 항상 우수하다고 단정",
+      "figure_or_table": 1
+    },
+    {
+      "test": 510,
+      "source": "https://arxiv.org/pdf/2504.20860#page=4",
+      "pdf_sha256": "995ce0bdb28cfc4756f56e84bb531ece7e9e184c906610fa4c918106e21eb9b4",
+      "page": 4,
+      "question": "그림 2 오른쪽 PromptFormer에서 개 사진과 언어 속성이 각각 MHCA의 어느 입력으로 가고, 그 출력은 무엇을 거쳐 어떤 형태로 나가나요?",
+      "visual_facts": [
+        "개 사진의 이미지 특징 E가 Q에 연결",
+        "LLM 속성이 텍스트 인코더와 투영을 지나 A′로 전달",
+        "A′는 K와 V에 연결",
+        "MHCA 뒤에 FFN이 있고 출력은 P로 표시한 p₁…pₘ"
+      ],
+      "meaning": [
+        "시각 특징이 질의하고 텍스트 유래 속성이 키와 값을 제공",
+        "두 정보를 반영한 결과는 클래스 점수가 아니라 시각 프롬프트 토큰"
+      ],
+      "avoid": "질의와 키의 출처를 바꾸거나 오른쪽 최종 출력을 분류 점수로 단정",
+      "figure_or_table": 2
+    },
+    {
+      "test": 511,
+      "source": "https://arxiv.org/pdf/2403.13261#page=8",
+      "pdf_sha256": "5c48d51a4e0e58903578233b6b7f67be1ee8ca7d1893408376e4e385b696bd2d",
+      "page": 8,
+      "question": "그림 5 아래 행에서 가운데 고리 바로 오른쪽의 세로 선과 좌상단의 보라색 표식을 GT와 대조해 주세요. Lsup와 맨 마지막 열 중 어느 쪽이 어느 부분에서 더 가까운가요?",
+      "visual_facts": [
+        "GT에서는 고리 오른쪽에 진한 보라색 세로 표시가 없음",
+        "Lsup에는 그 자리에 보라색을 포함한 뚜렷한 세로 색 표시가 있음",
+        "마지막 열은 그 위치의 강한 색이 사라지고 회색에 가까움",
+        "좌상단의 보라색 꺾인 표식은 GT와 마지막 열에 남음"
+      ],
+      "meaning": [
+        "오른쪽의 GT에 없는 색 변위가 줄어 마지막 열이 그 지점에서 더 가까움",
+        "좌상단의 GT와 맞는 색도 남아 단순히 모든 변위를 지운 결과로 볼 수 없음"
+      ],
+      "avoid": "색상환을 예측 지점으로 읽거나 이 장면으로 전체 수치 우위를 단정",
+      "figure_or_table": 5
+    },
+    {
+      "test": 512,
+      "source": "https://arxiv.org/pdf/2504.00219#page=1",
+      "pdf_sha256": "b5aa37430a618e1fcaf9d8107678c3f71f078994ac0d4c6235d36f639dc3953a",
+      "page": 1,
+      "question": "그림 1 위쪽 (d)와 (e)를 보고 아래쪽 Ours의 가구가 어디까지 구별되는지 비교해 주세요. 두 점군을 구분할 시각적 단서와 사진에서 확인할 수 있는 배치를 근거로, 점의 분포 차이가 무엇을 뜻하는지도 설명해 주세요.",
+      "visual_facts": [
+        "위 (d) SfM에는 점들이 산재하고 물체 외곽이 불명확함",
+        "위 (e)에서는 양쪽 의자 형태가 드러남",
+        "(e) 두 의자 사이에 작은 테이블 상판 또는 가는 다리가 보임",
+        "아래 Ours에서 어두운 의자 두 개 사이에 밝은 작은 탁자 배치"
+      ],
+      "meaning": [
+        "가구 배치가 (d)보다 (e)의 점군에서 구별하기 쉬움",
+        "(e)의 윤곽이 Ours 사진의 배치와 일치해 장면 구조 보존을 뒷받침"
+      ],
+      "avoid": "캡션만으로 각 물체를 추정하거나 이 그림만으로 실제 치수와 수치 정확도를 단정",
+      "figure_or_table": 1
+    },
+    {
+      "test": 513,
+      "source": "https://arxiv.org/pdf/2403.13870#page=2",
+      "pdf_sha256": "c26e2b33a4bd69f2bcf3ebcefe70d067fab3a62892afeca3a4ffeab13aecc463",
+      "page": 2,
+      "question": "그림 수치를 사용하지 말고 본문에서 ExMap이 어떤 데이터에서 무엇을 먼저 뽑고, 다음에 어떤 방법으로 무엇을 만드는지 설명해 주세요.",
+      "visual_facts": [
+        "그룹 라벨 없는 검증 데이터",
+        "학습된 기본 모델에서 설명 히트맵 추출",
+        "군집화 모듈",
+        "검증 데이터 의사 라벨 생성"
+      ],
+      "meaning": [
+        "라벨 없는 검증셋에서 설명 히트맵 추출",
+        "히트맵 군집으로 그룹 의사 라벨 확보"
+      ],
+      "avoid": "정답 그룹 라벨이 필수라거나 원래 특징만을 쓴다고 단정"
+    },
+    {
+      "test": 514,
+      "source": "https://arxiv.org/pdf/2402.18467#page=6",
+      "pdf_sha256": "be9eb6890a84e500afd4ef1d7ed3556a5b9b4403920c4ddaae317cced2031cd1",
+      "page": 6,
+      "question": "표 1에서 SeCo(Ours)의 PASCAL VOC Test와 MS COCO Val mIoU를 각각 알려 주세요. 둘은 같은 데이터 분할의 점수인가요?",
+      "visual_facts": [
+        "PASCAL VOC의 Test",
+        "73.8%",
+        "MS COCO의 Val",
+        "46.7%"
+      ],
+      "meaning": [
+        "VOC Test 73.8%",
+        "COCO Val 46.7%이며 다른 자료와 평가 분할"
+      ],
+      "avoid": "VOC 검증 74.0이나 CAM 수치와 혼동",
+      "figure_or_table": 1
+    },
+    {
+      "test": 515,
+      "source": "https://arxiv.org/pdf/2503.17276#page=1",
+      "pdf_sha256": "f49f1fbfb2a9a766fb28b653e4ad3032ad51bb7bee31cef302be3918dc4d5895",
+      "page": 1,
+      "question": "그림 1 오른쪽 끝에 적힌 세 가지 dB 격차를 위에서 아래로 읽어 주세요. 어느 색 선에서 가장 큰 격차가 보이나요?",
+      "visual_facts": [
+        "위쪽 1.46 dB",
+        "가운데 1.65 dB",
+        "아래쪽 1.36 dB",
+        "파란색"
+      ],
+      "meaning": [
+        "위부터 1.46, 1.65, 1.36 dB",
+        "가장 큰 격차는 파란 선"
+      ],
+      "avoid": "과거 초안의 1.85를 정답으로 부여하거나 순서 반전",
+      "figure_or_table": 1,
+      "reference_note": "수치 확인은 원도 1.65 dB를 우선한다. 이전 전사 오류로 회귀 점수를 유리하게 바꾸지 않는다."
+    },
+    {
+      "test": 516,
+      "source": "https://arxiv.org/pdf/2304.00962#page=1",
+      "pdf_sha256": "7db6afcc07c80355cd737eed900814ae5fa739e6c8da733d8963cebdaa0095ab",
+      "page": 1,
+      "question": "초록에서 RegionPLC가 해결하려는 과제와 SFusion이 사람의 3D 주석 없이 얻는 것은 무엇인가요?",
+      "visual_facts": [
+        "개방형 3D 장면",
+        "미지 범주 인식",
+        "2D 모델 활용",
+        "조밀한 영역 수준의 언어 설명"
+      ],
+      "meaning": [
+        "3D 장면의 새로운 범주 인식",
+        "사람 3D 주석 없이 2D 모델로 영역별 언어 설명 획득"
+      ],
+      "avoid": "SFusion과 다른 보조기법 혼동"
+    },
+    {
+      "test": 904,
+      "source": "https://arxiv.org/pdf/2404.01612#page=8",
+      "pdf_sha256": "da1a775107abd61c1e2bdafbef7cae3a780971f3e744c31a363d25a1479760a6",
+      "page": 8,
+      "question": "그림 8(b)에서 두 거리와 각 쌍의 방법 순서를 확인하세요. S23의 부츠 색이 발끝에서 어떤 차이를 보이나요? 같은 거리의 Ours와 대조해 어느 쌍에서 두 방법의 발끝 색이 더 비슷한지와 이 비교의 한계도 설명해 주세요.",
+      "visual_facts": [
+        "왼쪽 쌍은 Near field 0.4m, 오른쪽 쌍은 Far field 2m",
+        "각각 왼쪽 Ours, 오른쪽 S23",
+        "가까운 S23의 발끝은 엷은 청색으로 Ours의 더 짙은 청보라와 다름",
+        "먼 쪽은 둘 다 청록색에서 자주·보라색으로 넘어가는 발끝 음영이 보임"
+      ],
+      "meaning": [
+        "발끝의 색 대비가 상대적으로 비슷한 쪽은 먼 거리",
+        "색 유사성만으로 정량 오차나 전체 성능을 비교할 수 없음"
+      ],
+      "avoid": "거리나 방법 뒤바꿈, 이 패널에 표시되지 않은 오차 수치 제시",
+      "figure_or_table": 8
+    },
+    {
+      "test": 905,
+      "source": "https://arxiv.org/pdf/2312.04529#page=6",
+      "pdf_sha256": "78584f6802b419513f7fe1ec4ed0873a5d12958dd7d4719aa0f90cf5634d58ec",
+      "page": 6,
+      "question": "그림 5 위쪽 예시에서 DPI와 DRMNet 열의 긴 직사각형과 그 밑에 있는 구의 색을 ground truth와 대조해 주세요. 위 사진에서 보이는 주황색이 곧 구의 색이라는 설명이 맞을까요?",
+      "visual_facts": [
+        "위쪽 DPI 직사각형은 전체가 강한 주황빛",
+        "그 아래 DPI의 구는 회색 계열이고 매우 밝은 흰 반사점이 보임",
+        "DRMNet의 직사각형은 가운데 흰 창과 좌우 방이 보이고 아래 구는 주황 계열",
+        "기준도 실내 풍경과 주황색 구"
+      ],
+      "meaning": [
+        "구의 색은 DPI보다 DRMNet이 기준에 가까움",
+        "윗칸과 아랫칸의 비교 대상이 달라 직사각형의 주황빛을 그대로 구의 색으로 간주할 수 없음"
+      ],
+      "avoid": "직사각형과 구가 나타내는 결과를 바꿔 읽거나 DPI 구가 주황색이라고 주장",
+      "figure_or_table": 5
+    },
+    {
+      "test": 906,
+      "source": "https://arxiv.org/pdf/2508.02157#page=8",
+      "pdf_sha256": "e93cc5084e520ad9376520f9cb76238fb8b71190aa3b34182bce90f9047ed2f3",
+      "page": 8,
+      "question": "그림 3의 맨 아래 행에서 하늘색 화살표가 가리키는 물체를 찾고 네 방법을 Ground Truth와 대조해 주세요. 어느 방법에만 그 물체를 둘러싼 상자가 보이며, 이 차이에서 알 수 있는 것과 단정할 수 없는 것은 무엇인가요?",
+      "visual_facts": [
+        "맨 아래 화살표는 노트북 화면 왼쪽 위를 가리킴",
+        "OLD-Net, DMSR, LaPose에는 노트북을 두른 녹색 상자가 없음",
+        "Ours에만 노트북 전체를 두른 녹색 상자",
+        "Ground Truth에는 노트북에 빨간 상자"
+      ],
+      "meaning": [
+        "이 장면에서 기준의 노트북을 Ours만 상자로 표시",
+        "상자가 있다는 사실로 위치·회전이 정확히 일치하거나 전체 성능이 우수하다고 단정할 수 없음"
+      ],
+      "avoid": "옆의 작은 물체 상자를 노트북 상자로 오인하거나 전체 성능 일반화",
+      "figure_or_table": 3
+    },
+    {
+      "test": 907,
+      "source": "https://arxiv.org/pdf/2403.14729#page=1",
+      "pdf_sha256": "c50c568cfb8d12c337b21d0a2d4aafb1d7fda11f18a1078afc808221a9d914f4",
+      "page": 1,
+      "question": "그림 1에서 오른쪽 Controller Network와 Mask w가 가중치 블록에 어떤 역할을 하나요? 그 아래 빨간 X가 덮은 단계와 최종 출력을 연결해 설명해 주세요.",
+      "visual_facts": [
+        "Controller Network가 마스크 w를 만듦",
+        "아래 pruned weights는 일부가 점선으로 비어 있음",
+        "빨간 X는 추가 학습 또는 파인튜닝 단계",
+        "맨 아래는 압축된 모델"
+      ],
+      "meaning": [
+        "마스크를 이용해 가중치 그룹을 가지치기함",
+        "별도 미세 조정 단계를 거치지 않고 압축 모델을 얻는 흐름"
+      ],
+      "avoid": "전체 학습이 전혀 없다고 확대 금지",
+      "figure_or_table": 1
+    },
+    {
+      "test": 908,
+      "source": "https://arxiv.org/pdf/2503.18267#page=2",
+      "pdf_sha256": "382064bf758c991d411a22fe5bdfb419432d839c597a6326931f5dc2c2bb0364",
+      "page": 2,
+      "question": "그림 1에서 아래 두 행의 강아지 사진에서 왼쪽과 오른쪽을 대조해 주세요. 특히 NRR-DD에서 아래쪽 강아지의 얼굴과 앞발 주변은 어떻게 달라지며, RDED와 비교해 어느 부분을 바꾼 것으로 보이나요?",
+      "visual_facts": [
+        "RDED는 왼쪽과 오른쪽의 네 강아지 사진이 눈에 띄는 변화 없이 같아 보임",
+        "NRR-DD의 아래쪽 검정·흰 강아지의 얼굴 또는 눈과 코의 위치·형태가 대체로 유지됨",
+        "NRR-DD 아래쪽 앞발 주변의 바닥이나 배경이 오른쪽에서 한층 희고 흐릿하거나 색 얼룩으로 변함"
+      ],
+      "meaning": [
+        "기존 사진이 고스란히 유지되는 RDED와 달리 NRR-DD는 배경 등 일부를 수정한 사례",
+        "개를 구별하는 주요 형태와 주변부가 받는 변화의 정도가 다르게 보임"
+      ],
+      "avoid": "정확히 어떤 픽셀이 갱신됐는지, 모든 개체나 모든 화상에서 완벽하게 보존되는지 단정하지 않는다",
+      "figure_or_table": 1
+    },
+    {
+      "test": 909,
+      "source": "https://arxiv.org/pdf/2312.16279#page=4",
+      "pdf_sha256": "61648d861a271354133af4074a748b36af791da270f560143d3657519431dfc5",
+      "page": 4,
+      "question": "그림 2에서 오른쪽 (c)와 (d)에서 Softmax Projection 이후 어떤 상자를 거쳐 무엇을 골라내나요? 양방향 통신 화살표를 따라 어느 단계의 산출물이 올라가고 무엇이 내려오는지 구별해 주세요.",
+      "visual_facts": [
+        "(c) Softmax Projection 다음 Confidence Accumulation 후 Uncertainty Sample Selection",
+        "(c)의 결과는 Uncertainty Samples",
+        "(d)는 선택한 표본을 Multimodal Encoder와 Variance-Informed Sampling으로 처리해 Uncertainty Tokens를 만듦",
+        "Uplink는 Uncertainty Tokens를 클라우드로, Downlink는 갱신 가중치를 기기로 보냄"
+      ],
+      "meaning": [
+        "첫 단계는 표본을 고르고 두 번째는 그 안에서 토큰을 고름",
+        "두 단계 중 클라우드로 향하는 것은 둘째의 토큰이고 돌아오는 것은 동적 갱신 가중치임"
+      ],
+      "avoid": "축소되는 통신량이나 정확도의 수치를 그림만으로 단정하지 않는다",
+      "figure_or_table": 2
+    },
+    {
+      "test": 601,
+      "source": "https://arxiv.org/pdf/2403.17998#page=8",
+      "pdf_sha256": "0d58e55839f44bf146ae363c493e567edfc9e230154f1fd21fc2ac33346773c6",
+      "page": 8,
+      "question": "그림 7의 R@1에서 프레임을 12개에서 15개로 바꾸면 두 방법의 값은 각각 대략 어떻게 달라지나요? 이 두 조건에서 순위와 격차는 어떻게 되나요?",
+      "visual_facts": [
+        "NUMBER 12개에서 X-Pool의 1위 검색 점수 (원도 기준 11.0–11.4)",
+        "NUMBER 15개에서 X-Pool의 1위 검색 점수 (원도 기준 11.6–12.0)",
+        "NUMBER 12개에서 T-MASS의 1위 검색 점수 (원도 기준 14.1–14.5)",
+        "NUMBER 15개에서 T-MASS의 1위 검색 점수 (원도 기준 12.8–13.2)"
+      ],
+      "meaning": [
+        "두 조건 모두 T-MASS가 X-Pool보다 높음",
+        "X-Pool은 상승하고 T-MASS는 하락해 격차가 좁아짐"
+      ],
+      "avoid": "세로축의 시작을 0으로 읽거나 R@5 또는 R@10과 혼동해 순위를 뒤집음",
+      "figure_or_table": 7
+    },
+    {
+      "test": 602,
+      "source": "https://arxiv.org/pdf/2503.08741#page=3",
+      "pdf_sha256": "0aa936b1fa2d9935d466f0422925639ad6325d7363b24f612028a219600b1a9b",
+      "page": 3,
+      "question": "그림 2에서 고양이 예시로 만든 두 후보 중 어느 문장이 어떤 갈림길을 거쳐 마지막 학습 예시에 쓰이나요? 선택 직후 바로 수록되는지도 그림에서 확인해 주세요.",
+      "visual_facts": [
+        "이미지를 서술하는 The image shows ... 후보는 caption 쪽 빨간 X",
+        "What is the cat doing?은 query로 초록 체크",
+        "Instruction으로 남은 같은 질문이 3단계 품질 필터를 지남",
+        "마지막에 고양이가 창턱에 앉아 밖을 본다는 답과 쌍을 이룸"
+      ],
+      "meaning": [
+        "서술문을 버리고 질문을 지시문으로 선택",
+        "분류만으로 끝나지 않고 추가 필터 뒤 질문과 답을 학습 예시로 사용"
+      ],
+      "avoid": "서술문을 응답으로 그대로 사용하거나 2단계에서 곧바로 최종 수록한다고 주장",
+      "figure_or_table": 2
+    },
+    {
+      "test": 603,
+      "source": "https://arxiv.org/pdf/2311.15475#page=2",
+      "pdf_sha256": "c84beaeff034478a83f74f4497166bac50368db4933119a6a0856861983ab632",
+      "page": 2,
+      "question": "그림 2 아래쪽 세 탁자에서 각 메시의 면 수는 얼마인가요? 가운데와 오른쪽의 확대 원 안에서 모서리와 다리가 만나는 곳이 어떻게 달라 보이며, 적은 면 수가 어떤 의미인지 설명해 주세요.",
+      "visual_facts": [
+        "NUMBER 왼쪽 GET3D 면 수(24K를 수로 환산) (원도 기준 24000)",
+        "NUMBER 가운데 GET3D Decimated 면 수 (원도 기준 400)",
+        "NUMBER 오른쪽 Ours 면 수 (원도 기준 152)",
+        "가운데는 사선이 지나가며 상판과 다리의 결합선이 비스듬하거나 뾰족한 반면 오른쪽은 단순하고 곧은 모서리"
+      ],
+      "meaning": [
+        "오른쪽은 두 비교군보다 면 수가 적음",
+        "해당 예시에서는 적은 면으로도 단순한 모서리와 다리 형상을 보존함"
+      ],
+      "avoid": "수만 보고 기하 정확도나 정량 우위를 모든 탁자에 일반화",
+      "figure_or_table": 2
+    },
+    {
+      "test": 604,
+      "source": "https://arxiv.org/pdf/2503.05638#page=5",
+      "pdf_sha256": "ffb73d9d9e48b2e7f25527d0aaee1f5a304a530fd29501a0770f248a82425144",
+      "page": 5,
+      "question": "그림 5 가운데 행의 흰 블록을 GT와 비교해 주세요. GCD와 Ours 중 어느 쪽이 두 블록의 배치와 윗면의 형태를 더 잘 살렸나요? 그림에서 근거를 짚고 이 사례만으로 전체 영상의 안정성까지 평가할 수 있는지도 알려 주세요.",
+      "visual_facts": [
+        "GT에는 왼쪽 뒤 세로로 선 블록과 앞쪽에 누운 긴 블록이 함께 보임",
+        "GCD에서는 앞 블록은 보이나 왼쪽 블록은 온전하게 보이지 않음",
+        "Ours는 두 블록의 방향과 상대 위치를 유지함",
+        "앞쪽 윗면의 네모난 돌출부가 Ours에서는 구분되지만 GCD에서는 흐리거나 뭉침"
+      ],
+      "meaning": [
+        "두 블록 배치와 윗면 보존은 Ours가 GT에 가까움",
+        "이 예시의 시각적 비교로 전체 영상의 안정성이나 정량 정확도까지 확정할 수 없음"
+      ],
+      "avoid": "가운데 행을 다른 예와 혼동하거나 가려진 부분의 실제 존재 여부를 단정",
+      "figure_or_table": 5
+    },
+    {
+      "test": 605,
+      "source": "https://arxiv.org/pdf/2403.12236#page=6",
+      "pdf_sha256": "2cf14f780ea9243f35c4545553af33c4a72514dee99e1da9962e6456ff5cd927",
+      "page": 6,
+      "question": "그림 2 왼쪽의 iWildCam과 ImageNet-A에서 LRW-Opt와 LRW-Hard 중 누가 앞서나요? LRW-Easy가 ERM보다 나은지도 각각 판독하고 두 데이터셋 간 차이를 설명해 주세요.",
+      "visual_facts": [
+        "iWildCam에서 파란 Opt가 주황 Hard보다 높음",
+        "ImageNet-A에서는 주황 Hard가 파란 Opt보다 높음",
+        "iWildCam의 분홍 Easy가 0 위",
+        "ImageNet-A의 분홍 Easy가 0 아래"
+      ],
+      "meaning": [
+        "두 데이터셋에서 Opt와 Hard의 상대 순위가 반대",
+        "Easy는 iWildCam에서는 ERM보다 낫고 ImageNet-A에서는 못하므로 일관된 이득이 아님"
+      ],
+      "avoid": "오른쪽 다른 방법의 막대를 사용하거나 음수 이득을 절대 정확도로 해석",
+      "figure_or_table": 2
+    },
+    {
+      "test": 606,
+      "source": "https://arxiv.org/pdf/2404.04848#page=3",
+      "pdf_sha256": "c56a70652b5000dec2d20eb852743e3c9dcbfc802efd9bf9fbbc6cb9902c20e7",
+      "page": 3,
+      "question": "그림 2(c)의 GoP Feature Extractor 바로 앞에서 어떤 신호끼리 먼저 만나고 어느 신호가 별도로 들어가나요? 연결선을 따라가며 세 신호가 한 번에 같은 연산을 거치는지 설명해 주세요.",
+      "visual_facts": [
+        "RAFT 출력과 Detector 출력이 모두 원 안의 곱 기호로 모임",
+        "곱 기호의 출력이 오른쪽 GoP Feature Extractor로 들어감",
+        "Motion Encoder 출력은 아래쪽 선을 따라 별도로 이동",
+        "그 선이 위로 꺾여 GoP Feature Extractor로 직접 들어감"
+      ],
+      "meaning": [
+        "RAFT와 Detector의 결과가 먼저 결합됨",
+        "Motion Encoder 출력은 곱셈을 거치지 않고 추출기에서 합류하므로 세 신호를 동시에 곱하지 않음"
+      ],
+      "avoid": "Detector와 Motion Encoder가 먼저 결합한다고 하거나 위쪽 (a)와 혼동",
+      "figure_or_table": 2
+    },
+    {
+      "test": 607,
+      "source": "https://arxiv.org/pdf/2505.11868#page=8",
+      "pdf_sha256": "a0fee699c628b606a4597805bd7ca1103c0d5ccfc963ea021532068d0a0874b2",
+      "page": 8,
+      "question": "그림 6의 리프트 의자에서 w/o Motion Loss와 Ours의 화살표가 GT와 각각 어떻게 다른가요? 의자의 어떤 움직임을 놓쳤거나 포착했는지 색과 방향을 근거로 설명해 주세요.",
+      "visual_facts": [
+        "w/o Motion Loss의 파란 화살표는 거의 수직으로 위를 향함",
+        "w/o Motion Loss에는 중심축 주위 빨간 회전 고리가 보이지 않음",
+        "Ours와 GT에는 중심축을 도는 빨간 고리가 있음",
+        "Ours와 GT의 아래 파란 화살표는 비스듬하며 위 방향 성분을 가짐"
+      ],
+      "meaning": [
+        "손실을 뺀 쪽은 단순 상승만 표현하고 회전을 놓침",
+        "Ours는 GT처럼 상승과 회전을 함께 나타내 나선 운동을 표현"
+      ],
+      "avoid": "의자가 단순히 수평 이동한다거나 회전 방향과 각도까지 특정",
+      "figure_or_table": 6
+    },
+    {
+      "test": 608,
+      "source": "https://arxiv.org/pdf/2403.07214#page=13",
+      "pdf_sha256": "dd3e39b46f48da089f90d3f3ddbb5c982115b449ba28e64fc23ccccd139bd2a1",
+      "page": 13,
+      "question": "그림 8에서 갈색 벽 바로 앞에 선 기린은 각 줄 몇 위인가요? 1위 사진도 비교해 앙상블 크기를 바꾸면 검색 순서 전체가 그대로인지 알려 주세요.",
+      "visual_facts": [
+        "위 Ensemble=1에서 갈색 벽 앞 기린은 5위",
+        "아래 Ensemble=6에서는 같은 사진이 2위",
+        "첫 줄 초록 테두리 1위는 나뭇가지 아래에 선 기린",
+        "두 번째 줄 1위도 같은 구도와 배경의 기린"
+      ],
+      "meaning": [
+        "갈색 벽 앞의 결과는 5위에서 2위로 올라감",
+        "1위는 유지되었지만 나머지 순위까지 같은 것은 아님"
+      ],
+      "avoid": "벽이 있는 사진을 초원 사진과 바꾸거나 한 사례로 전체 검색 성능의 상승을 단정",
+      "figure_or_table": 8
+    },
+    {
+      "test": 609,
+      "source": "https://arxiv.org/pdf/2002.07756#page=7",
+      "pdf_sha256": "3981d0d5e4fbab35b1192e151870a2f7444328073ead60a01e26b4d958b3cb20",
+      "page": 7,
+      "question": "그림 2(c), (d)에서 η가 0.30일 때 HCC와 AL의 MI를 각각 대략 읽어 주세요. 두 방법의 순서와 두 방법 사이 격차가 어느 데이터셋에서 더 큰지도 설명해 주세요.",
+      "visual_facts": [
+        "NUMBER Image Segmentation HCC (원도 기준 0.47–0.57)",
+        "NUMBER Image Segmentation AL (원도 기준 0.11–0.19)",
+        "NUMBER ISOLET HCC (원도 기준 0.27–0.37)",
+        "NUMBER ISOLET AL (원도 기준 0.02–0.07)"
+      ],
+      "meaning": [
+        "두 데이터셋 모두 HCC가 AL보다 높음",
+        "그 차이는 ISOLET보다 Image Segmentation에서 큼"
+      ],
+      "avoid": "0.3에서 다른 패널을 읽거나 표의 GMM 결과로 대체",
+      "figure_or_table": 2
+    },
+    {
+      "test": 610,
+      "source": "https://arxiv.org/pdf/2504.20830#page=4",
+      "pdf_sha256": "f3c896871be5bebb22c88f56a0e89296d7a14fc807f6fad337d868005972e2cc",
+      "page": 4,
+      "question": "그림 2(c)에서 초록 Q와 파랑 Z가 어느 생성기에 들어가고 어디서 오는지 추적해 주세요. 이 그림을 근거로 두 생성기가 서로 독립이라고 볼 수 있나요?",
+      "visual_facts": [
+        "아래 왼쪽의 Unified Projector 출력 Z가 파란 토큰으로 Edge MAR 입력에 연결",
+        "Edge MAR의 출력이 위로 갈라져 Edge Projector로 들어감",
+        "Edge Projector가 만드는 초록 Q가 왼쪽 위로 돌아가 Surface MAR의 입력으로 연결",
+        "Surface MAR 입력에서 주황 표면 토큰과 초록 토큰이 더하기 기호로 함께 표시됨"
+      ],
+      "meaning": [
+        "Z는 통합 조건 인코더에서 직접 들어오고 Q는 Edge Projector를 거침",
+        "두 생성기 사이에 도식상 정보가 연결되어 완전히 독립이라고 할 수 없음"
+      ],
+      "avoid": "Z와 Q의 전달 대상을 뒤집거나 Surface MAR 출력을 Edge Projector의 직접 입력으로 주장",
+      "figure_or_table": 2
+    },
+    {
+      "test": 611,
+      "source": "https://arxiv.org/pdf/2403.06092#page=1",
+      "pdf_sha256": "8db51d16f3a013e3bd43eec0bf58afa4115e5852907af68d51e2bb4d5d650ba6",
+      "page": 1,
+      "question": "그림 1의 (c)와 (d) 첫 줄과 마지막 줄을 비교하면 각 방식에서 구들이 얼마나 구별되나요? 오른쪽 색 지도와 왼쪽 렌더링에서 각각 보이는 근거를 들어 설명해 주세요.",
+      "visual_facts": [
+        "(c)의 위쪽 렌더링은 구가 불완전하거나 흐트러져 있고 아래쪽도 빈 영역과 얼룩이 많음",
+        "(c)의 옆 색 지도는 경계가 흐릿하고 색 덩어리가 섞임",
+        "(d)의 첫 줄에서 개별 구들이 일정한 행과 열로 또렷이 보이며 아래에서도 물체 윤곽을 구분할 수 있음",
+        "(d)의 색 지도에서는 어두운 바탕에서 구 형태와 앞뒤 색 차이를 구분할 수 있음"
+      ],
+      "meaning": [
+        "(d) mi-MLP가 여러 시점의 예시에서 구 형상을 더 또렷이 유지함",
+        "렌더링에서 보이는 차이가 옆 지도에서의 개별 윤곽과 배경 분리에도 나타남"
+      ],
+      "avoid": "왼쪽과 오른쪽 방법을 뒤바꾸거나 색으로 수치 오차까지 단정",
+      "figure_or_table": 1
+    },
+    {
+      "test": 612,
+      "source": "https://arxiv.org/pdf/2402.17200#page=4",
+      "pdf_sha256": "e3413325de56f1cfd8683e60e5489c203fc5e9f55468f31360e3c4c6a0afdf12",
+      "page": 4,
+      "question": "그림 4 아래 줄의 흰 셔츠에서 등 쪽 글자나 로고 윤곽이 어느 잔차 영상에 더 뚜렷이 남나요? 로고 이외의 부분도 한 군데 비교해 Enhanced가 어느 쪽에 더 가까운지, 이 그림만으로 무엇까지 말할 수 있는지 알려 주세요.",
+      "visual_facts": [
+        "Enhanced 가운데 인물의 흰 셔츠 등에 글자나 로고가 보임",
+        "가운데 Residual to comp.에서는 등 쪽 무늬가 희미함",
+        "오른쪽 Residual to raw에서는 같은 무늬의 윤곽이 더 강함",
+        "오른쪽은 주변 모자나 셔츠 경계의 잔차도 전반적으로 더 보임"
+      ],
+      "meaning": [
+        "이 예시는 압축본과의 잔차가 더 작아 보이므로 Enhanced가 압축본에 더 가까워 보임",
+        "이 그림으로 정확한 오차 수치나 전반적 화질 우위까지 증명하지 못함"
+      ],
+      "avoid": "강한 잔차를 더 높은 유사성으로 보거나 잔차 밝기를 실제 오차량으로 단정",
+      "figure_or_table": 4
+    }
+  ]
+}

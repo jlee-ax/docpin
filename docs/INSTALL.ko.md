@@ -135,9 +135,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<PLUGIN_ROOT>\docpin.ps
 <details>
 <summary>릴리스 ZIP을 직접 내려받았다면</summary>
 
-릴리스의 **Assets**에서 소스 코드 압축 파일이 아닌 [docpin-0.1.50.zip](https://github.com/jlee-ax/docpin/releases/download/v0.1.50/docpin-0.1.50.zip)을 내려받으세요. 사용 중인 운영체제에 맞는 명령을 실행하고 결과를 다음 SHA-256과 대조하세요.
-
-`cc1d0dd40a65b18c86382414d059cf40af359f8c228364309fc841a8162a4689`
+릴리스의 **Assets**에서 소스 코드 압축 파일이 아닌 [docpin-0.1.50.zip](https://github.com/jlee-ax/docpin/releases/download/v0.1.50/docpin-0.1.50.zip)을 내려받으세요. 운영체제에 맞는 명령을 실행하고 결과를 [v0.1.50의 공식 SHA-256](https://github.com/jlee-ax/docpin/blob/v0.1.50/docs/INSTALL.ko.md?plain=1#L140) 또는 아래 체크섬 파일과 대조하세요.
 
 [체크섬 파일](https://github.com/jlee-ax/docpin/releases/download/v0.1.50/docpin-0.1.50.zip.sha256) · [배포 파일 목록](https://github.com/jlee-ax/docpin/blob/v0.1.50/release-inventory.json) · [DocPin Source-Available License 1.1](https://github.com/jlee-ax/docpin/blob/v0.1.50/LICENSE)
 
@@ -152,6 +150,15 @@ Get-FileHash .\docpin-0.1.50.zip -Algorithm SHA256
 ```
 
 값이 다르면 설치하지 마세요. 체크섬은 파일의 무결성을 확인하는 값으로, 배포자의 신원을 증명하지는 않습니다.
+
+</details>
+
+<details>
+<summary>개발자용 · 로컬 빌드 확인</summary>
+
+아래 SHA-256은 이 소스에서 `tools/build_release.py`로 만든 ZIP에만 해당합니다. GitHub 릴리스는 위의 공식 체크섬으로 확인하세요.
+
+`81244d2d951d060a6cc755703668cbd65a55c7fd70e6b56e6ac100018fb5d3f6`
 
 </details>
 

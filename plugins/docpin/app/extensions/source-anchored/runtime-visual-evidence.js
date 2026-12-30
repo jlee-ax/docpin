@@ -1,5 +1,5 @@
 // Host-only interface; no model tools are registered here.
-// createRuntimeVisualEvidence({orchestration, ctx, sourceId, generation,
+// createRuntimeVisualEvidence({orchestration, initialFigure?, ctx, sourceId, generation,
 //   scopePlan, ledger, visuals, pages, requestImage, checkpoint}) returns:
 //   inspect({evidence_id, obligation_ids}, signal)
 //     -> {source_id, generation, checked, unverified_ids}, never pixels
@@ -85,7 +85,7 @@ function mergeEntries(previous, current, max) {
   return result;
 }
 
-export function createRuntimeVisualEvidence({orchestration, ctx, sourceId, generation,
+export function createRuntimeVisualEvidence({orchestration, initialFigure, ctx, sourceId, generation,
   scopePlan, ledger, visuals, pages, requestImage, checkpoint = () => {}}) {
   requireState(typeof sourceId === "string" && /^[A-Za-z0-9_-]{1,160}$/.test(sourceId)
     && typeof generation === "string" && /^[A-Za-z0-9_-]{1,160}$/.test(generation)
@@ -271,11 +271,15 @@ export function createRuntimeVisualEvidence({orchestration, ctx, sourceId, gener
         const pixels = await imageFor(anchor, signal);
         let proposed = previous;
         if (newIds.length) {
-          const scout = await orchestration.visualScout(ctx, signal, {
+          const input = {
             items: [{evidence_id, image: pixels.image, context: {...anchor,
               ...(pixels.pixel_scale === undefined ? {} : {pixel_scale: pixels.pixel_scale}), obligation_ids: newIds}}],
             obligations: newIds.map(id => obligations.get(id)),
-          });
+          };
+          // A restored or pending certificate is a recheck, even when it has no observations.
+          const scout = !previous && anchor.kind === "figure" && initialFigure
+            ? await initialFigure(orchestration, ctx, signal, input)
+            : await orchestration.visualScout(ctx, signal, input);
           live(signal);
           requireState(validateVisualScoutSubmission(scout?.result, [{evidence_id, obligation_ids: newIds}]), "visual_scout_certificate_invalid");
           const current = scout.result.items[0];

@@ -69,9 +69,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<PLUGIN_ROOT>\docpin.ps
 
 ### 校验手动下载的 ZIP
 
-请从发行版的 **Assets** 下载 [docpin-0.1.50.zip](https://github.com/jlee-ax/docpin/releases/download/v0.1.50/docpin-0.1.50.zip)，而非源码压缩包。运行适用于当前系统的命令，将输出与以下 SHA-256 值对照：
-
-`cc1d0dd40a65b18c86382414d059cf40af359f8c228364309fc841a8162a4689`
+请从发行版的 **Assets** 下载 [docpin-0.1.50.zip](https://github.com/jlee-ax/docpin/releases/download/v0.1.50/docpin-0.1.50.zip)，而非源码压缩包。运行适用于当前系统的命令，将输出与 [v0.1.50 的官方 SHA-256](https://github.com/jlee-ax/docpin/blob/v0.1.50/docs/INSTALL.zh-CN.md?plain=1#L74) 或下方的校验文件进行比对。
 
 [校验文件](https://github.com/jlee-ax/docpin/releases/download/v0.1.50/docpin-0.1.50.zip.sha256) · [文件清单](https://github.com/jlee-ax/docpin/blob/v0.1.50/release-inventory.json) · [DocPin Source-Available License 1.1](https://github.com/jlee-ax/docpin/blob/v0.1.50/LICENSE)
 
@@ -86,3 +84,12 @@ Get-FileHash .\docpin-0.1.50.zip -Algorithm SHA256
 ```
 
 若校验值不一致，请勿安装。校验值用于验证文件完整性，不代表发布者签名。[更新、停止、卸载或重新安装](MANAGEMENT.zh-CN.md)；删除应用代码不会清除研究数据。
+
+<details>
+<summary>开发者专用 · 核对本地构建</summary>
+
+以下 SHA-256 仅适用于从此处的源码运行 `tools/build_release.py` 构建的 ZIP。请使用上方的官方校验值验证 GitHub 发行版。
+
+`81244d2d951d060a6cc755703668cbd65a55c7fd70e6b56e6ac100018fb5d3f6`
+
+</details>
