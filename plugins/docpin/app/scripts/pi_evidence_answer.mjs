@@ -7,6 +7,7 @@ import {AsyncLocalStorage} from "node:async_hooks";
 import {fileURLToPath} from "node:url";
 import {isDeepStrictEqual} from "node:util";
 import {loadPiSdk, findPiPackageDir, createPiIdentity, emptyResources} from "../extensions/source-anchored/pi-sdk-loader.js";
+import {initialFigureReader} from "../extensions/source-anchored/initial-figure.js";
 import {createRuntimeVisualEvidence} from "../extensions/source-anchored/runtime-visual-evidence.js";
 import {runStructuredChild, ChildSubmissionError, createAgentOrchestrator, nextClosureRecoveryAction,
   validateDocumentNavigationFrontier, validAcceptedExternalAuthorityCertificate,
@@ -5451,7 +5452,8 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
       external_obligation_ids: ids,
       ...(optional ? {external_source_strategy: "primary_relation_only"} : {})}] : [];
   });
-  const orchestration = createAgentOrchestrator({singlePlanCertifier: true, structuredChildRunner: childRunner,
+  const figures = initialFigureReader(childRunner);
+  const orchestration = createAgentOrchestrator({singlePlanCertifier: true, structuredChildRunner: figures.run,
     optionalExternalCapability: true,
     visualWitnessLiteralContract: 1,
     capabilityDocumentIdentity: () => job.capability_document_identity || null,
@@ -5664,7 +5666,7 @@ export async function runEvidence(spec, {signal: parentSignal = new AbortControl
       assert.ok(!sealed);
       await currentSource();
     };
-    const getVisualRuntime = () => visualRuntime ??= createRuntimeVisualEvidence({orchestration, ctx, sourceId,
+    const getVisualRuntime = () => visualRuntime ??= createRuntimeVisualEvidence({orchestration, initialFigure: figures.inspect, ctx, sourceId,
       generation, scopePlan: () => scopePlan, ledger, visuals, pages,
       requestImage: (route, options) => requestImage(route, {...options, foregroundClaim}), checkpoint});
     const permittedVisualIds = () => new Set(scopePlan.flatMap(unit => [

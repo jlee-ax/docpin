@@ -69,9 +69,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<PLUGIN_ROOT>\docpin.ps
 
 ### 手動でダウンロードした ZIP の検証
 
-リリースの **Assets** から、ソースコードのアーカイブではなく [docpin-0.1.50.zip](https://github.com/jlee-ax/docpin/releases/download/v0.1.50/docpin-0.1.50.zip) をダウンロードします。お使いの OS に対応するコマンドの出力を、次の SHA-256 と照合してください。
-
-`cc1d0dd40a65b18c86382414d059cf40af359f8c228364309fc841a8162a4689`
+リリースの **Assets** から、ソースコードのアーカイブではなく [docpin-0.1.50.zip](https://github.com/jlee-ax/docpin/releases/download/v0.1.50/docpin-0.1.50.zip) をダウンロードします。お使いの OS に対応するコマンドの出力を、[v0.1.50 の公式 SHA-256](https://github.com/jlee-ax/docpin/blob/v0.1.50/docs/INSTALL.ja.md?plain=1#L74) または以下のチェックサムファイルと照合してください。
 
 [チェックサムファイル](https://github.com/jlee-ax/docpin/releases/download/v0.1.50/docpin-0.1.50.zip.sha256) · [ファイル一覧](https://github.com/jlee-ax/docpin/blob/v0.1.50/release-inventory.json) · [DocPin Source-Available License 1.1](https://github.com/jlee-ax/docpin/blob/v0.1.50/LICENSE)
 
@@ -86,3 +84,12 @@ Get-FileHash .\docpin-0.1.50.zip -Algorithm SHA256
 ```
 
 値が一致しない場合はインストールしないでください。チェックサムはファイルの完全性を確認するもので、配布者の署名ではありません。[更新・停止・削除・再インストール](MANAGEMENT.ja.md)。アプリを削除しても研究データは残ります。
+
+<details>
+<summary>開発者向け · ローカルビルドの確認</summary>
+
+以下の SHA-256 は、このソースから `tools/build_release.py` で作成した ZIP 専用です。GitHub のリリースには上記の公式チェックサムをお使いください。
+
+`81244d2d951d060a6cc755703668cbd65a55c7fd70e6b56e6ac100018fb5d3f6`
+
+</details>

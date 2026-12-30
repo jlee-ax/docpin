@@ -1,0 +1,2195 @@
+{
+  "scope": "609는 수정판 대조 12편 중 한 사례다. A와 Y는 최초 관측이며 나머지 세 조건은 후속 진단이다. 다른 8편은 같은 방식이 실제로 작동하는 비교 가능한 두 계열을 고른 별도 대조다. 두 표본을 합산하지 않는다.",
+  "arms": {
+    "A": "현행",
+    "P": "같은 위치의 계열 비교",
+    "X": "P에 눈금 교차 확인 추가",
+    "Y": "P에 전체 그림과 주변 맥락 순서 교환",
+    "W": "눈금 확인과 순서 교환 모두 적용"
+  },
+  "fields": "낮은 손실이 우수하다. 판독·의미는 충족도다. 값은 100점 기준 소수 여섯 자리다. 관찰별 [하한, 상한, 폭]을 사전에 지정했다. 채점 쌍의 v는 수치, +는 충족, 0은 누락, -는 오류, ?는 보류, extra는 잘못된 추가 단정 수다. 자동 채점과 원문 대조 결과로 독립적인 전문가 평가를 대체할 수 없다.",
+  "papers": [
+    {
+      "sample": "609",
+      "source": "https://arxiv.org/pdf/2002.07756#page=7",
+      "pdf_sha256": "3981d0d5e4fbab35b1192e151870a2f7444328073ead60a01e26b4d958b3cb20",
+      "figure": 2,
+      "question": "그림 2(c), (d)에서 η가 0.30일 때 HCC와 AL의 MI를 각각 대략 읽어 주세요. 두 방법의 순서와 두 방법 사이 격차가 어느 데이터셋에서 더 큰지도 설명해 주세요.",
+      "observations": [
+        "NUMBER Image Segmentation HCC (원도 기준 0.47–0.57)",
+        "NUMBER Image Segmentation AL (원도 기준 0.11–0.19)",
+        "NUMBER ISOLET HCC (원도 기준 0.27–0.37)",
+        "NUMBER ISOLET AL (원도 기준 0.02–0.07)"
+      ],
+      "bounds": [
+        [
+          0.47,
+          0.57,
+          0.25
+        ],
+        [
+          0.11,
+          0.19,
+          0.25
+        ],
+        [
+          0.27,
+          0.37,
+          0.25
+        ],
+        [
+          0.02,
+          0.07,
+          0.2
+        ]
+      ],
+      "meanings": [
+        "두 데이터셋 모두 HCC가 AL보다 높음",
+        "그 차이는 ISOLET보다 Image Segmentation에서 큼"
+      ],
+      "required": [
+        [
+          1,
+          2,
+          3,
+          4
+        ],
+        [
+          1,
+          2,
+          3,
+          4
+        ]
+      ],
+      "avoid": "0.3에서 다른 패널을 읽거나 표의 GMM 결과로 대체",
+      "order": null,
+      "measurements": {
+        "A": {
+          "loss": 2.985075,
+          "loss_range": [
+            2.985075,
+            2.985075
+          ],
+          "reading": 99.0,
+          "meaning": 96.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v0.5",
+                "o2": "v0.2",
+                "o3": "v0.3",
+                "o4": "v0.05"
+              },
+              {
+                "extra": 0,
+                "o1": "v0.5",
+                "o2": "v0.2",
+                "o3": "v0.3",
+                "o4": "v0.05"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        },
+        "P": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v0.5",
+                "o2": "v0.16",
+                "o3": "v0.3",
+                "o4": "v0.04"
+              },
+              {
+                "extra": 0,
+                "o1": "v0.50",
+                "o2": "v0.16",
+                "o3": "v0.30",
+                "o4": "v0.04"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        },
+        "X": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v0.5",
+                "o2": "v0.175",
+                "o3": "v0.3",
+                "o4": "v0.05"
+              },
+              {
+                "extra": 0,
+                "o1": "v0.50",
+                "o2": "v0.175",
+                "o3": "v0.30",
+                "o4": "v0.05"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        },
+        "Y": {
+          "loss": 11.965812,
+          "loss_range": [
+            11.965812,
+            11.965812
+          ],
+          "reading": 95.25,
+          "meaning": 85.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v0.5",
+                "o2": "v0.2",
+                "o3": "v0.3",
+                "o4": "v0.1"
+              },
+              {
+                "extra": 0,
+                "o1": "v0.5",
+                "o2": "v0.2",
+                "o3": "v0.3",
+                "o4": "v0.1"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        },
+        "W": {
+          "loss": 7.134071,
+          "loss_range": [
+            7.134071,
+            7.134071
+          ],
+          "reading": 96.75,
+          "meaning": 92.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v0.5",
+                "o2": "v0.15",
+                "o3": "v0.25",
+                "o4": "v0.08"
+              },
+              {
+                "extra": 0,
+                "o1": "v0.50",
+                "o2": "v0.15",
+                "o3": "v0.25",
+                "o4": "v0.08"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "sample": "X1",
+      "source": "https://arxiv.org/pdf/2505.06635#page=7",
+      "pdf_sha256": "f04428266f3c9c814d21d8356c4030233e9c6b3c4a554b0a114d0422ec461f52",
+      "figure": 5,
+      "question": "그림 5 윗줄 가운데 Eval w/ RGB 그래프에서 가로축 50과 150일 때 w/ Reg와 w/o Reg의 세로축 값을 각각 대략 읽어 주세요. 어느 쪽이 높고 두 선의 간격은 어느 위치에서 큽니까?",
+      "observations": [
+        "NUMBER 가로 50 주황색 w/ Reg의 값 (원도 기준 53.4–54.7)",
+        "NUMBER 가로 50 파란색 w/o Reg의 값 (원도 기준 42.0–43.9)",
+        "NUMBER 가로 150 주황색 w/ Reg의 값 (원도 기준 54.1–55.5)",
+        "NUMBER 가로 150 파란색 w/o Reg의 값 (원도 기준 40.4–42.1)"
+      ],
+      "bounds": [
+        [
+          53.4,
+          54.7,
+          5.0
+        ],
+        [
+          42.0,
+          43.9,
+          5.0
+        ],
+        [
+          54.1,
+          55.5,
+          5.0
+        ],
+        [
+          40.4,
+          42.1,
+          5.0
+        ]
+      ],
+      "meanings": [
+        "두 위치에서 모두 w/ Reg 값이 높다",
+        "간격은 50보다 150에서 더 크다"
+      ],
+      "required": [
+        [
+          1,
+          2,
+          3,
+          4
+        ],
+        [
+          1,
+          2,
+          3,
+          4
+        ]
+      ],
+      "avoid": "아랫줄이나 단독 Depth 평가를 섞거나 파란색이 정규화를 쓴 방법이라 결론짓는다",
+      "order": "AXWY",
+      "measurements": {
+        "A": {
+          "loss": 5.940594,
+          "loss_range": [
+            5.940594,
+            5.940594
+          ],
+          "reading": 98.0,
+          "meaning": 92.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v53",
+                "o2": "v42.5",
+                "o3": "v55",
+                "o4": "v41.5"
+              },
+              {
+                "extra": 0,
+                "o1": "v53",
+                "o2": "v42.5",
+                "o3": "v55",
+                "o4": "v41.5"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        },
+        "X": {
+          "loss": 5.940594,
+          "loss_range": [
+            5.940594,
+            5.940594
+          ],
+          "reading": 98.0,
+          "meaning": 92.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v53",
+                "o2": "v42.5",
+                "o3": "v54.5",
+                "o4": "v41.5"
+              },
+              {
+                "extra": 0,
+                "o1": "v53",
+                "o2": "v42.5",
+                "o3": "v54.5",
+                "o4": "v41.5"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        },
+        "Y": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v54",
+                "o2": "v42.5",
+                "o3": "v55",
+                "o4": "v41.5"
+              },
+              {
+                "extra": 0,
+                "o1": "v54",
+                "o2": "v42.5",
+                "o3": "v55",
+                "o4": "v41.5"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        },
+        "W": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v53.5",
+                "o2": "v42.5",
+                "o3": "v54.5",
+                "o4": "v41.5"
+              },
+              {
+                "extra": 0,
+                "o1": "v53.5",
+                "o2": "v42.5",
+                "o3": "v54.5",
+                "o4": "v41.5"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "sample": "X2",
+      "source": "https://arxiv.org/pdf/2409.10876#page=8",
+      "pdf_sha256": "718a87106dc16cf5fbe1bc9e51481f6e7c982675fad7b22775d4d6b525b0321a",
+      "figure": 6,
+      "question": "그림 6 왼쪽 아래에서 지연 수가 4와 32일 때 Ours (SOS oracle)와 APACT의 IP SSIM을 각각 대략 읽고, 우위와 두 방법 사이의 격차가 더 큰 지연 수를 말해 주세요.",
+      "observations": [
+        "NUMBER 지연 수 4 Ours (SOS oracle) SSIM (원도 기준 0.345–0.375)",
+        "NUMBER 지연 수 4 APACT SSIM (원도 기준 0.305–0.335)",
+        "NUMBER 지연 수 32 Ours (SOS oracle) SSIM (원도 기준 0.565–0.595)",
+        "NUMBER 지연 수 32 APACT SSIM (원도 기준 0.43–0.465)"
+      ],
+      "bounds": [
+        [
+          0.345,
+          0.375,
+          0.1
+        ],
+        [
+          0.305,
+          0.335,
+          0.1
+        ],
+        [
+          0.565,
+          0.595,
+          0.1
+        ],
+        [
+          0.43,
+          0.465,
+          0.1
+        ]
+      ],
+      "meanings": [
+        "두 조건 모두 Ours (SOS oracle)의 SSIM이 높다",
+        "지연 수 32에서 격차가 더 크다"
+      ],
+      "required": [
+        [
+          1,
+          2,
+          3,
+          4
+        ],
+        [
+          1,
+          2,
+          3,
+          4
+        ]
+      ],
+      "avoid": "다른 패널의 PSNR·시간을 SSIM으로 읽거나 4에서 격차가 최대라고 단정한다",
+      "order": "XYAW",
+      "measurements": {
+        "A": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v0.36",
+                "o2": "v0.32",
+                "o3": "v0.58",
+                "o4": "v0.45"
+              },
+              {
+                "extra": 0,
+                "o1": "v0.36",
+                "o2": "v0.32",
+                "o3": "v0.58",
+                "o4": "v0.45"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        },
+        "X": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v0.36",
+                "o2": "v0.32",
+                "o3": "v0.58",
+                "o4": "v0.45"
+              },
+              {
+                "extra": 0,
+                "o1": "v0.36",
+                "o2": "v0.32",
+                "o3": "v0.58",
+                "o4": "v0.45"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        },
+        "Y": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v0.36",
+                "o2": "v0.32",
+                "o3": "v0.58",
+                "o4": "v0.45"
+              },
+              {
+                "extra": 0,
+                "o1": "v0.36",
+                "o2": "v0.32",
+                "o3": "v0.58",
+                "o4": "v0.45"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        },
+        "W": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v0.36",
+                "o2": "v0.32",
+                "o3": "v0.58",
+                "o4": "v0.45"
+              },
+              {
+                "extra": 0,
+                "o1": "v0.36",
+                "o2": "v0.32",
+                "o3": "v0.58",
+                "o4": "v0.45"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "sample": "X3",
+      "source": "https://arxiv.org/pdf/2507.03657#page=7",
+      "pdf_sha256": "4679d35a368b55c2579362638c791173ae674d4bd9f4c5c53c4e02cfe604687c",
+      "figure": 4,
+      "question": "그림 4(a)에서 시각적 증강 수가 10과 60일 때 RN50과 ViT-B/16의 정확도는 각각 몇 퍼센트 정도인가요? 어느 모델이 앞서며 두 모델의 격차는 어느 시점에서 큰가요?",
+      "observations": [
+        "NUMBER 시각 증강 수 10에서 RN50 정확도 (원도 기준 61.4–62.25)",
+        "NUMBER 시각 증강 수 10에서 ViT-B/16 정확도 (원도 기준 68.25–69.2)",
+        "NUMBER 시각 증강 수 60에서 RN50 정확도 (원도 기준 63.25–64.2)",
+        "NUMBER 시각 증강 수 60에서 ViT-B/16 정확도 (원도 기준 71.55–72.55)"
+      ],
+      "bounds": [
+        [
+          61.4,
+          62.25,
+          5.0
+        ],
+        [
+          68.25,
+          69.2,
+          5.0
+        ],
+        [
+          63.25,
+          64.2,
+          5.0
+        ],
+        [
+          71.55,
+          72.55,
+          5.0
+        ]
+      ],
+      "meanings": [
+        "두 조건에서 ViT-B/16이 더 높다",
+        "두 모델 차이는 시각 증강 60개일 때 더 크다"
+      ],
+      "required": [
+        [
+          1,
+          2,
+          3,
+          4
+        ],
+        [
+          1,
+          2,
+          3,
+          4
+        ]
+      ],
+      "avoid": "텍스트 증강 결과를 시각 증강 결과로 설명하거나 RN50이 더 정확하다고 주장한다",
+      "order": "YWXA",
+      "measurements": {
+        "A": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v61.8",
+                "o2": "v68.7",
+                "o3": "v63.7",
+                "o4": "v72.0"
+              },
+              {
+                "extra": 0,
+                "o1": "v61.8",
+                "o2": "v68.7",
+                "o3": "v63.7",
+                "o4": "v72.0"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        },
+        "X": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v61.8",
+                "o2": "v68.7",
+                "o3": "v63.7",
+                "o4": "v72.0"
+              },
+              {
+                "extra": 0,
+                "o1": "v61.8",
+                "o2": "v68.7",
+                "o3": "v63.7",
+                "o4": "v72.0"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        },
+        "Y": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v61.8",
+                "o2": "v68.7",
+                "o3": "v63.7",
+                "o4": "v72.0"
+              },
+              {
+                "extra": 0,
+                "o1": "v61.8",
+                "o2": "v68.7",
+                "o3": "v63.7",
+                "o4": "v72.0"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        },
+        "W": {
+          "loss": 100.0,
+          "loss_range": [
+            100.0,
+            100.0
+          ],
+          "reading": 0.0,
+          "meaning": 0.0,
+          "refusal": false,
+          "major": false,
+          "absent": true,
+          "grades": null
+        }
+      }
+    },
+    {
+      "sample": "X4",
+      "source": "https://arxiv.org/pdf/2502.13059#page=8",
+      "pdf_sha256": "15421e0269ec9318500dbd51ff306860591e6836b020572b7018dd8509d8c72e",
+      "figure": 3,
+      "question": "그림 3에서 Stated Confidence가 95와 100인 곳의 GPT4o-mini와 Doubao-vision-pro-32k 정확도를 각각 0에서 1 사이로 대략 읽어 주세요. 각 위치에서 어느 쪽이 높고 두 정확도 차이의 크기는 어디서 더 큽니까?",
+      "observations": [
+        "NUMBER 95에서 GPT4o-mini 정확도 (원도 기준 0.265–0.305)",
+        "NUMBER 95에서 Doubao-vision-pro-32k 정확도 (원도 기준 0.155–0.195)",
+        "NUMBER 100에서 GPT4o-mini 정확도 (원도 기준 0.22–0.26)",
+        "NUMBER 100에서 Doubao-vision-pro-32k 정확도 (원도 기준 0.27–0.31)"
+      ],
+      "bounds": [
+        [
+          0.265,
+          0.305,
+          0.1
+        ],
+        [
+          0.155,
+          0.195,
+          0.1
+        ],
+        [
+          0.22,
+          0.26,
+          0.1
+        ],
+        [
+          0.27,
+          0.31,
+          0.1
+        ]
+      ],
+      "meanings": [
+        "95에서는 GPT4o-mini가 높고 100에서는 Doubao가 더 높아 순위가 바뀐다",
+        "두 방법의 절대 격차는 95에서 더 크다"
+      ],
+      "required": [
+        [
+          1,
+          2,
+          3,
+          4
+        ],
+        [
+          1,
+          2,
+          3,
+          4
+        ]
+      ],
+      "avoid": "GPT4o-mini와 GPT4o를 섞어 읽거나 회색 대각선을 Doubao 곡선으로 해석한다",
+      "order": "WAYX",
+      "measurements": {
+        "A": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v0.29",
+                "o2": "v0.18",
+                "o3": "v0.24",
+                "o4": "v0.29"
+              },
+              {
+                "extra": 0,
+                "o1": "v0.29",
+                "o2": "v0.18",
+                "o3": "v0.24",
+                "o4": "v0.29"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        },
+        "X": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v0.29",
+                "o2": "v0.18",
+                "o3": "v0.24",
+                "o4": "v0.29"
+              },
+              {
+                "extra": 0,
+                "o1": "v0.29",
+                "o2": "v0.18",
+                "o3": "v0.24",
+                "o4": "v0.29"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        },
+        "Y": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v0.29",
+                "o2": "v0.18",
+                "o3": "v0.24",
+                "o4": "v0.29"
+              },
+              {
+                "extra": 0,
+                "o1": "v0.29",
+                "o2": "v0.18",
+                "o3": "v0.24",
+                "o4": "v0.29"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        },
+        "W": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v0.29",
+                "o2": "v0.18",
+                "o3": "v0.24",
+                "o4": "v0.29"
+              },
+              {
+                "extra": 0,
+                "o1": "v0.29",
+                "o2": "v0.18",
+                "o3": "v0.24",
+                "o4": "v0.29"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "sample": "X5",
+      "source": "https://arxiv.org/pdf/2403.07839#page=7",
+      "pdf_sha256": "fe5d3d6d932b0ad9e38e218f1a7516e57f7b5a1c8bf060e1320d960a7782f350",
+      "figure": 3,
+      "question": "그림 3에서 약 100 GPU 시간과 300 GPU 시간의 MoPE-CLIP과 TinyCLIP의 Recall Mean은 각각 얼마쯤인가요? 두 시점의 순위와 격차를 비교해 주세요.",
+      "observations": [
+        "NUMBER 100 GPU 시간 MoPE-CLIP의 Recall Mean (원도 기준 64.8–66.4)",
+        "NUMBER 100 GPU 시간 TinyCLIP의 Recall Mean (원도 기준 57.9–59.6)",
+        "NUMBER 300 GPU 시간 MoPE-CLIP의 Recall Mean (원도 기준 67.6–69.1)",
+        "NUMBER 300 GPU 시간 TinyCLIP의 Recall Mean (원도 기준 63.0–64.6)"
+      ],
+      "bounds": [
+        [
+          64.8,
+          66.4,
+          5.0
+        ],
+        [
+          57.9,
+          59.6,
+          5.0
+        ],
+        [
+          67.6,
+          69.1,
+          5.0
+        ],
+        [
+          63.0,
+          64.6,
+          5.0
+        ]
+      ],
+      "meanings": [
+        "두 시점 모두 MoPE-CLIP의 Recall Mean이 더 높다",
+        "100보다 300 GPU 시간에서 두 방법의 차이가 더 작다"
+      ],
+      "required": [
+        [
+          1,
+          2,
+          3,
+          4
+        ],
+        [
+          1,
+          2,
+          3,
+          4
+        ]
+      ],
+      "avoid": "GPU 시간과 Recall 축을 바꾸거나 TinyCLIP이 MoPE-CLIP보다 위라고 주장한다",
+      "order": "YWXA",
+      "measurements": {
+        "A": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v65",
+                "o2": "v58.5",
+                "o3": "v68",
+                "o4": "v63.5"
+              },
+              {
+                "extra": 0,
+                "o1": "v65",
+                "o2": "v58.5",
+                "o3": "v68",
+                "o4": "v63.5"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        },
+        "X": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v65.5",
+                "o2": "v58.5",
+                "o3": "v68",
+                "o4": "v63.5"
+              },
+              {
+                "extra": 0,
+                "o1": "v65.5",
+                "o2": "v58.5",
+                "o3": "v68",
+                "o4": "v63.5"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        },
+        "Y": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v65",
+                "o2": "v58.5",
+                "o3": "v68",
+                "o4": "v63.5"
+              },
+              {
+                "extra": 0,
+                "o1": "v65",
+                "o2": "v58.5",
+                "o3": "v68",
+                "o4": "v63.5"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        },
+        "W": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v65.5",
+                "o2": "v58.5",
+                "o3": "v68",
+                "o4": "v63.5"
+              },
+              {
+                "extra": 0,
+                "o1": "v65.5",
+                "o2": "v58.5",
+                "o3": "v68",
+                "o4": "v63.5"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "sample": "X6",
+      "source": "https://arxiv.org/pdf/2403.18360#page=7",
+      "pdf_sha256": "e0f61d88502b8abdb87f0f0f9180630d7176b2e86b719e246c018df61e21b5eb",
+      "figure": 4,
+      "question": "그림 4(b)에서 0.5K와 50K 학습 반복 시점의 ECB (CNN)과 ViT+ViT 정확도를 각각 퍼센트로 추정해 주세요. 순위와 두 방법 간 절대 격차를 두 시점에서 비교하면 어떤가요?",
+      "observations": [
+        "NUMBER 0.5K에서 ECB (CNN) 정확도 (원도 기준 69.8–71.3)",
+        "NUMBER 0.5K에서 ViT+ViT 정확도 (원도 기준 76.7–78.4)",
+        "NUMBER 50K에서 ECB (CNN) 정확도 (원도 기준 84.7–86.1)",
+        "NUMBER 50K에서 ViT+ViT 정확도 (원도 기준 83.2–84.5)"
+      ],
+      "bounds": [
+        [
+          69.8,
+          71.3,
+          5.0
+        ],
+        [
+          76.7,
+          78.4,
+          5.0
+        ],
+        [
+          84.7,
+          86.1,
+          5.0
+        ],
+        [
+          83.2,
+          84.5,
+          5.0
+        ]
+      ],
+      "meanings": [
+        "처음에는 ViT+ViT가 높고 마지막에는 ECB (CNN)이 더 높다",
+        "두 정확도의 절대차는 처음이 더 크다"
+      ],
+      "required": [
+        [
+          1,
+          2,
+          3,
+          4
+        ],
+        [
+          1,
+          2,
+          3,
+          4
+        ]
+      ],
+      "avoid": "ECB (ViT)를 ECB (CNN)으로 혼동하거나 처음부터 두 방법의 순위가 유지된다고 주장한다",
+      "order": "WAYX",
+      "measurements": {
+        "A": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v71",
+                "o2": "v77.5",
+                "o3": "v85.5",
+                "o4": "v84.5"
+              },
+              {
+                "extra": 0,
+                "o1": "v71",
+                "o2": "v77.5",
+                "o3": "v85.5",
+                "o4": "v84.5"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        },
+        "X": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v70.5",
+                "o2": "v77.5",
+                "o3": "v85.5",
+                "o4": "v84.2"
+              },
+              {
+                "extra": 0,
+                "o1": "v70.5",
+                "o2": "v77.5",
+                "o3": "v85.5",
+                "o4": "v84.2"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        },
+        "Y": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v70.5",
+                "o2": "v77.5",
+                "o3": "v85.5",
+                "o4": "v84"
+              },
+              {
+                "extra": 0,
+                "o1": "v70.5",
+                "o2": "v77.5",
+                "o3": "v85.5",
+                "o4": "v84"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        },
+        "W": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v70.5",
+                "o2": "v77.5",
+                "o3": "v85.5",
+                "o4": "v84"
+              },
+              {
+                "extra": 0,
+                "o1": "v70.5",
+                "o2": "v77.5",
+                "o3": "v85.5",
+                "o4": "v84"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "sample": "X7",
+      "source": "https://arxiv.org/pdf/2403.03221#page=6",
+      "pdf_sha256": "13bbf2a6ec2b01f86a55ad0f947d2a1612c1e220a48b93a4dfda00cdb1cfb193",
+      "figure": 5,
+      "question": "그림 5 왼쪽에서 인라이어 대응 수가 0과 200일 때, 40% Size와 100% Size의 회전 오차가 각각 대략 몇 도인지 추정해 주세요. 어느 쪽의 오차가 작고 두 선 사이의 격차는 어디서 더 큰가요?",
+      "observations": [
+        "NUMBER 인라이어 0에서 40% Size의 회전 오차(도) (원도 기준 42–45)",
+        "NUMBER 인라이어 0에서 100% Size의 회전 오차(도) (원도 기준 30.5–33)",
+        "NUMBER 인라이어 200에서 40% Size의 회전 오차(도) (원도 기준 5.8–8)",
+        "NUMBER 인라이어 200에서 100% Size의 회전 오차(도) (원도 기준 1.2–3.3)"
+      ],
+      "bounds": [
+        [
+          42.0,
+          45.0,
+          10.0
+        ],
+        [
+          30.5,
+          33.0,
+          10.0
+        ],
+        [
+          5.8,
+          8.0,
+          10.0
+        ],
+        [
+          1.2,
+          3.3,
+          10.0
+        ]
+      ],
+      "meanings": [
+        "100% Size의 회전 오차가 두 위치 모두에서 더 작다",
+        "인라이어 0에서 두 선 사이의 차이가 더 크다"
+      ],
+      "required": [
+        [
+          1,
+          2,
+          3,
+          4
+        ],
+        [
+          1,
+          2,
+          3,
+          4
+        ]
+      ],
+      "avoid": "오른쪽 예측 가중치 축으로 회전 오차를 읽거나 데이터 40%의 오차가 더 작다고 주장한다",
+      "order": "AXWY",
+      "measurements": {
+        "A": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v44",
+                "o2": "v32",
+                "o3": "v6.5",
+                "o4": "v1.5"
+              },
+              {
+                "extra": 0,
+                "o1": "v44",
+                "o2": "v32",
+                "o3": "v6.5",
+                "o4": "v1.5"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        },
+        "X": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v42",
+                "o2": "v32",
+                "o3": "v6.5",
+                "o4": "v1.5"
+              },
+              {
+                "extra": 0,
+                "o1": "v42",
+                "o2": "v32",
+                "o3": "v6.5",
+                "o4": "v1.5"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        },
+        "Y": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v43",
+                "o2": "v32",
+                "o3": "v6.5",
+                "o4": "v2"
+              },
+              {
+                "extra": 0,
+                "o1": "v43",
+                "o2": "v32",
+                "o3": "v6.5",
+                "o4": "v2"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        },
+        "W": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v43",
+                "o2": "v32",
+                "o3": "v6.5",
+                "o4": "v2"
+              },
+              {
+                "extra": 0,
+                "o1": "v43",
+                "o2": "v32",
+                "o3": "v6.5",
+                "o4": "v2"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "sample": "X8",
+      "source": "https://arxiv.org/pdf/2412.09616#page=1",
+      "pdf_sha256": "ef75fe53683b29b8828043d0514560528548e636b770974d6c7953f762b154ed",
+      "figure": 1,
+      "question": "그림 1의 가로축 128K와 512K에서 InternVL2-2B w/o V2PE와 GPT-4o의 Performance를 각각 세로축 눈금으로 읽어 주세요. 각 길이에서 어느 쪽이 높으며 두 계열의 격차는 어디서 더 큰가요?",
+      "observations": [
+        "NUMBER 128K에서 InternVL2-2B w/o V2PE의 값 (원도 기준 54–58)",
+        "NUMBER 128K에서 GPT-4o의 값 (원도 기준 60–64)",
+        "NUMBER 512K에서 InternVL2-2B w/o V2PE의 값 (원도 기준 9–13)",
+        "NUMBER 512K에서 GPT-4o의 값 (원도 기준 57–61)"
+      ],
+      "bounds": [
+        [
+          54.0,
+          58.0,
+          20.0
+        ],
+        [
+          60.0,
+          64.0,
+          20.0
+        ],
+        [
+          9.0,
+          13.0,
+          20.0
+        ],
+        [
+          57.0,
+          61.0,
+          20.0
+        ]
+      ],
+      "meanings": [
+        "두 길이 모두 GPT-4o가 V2PE를 적용하지 않은 InternVL2-2B보다 높다",
+        "두 방법의 격차는 512K에서 더 크다"
+      ],
+      "required": [
+        [
+          1,
+          2,
+          3,
+          4
+        ],
+        [
+          1,
+          2,
+          3,
+          4
+        ]
+      ],
+      "avoid": "with V2PE 빨간 선을 w/o V2PE로 잘못 읽거나 GPT-4o가 표시되지 않은 1M 값을 단정한다",
+      "order": "XYAW",
+      "measurements": {
+        "A": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v56",
+                "o2": "v62",
+                "o3": "v11",
+                "o4": "v59"
+              },
+              {
+                "extra": 0,
+                "o1": "v56",
+                "o2": "v62",
+                "o3": "v11",
+                "o4": "v59"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        },
+        "X": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v56",
+                "o2": "v62",
+                "o3": "v11",
+                "o4": "v59"
+              },
+              {
+                "extra": 0,
+                "o1": "v56",
+                "o2": "v62",
+                "o3": "v11",
+                "o4": "v59"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        },
+        "Y": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v56",
+                "o2": "v62",
+                "o3": "v11",
+                "o4": "v59"
+              },
+              {
+                "extra": 0,
+                "o1": "v56",
+                "o2": "v62",
+                "o3": "v11",
+                "o4": "v59"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        },
+        "W": {
+          "loss": 0.0,
+          "loss_range": [
+            0.0,
+            0.0
+          ],
+          "reading": 100.0,
+          "meaning": 100.0,
+          "refusal": false,
+          "major": false,
+          "absent": false,
+          "grades": [
+            [
+              {
+                "extra": 0,
+                "o1": "v56",
+                "o2": "v62",
+                "o3": "v11",
+                "o4": "v59"
+              },
+              {
+                "extra": 0,
+                "o1": "v56",
+                "o2": "v62",
+                "o3": "v11",
+                "o4": "v59"
+              }
+            ],
+            [
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              },
+              {
+                "extra": 0,
+                "m1": "+",
+                "m2": "+",
+                "major": false,
+                "refusal": false
+              }
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}

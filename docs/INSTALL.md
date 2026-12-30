@@ -145,9 +145,7 @@ override applies only to that process.
 <details>
 <summary>Check a manually downloaded release ZIP</summary>
 
-Download [docpin-0.1.50.zip](https://github.com/jlee-ax/docpin/releases/download/v0.1.50/docpin-0.1.50.zip) from **Assets**, not a source code archive. Run the command for your platform and compare the result with this SHA-256:
-
-`cc1d0dd40a65b18c86382414d059cf40af359f8c228364309fc841a8162a4689`
+Download [docpin-0.1.50.zip](https://github.com/jlee-ax/docpin/releases/download/v0.1.50/docpin-0.1.50.zip) from **Assets**, not a source code archive. Run the command for your platform. Compare the result with the [published SHA-256 for v0.1.50](https://github.com/jlee-ax/docpin/blob/v0.1.50/docs/INSTALL.md?plain=1#L150) or the checksum file below.
 
 [Checksum file](https://github.com/jlee-ax/docpin/releases/download/v0.1.50/docpin-0.1.50.zip.sha256) · [File inventory](https://github.com/jlee-ax/docpin/blob/v0.1.50/release-inventory.json) · [DocPin Source-Available License 1.1](https://github.com/jlee-ax/docpin/blob/v0.1.50/LICENSE)
 
@@ -162,6 +160,15 @@ Get-FileHash .\docpin-0.1.50.zip -Algorithm SHA256
 ```
 
 If the values differ, do not install the ZIP. A checksum verifies file integrity, not the publisher’s identity.
+
+</details>
+
+<details>
+<summary>Developers only · Local build</summary>
+
+This SHA-256 applies only to the ZIP built from this checkout with `tools/build_release.py`. Use the published checksum above for the GitHub release.
+
+`81244d2d951d060a6cc755703668cbd65a55c7fd70e6b56e6ac100018fb5d3f6`
 
 </details>
 
